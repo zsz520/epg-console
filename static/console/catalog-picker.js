@@ -194,7 +194,9 @@ document.addEventListener('DOMContentLoaded', () => {
       try {
         const response = await fetch(root.dataset.searchUrl + '?' + params, {signal: controller.signal});
         if (!response.ok) throw new Error('查询失败，请检查登录状态与目录权限。');
-        const data = await response.json(); results.replaceChildren();
+        const data = await response.json();
+        if(searchController!==controller)return;
+        results.replaceChildren();
         if (!data.results.length) results.textContent = '没有匹配项，请先抓取频道目录。';
         for (const row of data.results) {
           const wrapper = document.createElement('div'); wrapper.className = 'catalog-result-row';

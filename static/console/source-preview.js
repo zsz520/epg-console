@@ -134,11 +134,19 @@ document.addEventListener('DOMContentLoaded', () => {
       const current=()=>version===generation && requests.get(key)===job && elements.get(key)===card;
       const timer=setTimeout(()=>controller.abort(),(Number(root.dataset.previewTimeout || 15)+15)*1000);
       try {
+        const token=window.epgCsrfToken?await window.epgCsrfToken():form.querySelector('[name=csrfmiddlewaretoken]').value;
+        if(!current())return;
         const response = await fetch(root.dataset.previewUrl, {method:'POST',headers:{'Content-Type':'application/json',
-          'X-CSRFToken':form.querySelector('[name=csrfmiddlewaretoken]').value},
+          'Accept':'application/json','X-CSRFToken':token},
           signal:controller.signal,body:JSON.stringify({...target, row:undefined, force, date})});
         if(response.redirected) throw new Error('登录已过期，请重新登录后刷新页面。');
-        if (!response.ok) throw new Error(response.status === 403 ? '没有预览权限或登录已过期，请刷新页面。' : '节目预览失败，请重试。');
+        if (!response.ok) {
+          let message=response.status===403?'没有预览权限或登录已过期，请刷新页面。':'节目预览失败，请重试。';
+          if(response.headers?.get('content-type')?.includes('application/json')){
+            try{message=(await response.json()).error||message;}catch{}
+          }
+          throw new Error(message);
+        }
         const data=await response.json();
         if(current()) paint(card,target,data);
       } catch (error) { if(current()) paint(card,target,{status:'error', message:error.name==='AbortError'?'预览请求等待超时，请重新抓取或检查网络。':error.message,programmes:[]}); }

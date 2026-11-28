@@ -57,8 +57,18 @@ def parse_time(value):
 
 def download(url, destination):
     from crawl.source_env import scope
-    with scope('xmltv'):
-        return _download(url,destination)
+    from crawl.proxy_transport import only_proxy,failure_reason
+    with scope('xmltv') as snapshot:
+        if not snapshot['proxies']:
+            return _download(url,destination)
+        errors=[]
+        for index in range(len(snapshot['proxies'])):
+            try:
+                with only_proxy(index):
+                    return _download(url,destination)
+            except requests.RequestException as exc:
+                errors.append(f'代理 {index+1}：{failure_reason(exc)}')
+        raise requests.ConnectionError('XMLTV 下载失败（'+'；'.join(errors)+'）。')
 
 
 def _download(url, destination):

@@ -59,7 +59,8 @@ document.addEventListener('DOMContentLoaded', () => {
     saving=true; update(); status.textContent='正在保存顺序…';
     try {
       const order=ids();
-      const response=await fetch(toolbar.dataset.url,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':form.querySelector('[name=csrfmiddlewaretoken]').value},body:JSON.stringify({token:state.token,ids:order})});
+      const token=window.epgCsrfToken?await window.epgCsrfToken():form.querySelector('[name=csrfmiddlewaretoken]').value;
+      const response=await fetch(toolbar.dataset.url,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRFToken':token},body:JSON.stringify({token:state.token,ids:order})});
       if(response.status===403 || response.redirected) throw new Error('登录已过期或没有保存权限，请重新登录后刷新。');
       if(!response.headers.get('content-type')?.includes('application/json')) throw new Error('服务器未正常返回，请稍后重试。');
       const data=await response.json(); if(!response.ok) throw new Error(data.error || '顺序保存失败，请刷新后重试。');

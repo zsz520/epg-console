@@ -4,7 +4,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return;
   }
   const form = document.getElementById('channel_form');
-  const snapshot = () => JSON.stringify([...new FormData(form).entries()]);
+  const snapshot = () => JSON.stringify([...new FormData(form).entries()].filter(([key])=>key!=='csrfmiddlewaretoken'));
   const initial = snapshot();
   window.epgQuickDirty = () => document.body.dataset.hasErrors === 'true' || snapshot() !== initial;
   document.querySelector('.quick-fill')?.addEventListener('click', () => {

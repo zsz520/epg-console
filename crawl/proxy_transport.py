@@ -1,6 +1,8 @@
 """Requests proxy rotation with a small SOCKS5 connector (no extra dependency)."""
 import contextvars
+from contextlib import contextmanager
 import ipaddress
+import re
 import socket
 import struct
 from urllib.parse import urlsplit, unquote
@@ -10,7 +12,16 @@ from urllib3.connection import HTTPConnection, HTTPSConnection
 from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
 
 _busy=contextvars.ContextVar('epg_proxy_transport_busy',default=False)
+_proxy_index=contextvars.ContextVar('epg_single_proxy_index',default=None)
 _original_send=requests.Session.send
+
+
+@contextmanager
+def only_proxy(index):
+    """Keep an entire streamed download on one proxy; its caller retries the file."""
+    token=_proxy_index.set(index)
+    try:yield
+    finally:_proxy_index.reset(token)
 
 
 def exact(sock,length):
@@ -81,6 +92,9 @@ class SocksAdapter(HTTPAdapter):
 def failure_reason(exc):
     text=str(exc).lower()
     if isinstance(exc,requests.HTTPError) and exc.response is not None:return f'HTTP {exc.response.status_code}'
+    status=re.search(r'\bhttp\s+(\d{3})\b',text)
+    if status:return 'HTTP '+status.group(1)
+    if any(word in text for word in ('incomplete','chunked','connection broken')):return '传输中断或数据不完整'
     if 'timed out' in text or 'timeout' in text or '超时' in text:return '连接或读取超时'
     if 'refused' in text or '拒绝' in text:return '连接被拒绝'
     if '认证' in text or '407' in text:return '代理认证失败'
@@ -124,7 +138,9 @@ def send(session,request,**kwargs):
     reasons=[]
     try:
         if kwargs.get('timeout') is None:kwargs['timeout']=(5,15)
-        for index,proxy in enumerate(proxies,1):
+        selected=_proxy_index.get()
+        candidates=enumerate(proxies,1) if selected is None else [(selected+1,proxies[selected])]
+        for index,proxy in candidates:
             try:
                 response=send_via(session,request,proxy,kwargs)
                 if response.status_code>=400:
