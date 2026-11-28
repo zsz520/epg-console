@@ -28,5 +28,5 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 SECURE_CONTENT_TYPE_NOSNIFF = True
 
 
-# 500 editable channel rows plus admin selection/management fields. Keep a finite limit.
-DATA_UPLOAD_MAX_NUMBER_FIELDS = 10000
+# 500 editable rows, up to 10 selected categories each, and admin management fields.
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 15000

@@ -35,7 +35,7 @@ def reorder(user, signed, ids):
             raise ValueError('频道顺序或列表已在其他页面修改，请刷新后重试。')
         targets = iter(ids)
         lookup = {c.pk: c for c in channels}
-        if [lookup[pk].sort for pk in before] != [lookup[pk].sort for pk in ids]:
+        if [lookup[pk].primary_category for pk in before] != [lookup[pk].primary_category for pk in ids]:
             raise ValueError('请在同一分组内拖动排序；分组顺序为央视、卫视、数字付费、港澳台及其他地方分组。')
         visible = set(before)
         arranged = [lookup[next(targets)] if c.pk in visible else c for c in channels]

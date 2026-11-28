@@ -11,6 +11,19 @@ from django.contrib.auth.models import User, Group
 from django.contrib.auth.admin import UserAdmin, GroupAdmin
 
 
+class ChannelCategoryFilter(admin.SimpleListFilter):
+    title='频道分类'
+    parameter_name='sort__exact'
+
+    def lookups(self,request,model_admin):
+        from .channel_categories import all_names
+        return [(name,name) for name in all_names()]
+
+    def queryset(self,request,queryset):
+        from .categories import filter_category
+        return filter_category(queryset,sort=self.value() or '')
+
+
 @admin.register(Channel, site=console_site)
 class ChannelAdmin(admin.ModelAdmin):
     form = ChannelForm
@@ -19,7 +32,7 @@ class ChannelAdmin(admin.ModelAdmin):
     list_display_links = ('display_number',)
     list_editable = ('name', 'tvg_id', 'tvg_name', 'sort', 'source', 'has_epg', 'ineed', 'recrawl')
     change_list_template = 'admin/web/channel/change_list.html'
-    list_filter = ('ineed', 'has_epg', 'source', 'sort')
+    list_filter = ('ineed', 'has_epg', 'source', ChannelCategoryFilter)
     search_fields = ('name', 'tvg_id', 'tvg_name', 'channel_id')
     list_per_page = 50
     ordering = CHANNEL_ORDERING
@@ -43,7 +56,7 @@ class ChannelAdmin(admin.ModelAdmin):
 
     @admin.display(description='拖动')
     def drag_handle(self, obj):
-        return format_html('<button type="button" class="channel-drag-handle" data-channel-id="{}" data-group="{}" aria-label="拖动排序：{}" title="按住拖动调整组内顺序，也可用上下方向键">⠿</button>', obj.pk, obj.sort, obj.name)
+        return format_html('<button type="button" class="channel-drag-handle" data-channel-id="{}" data-group="{}" aria-label="拖动排序：{}" title="按住拖动调整组内顺序，也可用上下方向键">⠿</button>', obj.pk, obj.primary_category, obj.name)
 
     def changelist_view(self, request, extra_context=None):
         response = super().changelist_view(request, extra_context)

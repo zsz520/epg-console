@@ -254,7 +254,8 @@ def gen_xml(sort):
     need_date = timezone.localdate() + datetime.timedelta(days=get_days-1)
     channels = Channel.get_need_channels(Channel, xmlinfo[sort]["sortname"])
     from django.db.models import Q
-    visible=channels[0].exclude(Q(sort__in=opts['exclude_categories']) & ~Q(name__in=opts['include_channels']) & ~Q(tvg_name__in=opts['include_channels']))
+    from web.channel_categories import matching
+    visible=channels[0].exclude(matching(opts['exclude_categories']) & ~Q(name__in=opts['include_channels']) & ~Q(tvg_name__in=opts['include_channels']))
     channels=[visible,visible.values_list('pk')]
     epgs = Epg.get_epgs(Epg, channels[1], need_date)
     log(
@@ -266,7 +267,7 @@ def gen_xml(sort):
     xml_ids = {str(channel.pk): channel.xmltv_id for channel in channels[0]}
     for channel in channels[0]:
         if (
-            channel.sort in in_exclude_channel["xml"]
+            bool(set(channel.category_names) & set(in_exclude_channel["xml"]))
             and channel.name not in in_exclude_channel["include_xml"]
             and channel.tvg_name not in in_exclude_channel["include_xml"]
         ):
@@ -334,7 +335,7 @@ def gen_test_m3u(channels, test_dir):
             logo = channel.logo
             tvgname = channel.tvg_name
             name = channel.name
-            grouptitle = channel.sort
+            grouptitle = ';'.join(channel.category_names)
             channel_id = channel.xmltv_id
             if grouptitle in ["香港", "澳门", "海外"]:
                 grouptitle = "港澳及国外"

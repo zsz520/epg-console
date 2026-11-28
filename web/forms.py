@@ -125,7 +125,7 @@ class ChannelListForm(forms.ModelForm):
         if self.is_bound and key not in self.data:
             self.data = self.data.copy()
             self.data[key] = str(self.instance.recrawl)
-        self.fields['sort'] = forms.CharField(label='频道分类', max_length=50,
+        self.fields['sort'] = CategoryField(label='频道分类', max_length=500,
             widget=GroupInput(attrs={'placeholder': '选择或输入分组'}))
         try:
             mapped = parse_mapping_entries(self.instance.channel_id or '')
@@ -150,15 +150,35 @@ class ChannelListForm(forms.ModelForm):
         super()._post_clean()
 
 
-class GroupInput(forms.TextInput):
+class CategoryField(forms.CharField):
+    def to_python(self,value):
+        from .channel_categories import serialize
+        return serialize(value)
+
+
+class GroupInput(forms.Widget):
     template_name = 'web/widgets/group_input.html'
+
+    def value_from_datadict(self,data,files,name):
+        from .channel_categories import names
+        values=data.getlist(name) if hasattr(data,'getlist') else data.get(name,[])
+        if isinstance(values,str):values=names(values)
+        # Old clients may submit a single pipe-separated value.
+        values=[item for value in values for item in names(value)]
+        new=data.get(name+'_new','')
+        return values+([new.strip()] if new.strip() else [])
 
     def get_context(self, name, value, attrs):
         context = super().get_context(name, value, attrs)
-        context['groups'] = Channel.objects.exclude(sort='').order_by('sort').values_list('sort', flat=True).distinct()
-        context['group_list_id'] = context['widget']['attrs'].get('id', name) + '-groups'
-        context['widget']['attrs']['list'] = context['group_list_id']
+        from .channel_categories import names,all_names
+        selected=names(value)
+        context['groups']=[{'name':name,'selected':name in selected} for name in dict.fromkeys(selected+all_names())]
+        context['selected_labels']='、'.join(selected) or '选择分类'
         return context
+
+    class Media:
+        js=['console/category-select.js']
+        css={'all':['console/choice-select.css']}
 
 
 class CatalogPicker(forms.Widget):
@@ -180,6 +200,8 @@ class CatalogPicker(forms.Widget):
         from .models import XmltvFeed
         import json
         context['xmltv_feeds_json'] = json.dumps(dict((str(pk), name) for pk, name in XmltvFeed.objects.values_list('pk', 'name')), ensure_ascii=False)
+        context['filter_sources']=list(SOURCE_NAMES.items())+[
+            (f'xmltv:{pk}','XMLTV · '+name) for pk,name in XmltvFeed.objects.values_list('pk','name')]
         context['original_mapping'] = self.attrs.get('data-original-mapping', '')
         from django.db.models import Q
         try:
@@ -198,10 +220,12 @@ class CatalogPicker(forms.Widget):
         return context
 
     class Media:
-        js = ['console/source-mapping.js', 'console/source-logos.js', 'console/catalog-picker.js', 'console/source-preview.js']
+        js = ['console/source-mapping.js', 'console/source-logos.js', 'console/catalog-picker.js', 'console/source-filter.js', 'console/source-preview.js']
+        css={'all':['console/choice-select.css']}
 
 
 class ChannelForm(forms.ModelForm):
+    sort=CategoryField(label='频道分类',max_length=500,widget=GroupInput)
     sort_order = forms.IntegerField(label='排序', min_value=0, required=False,
         help_text='数值越小越靠前；新频道留空时排在最后。')
 

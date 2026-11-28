@@ -1,4 +1,4 @@
-{% extends 'admin/base_site.html' %}{% block content %}
+{% extends 'admin/base_site.html' %}{% block extrahead %}{{ block.super }}{{ form.media }}{% endblock %}{% block content %}
 <section class="hero compact"><div><h1>{{ title }}</h1><p>已选择 {{ selected_count }} 个来源条目，将新增 {{ new_count }} 个频道。</p></div></section>
 <section class="panel"><p>{% if mode == 'merge' %}将所有选中条目作为同一个频道的来源，可修改频道名称并指定首选来源。不同 XMLTV 文件可以合并；同一脚本来源或同一 XMLTV 文件的不同频道 ID 会提示冲突。{% else %}每个条目单独新增一个频道，即使名称相同也分别保留。{% endif %}已有频道保持不变；同名频道自动生成不同的 tvg-id，目录关联更新为本次新增频道。</p>{% if error %}<p class="errornote" role="alert">{{ error }}</p>{% endif %}
 <form method="post">{% csrf_token %}<input type="hidden" name="action" value="{{ action_name }}"><input type="hidden" name="_selected_action" value="{{ first_id }}"><input type="hidden" name="selection_token" value="{{ selection_token }}"><input type="hidden" name="confirm_add" value="1">{{ form.non_field_errors }}

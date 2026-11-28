@@ -44,7 +44,7 @@ class AdditionForm(forms.Form):
     def __init__(self, mode, rows, *args, **kwargs):
         super().__init__(*args, **kwargs)
         if mode == 'merge':
-            from .forms import GroupInput
+            from .forms import GroupInput,CategoryField
             from .xmltv import source_name
             first = rows[0]
             self.fields.update(
@@ -53,8 +53,8 @@ class AdditionForm(forms.Form):
                     help_text='留空使用频道显示名称。'),
                 tvg_id=forms.CharField(label='tvg-id', max_length=100, required=False,
                     help_text='留空自动生成；自动生成的 ID 重复时加数字后缀。手填 ID 重复时会提示修改。'),
-                sort=forms.CharField(label='频道分类', max_length=50, required=False,
-                    initial=(first.category or '其他')[:50], widget=GroupInput()),
+                sort=CategoryField(label='频道分类', max_length=500, required=False,
+                    initial=first.category or '其他', widget=GroupInput()),
                 primary=forms.ChoiceField(label='首选来源', initial=str(first.pk),
                     choices=[(str(row.pk), f'{source_name(row.out_channel_id) if row.source=="xmltv" else SOURCE_NAMES[row.source]} · {row.out_name} · {row.out_channel_id}') for row in rows]),
             )
@@ -92,7 +92,7 @@ def plan(rows, mode, values):
         used.add(identity)
         mapping = combine([], group)
         fields = dict(name=name, tvg_name=tvg_name, tvg_id=identity,
-            sort=((values.get('sort') or first.category or '其他') if mode=='merge' else (first.category or '其他'))[:50],
+            sort=(values.get('sort') or first.category or '其他') if mode=='merge' else (first.category or '其他'),
             logo=(first.logo or '')[:400], source=mapping[0][0], channel_id=mapping_text(mapping),
             has_epg=1, ineed=1, recrawl=0, last_program_date=datetime.date(2000, 1, 1))
         Channel(**fields).full_clean()

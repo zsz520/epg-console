@@ -94,7 +94,7 @@ def center(site,request,source_id=None):
                 'updated_by':row.updated_by if row else None,
                 'extra_origin':'后台' if row and row.extra_env else '容器 / 来源默认值'})
         return response_private(TemplateResponse(request,'console/source_environments.html',{
-            **site.each_context(request),'title':'来源环境','rows':rows,'source_errors':errors}))
+            **site.each_context(request),'title':'环境变量','rows':rows,'source_errors':errors}))
     source=sources[source_id]
     saved=SourceEnvironment.objects.filter(source_id=source_id).first()
     initial={'proxies':saved.proxies if saved else '',
@@ -124,7 +124,7 @@ def center(site,request,source_id=None):
             return redirect('admin:source-environment-edit',source_id=source_id)
     inherited,variable=container_proxies(source_id)
     return response_private(TemplateResponse(request,'console/source_environment_edit.html',{
-        **site.each_context(request),'title':'编辑来源环境','source':source,'form':form,
+        **site.each_context(request),'title':'编辑环境变量','source':source,'form':form,
         'inherited':[mask_proxy(p) for p in inherited],'inherited_variable':variable,
         'health_targets':source_targets(source),
         'test_proxies':[{'index':i,'label':mask_proxy(p)} for i,p in enumerate((saved.proxies.splitlines() if saved and saved.proxies else inherited))]}))

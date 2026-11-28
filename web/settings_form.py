@@ -127,7 +127,8 @@ class SettingsForm(RuntimeConfigForm):
     def __init__(self,*args,**kwargs):
         super().__init__(*args,**kwargs)
         self.opts=options(self.instance)
-        groups=set(Channel.objects.values_list('sort',flat=True))
+        from .channel_categories import all_names
+        groups=set(all_names())
         for key,_,kind,_,_ in SPECS:
             if kind=='categories': groups.update(self.opts[key])
         for key,label,kind,maximum,_ in SPECS:

@@ -15,7 +15,13 @@ document.addEventListener('DOMContentLoaded', () => {
     [...body.querySelectorAll('.channel-number')].forEach((node,index)=>node.textContent=String((state.offset||0)+index+1));
     const changed = dirty(); form.dataset.orderDirty = String(changed); save.disabled = !changed || saving; reset.disabled = !changed || saving; status.textContent = changed ? '顺序尚未保存。' : '';
   };
-  const groupChanged = () => handles.some(h=>h.closest('tr').querySelector('.field-sort input')?.value !== h.dataset.group);
+  const groupChanged = () => handles.some(h=>{
+    const field=h.closest('tr').querySelector('.field-sort');
+    const current=field?.querySelector('.category-select')
+      ?field.querySelector('.category-options input:checked')?.value||''
+      :field?.querySelector('input')?.value;
+    return current!==h.dataset.group;
+  });
   handles.forEach(handle => {
     handle.addEventListener('pointerdown', event => {
       if (saving || event.button !== 0) return;

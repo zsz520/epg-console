@@ -35,7 +35,7 @@ class ConsoleSite(AdminSite):
                     'perms': {'view': True}, 'admin_url': reverse('admin:operations'),
                     'add_url': None, 'view_only': True})
             if app['app_label'] == 'web':
-                app['models'].insert(3,{'name':'来源环境','object_name':'SourceEnvironmentWorkspace','perms':{'view':True},
+                app['models'].insert(3,{'name':'环境变量','object_name':'SourceEnvironmentWorkspace','perms':{'view':True},
                     'admin_url':'/admin/source-environments/','add_url':None,'view_only':True})
                 if request.user.has_perm('web.view_runtimeconfig'):
                     app['models'].insert(2,{'name':'设置中心','object_name':'SettingsWorkspace','perms':{'view':True},
@@ -269,8 +269,16 @@ class ConsoleSite(AdminSite):
         if query:
             from .catalog import search_catalog
             rows = search_catalog(rows,query)
-        if request.GET.get('source'):
-            rows = rows.filter(source=request.GET['source'])
+        selected=request.GET.getlist('sources') or ([request.GET['source']] if request.GET.get('source') else [])
+        if len(selected)>100:return JsonResponse({'error':'最多同时筛选 100 个来源。'},status=400)
+        if selected:
+            condition=Q(pk__in=[])
+            for value in set(selected):
+                if value.startswith('xmltv:') and value[6:].isdigit():
+                    condition |= Q(source='xmltv',out_channel_id__startswith=value[6:]+':')
+                elif value in SOURCE_NAMES:condition |= Q(source=value)
+                else:return JsonResponse({'error':'来源筛选无效，请刷新后重试。'},status=400)
+            rows=rows.filter(condition)
         from .xmltv import source_name
         return JsonResponse({'results': [
             {'id': r.pk, 'name': r.out_name, 'source': r.source, 'source_name': source_name(r.out_channel_id) if r.source == 'xmltv' else SOURCE_NAMES.get(r.source, r.source),

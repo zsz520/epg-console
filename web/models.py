@@ -18,8 +18,8 @@ class SourceEnvironment(models.Model):
     updated_by=models.ForeignKey('auth.User',null=True,blank=True,on_delete=models.SET_NULL,related_name='+')
 
     class Meta:
-        verbose_name='来源运行环境'
-        verbose_name_plural='来源运行环境'
+        verbose_name='环境变量'
+        verbose_name_plural='环境变量'
 
     def __str__(self):
         return self.source_id
@@ -73,7 +73,7 @@ class Channel(models.Model):
     tvg_id = models.CharField('tvg-id', max_length=100, unique=True, null=True, blank=True,
                               help_text='XMLTV 对外频道 ID，可修改；留空时默认使用 tvg-name。同名频道请指定不同的 tvg-id。')
     sort = models.CharField(
-        "频道分类", null=False, max_length=50, db_index=True
+        "频道分类", null=False, max_length=500, db_index=True
     )  # 1，2，3，4，5
     logo = models.CharField("台标地址", max_length=400, null=True, blank=True)
     last_program_date = models.DateField("最新节目日期", db_index=True, null=True, blank=True, default=datetime.date(2000, 1, 1))
@@ -148,7 +148,8 @@ class Channel(models.Model):
         if sorts == "all":
             channels = self.objects.filter(ineed=1, has_epg=1)
         else:
-            channels = self.objects.filter(sort__in=sorts, ineed=1, has_epg=1)
+            from .channel_categories import matching
+            channels = self.objects.filter(matching(sorts), ineed=1, has_epg=1)
         channels = ordered_channels(channels)
         return [channels, channels.values_list("id")]
 
@@ -157,6 +158,8 @@ class Channel(models.Model):
         return channels
 
     def clean(self):
+        from .channel_categories import serialize
+        self.sort=serialize(self.sort)
         from .catalog import parse_mapping_entries, SOURCE_NAMES
         from django.core.exceptions import ValidationError
         import re
@@ -180,6 +183,15 @@ class Channel(models.Model):
         from .catalog import mapping_text
         first = next(index for index, (source, _) in enumerate(mapping) if source == self.source)
         self.channel_id = mapping_text([mapping[first], *mapping[:first], *mapping[first+1:]])
+
+    @property
+    def category_names(self):
+        from .channel_categories import names
+        return names(self.sort)
+
+    @property
+    def primary_category(self):
+        return next(iter(self.category_names),'')
 
     def save(self, *args, **kwargs):
         if not self.pk and not self.sort_order:

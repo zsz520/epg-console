@@ -12,6 +12,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const get = name => document.getElementById('id_' + name);
     const fill = (name, value) => {
       const field = get(name);
+      if(name==='sort'&&field?.epgFillCategories){if(field.epgFillCategories(value))count++;return;}
       if (!field.value.trim() && value) { field.value = value; field.dispatchEvent(new Event('input',{bubbles:true})); count++; }
     };
     fill('name', get('tvg_name').value.trim());

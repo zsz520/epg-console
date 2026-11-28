@@ -172,6 +172,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if(fillDetails) {
           for(const [field,value] of Object.entries({name:row.name,tvg_name:row.name,sort:row.category || '其他'})) {
             const element=document.getElementById('id_'+field);
+            if(field==='sort'&&element?.epgFillCategories){element.epgFillCategories(value);continue;}
             if(element && (!element.value || element.value===autoValues[field])){element.value=value;autoValues[field]=value;element.dispatchEvent(new Event('input',{bubbles:true}));}
           }
           render();
@@ -186,7 +187,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const controller = new AbortController(); searchController = controller;
       const results = root.querySelector('.catalog-results');
       results.textContent = '正在查询…';
-      const params = new URLSearchParams({q: root.querySelector('.catalog-query').value, source: root.querySelector('.catalog-source').value});
+      const params = new URLSearchParams({q: root.querySelector('.catalog-query').value});
+      const sourceSelect=root.querySelector('.catalog-source');
+      const filters=sourceSelect.selectedOptions?[...sourceSelect.selectedOptions].map(option=>option.value):[sourceSelect.value];
+      filters.filter(Boolean).forEach(value=>params.append('sources',value));
       try {
         const response = await fetch(root.dataset.searchUrl + '?' + params, {signal: controller.signal});
         if (!response.ok) throw new Error('查询失败，请检查登录状态与目录权限。');
