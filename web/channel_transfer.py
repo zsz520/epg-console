@@ -120,6 +120,9 @@ def validate_rows(rows,mode):
             if channel.source not in get_source_names():
                 raise ValueError(f'主来源 {channel.source} 未安装或已移除；请先放入对应来源文件并重启，或在导入文件中改选有效来源。')
             channel.full_clean()
+            if 'patten' in raw:
+                from .channel_regex import validate_pattern
+                validate_pattern(channel.patten)
             if current and current.pk in targets:raise ValueError('同一目标频道在文件中出现多次。')
             if current:targets.add(current.pk)
             result.append({'pk':current.pk if current else None,'fields':{key:getattr(channel,key) for key in FIELDS}})

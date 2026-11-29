@@ -133,13 +133,26 @@ def diyp(request):
     query_params = parse_qs(request.META.get('QUERY_STRING','').replace('+','%2B'), keep_blank_values=True)
     tvg_names = (query_params.get('ch',[''])[0]).strip() or opts['diyp_default_channel']
     tvg_name = tvg_names
+    resolved_channel_id = None
     if not Channel.get_spec_channel_strict(Channel,tvg_name).exists():
-        tvg_name = standardize_channel_name(tvg_name)
+        if opts['diyp_regex_enabled']:
+            from .channel_regex import lookup
+            try:
+                matches = lookup(tvg_names)
+            except ValueError as exc:
+                return JsonResponse({'error':str(exc)}, status=400, json_dumps_params={'ensure_ascii':False})
+            except RuntimeError as exc:
+                return JsonResponse({'error':str(exc)}, status=503, json_dumps_params={'ensure_ascii':False})
+            if len(matches)>1:
+                return JsonResponse({'error':'频道名称命中多个正则，请使用精确 tvg-name / tvg-id 或调整规则。'},status=409,json_dumps_params={'ensure_ascii':False})
+            resolved_channel_id = matches[0] if matches else None
+        if resolved_channel_id is None:
+            tvg_name = standardize_channel_name(tvg_name)
     request.GET = request.GET.copy()
     request.GET['ch'] = tvg_name
     request.GET['date'] = raw_date
     tvg_date = raw_date
-    ret = single_channel_epg(request)
+    ret = single_channel_epg(request, resolved_channel_id=resolved_channel_id)
     if ret.get('error_status'):
         return HttpResponse(ret['msg'], status=ret['error_status'], content_type='text/plain; charset=utf-8')
     ret_epgs = ret["epgs"]
@@ -201,13 +214,13 @@ def web_single_channel_epg(request):
 
 
 # 请求某个频道数据的通用接口
-def single_channel_epg(request):
+def single_channel_epg(request, resolved_channel_id=None):
     from django.utils import timezone
     tvg_name = request.GET.get('ch', '')
     need_date = timezone.localdate()
     result = {'success': 0, 'msg': '', 'epgs': [], 'channel': tvg_name or '未提供',
               'tvg_name': tvg_name, 'epg_date': need_date, 'source': '', 'channel_id': None}
-    channel_id = request.GET.get('channel_id') if request.path == '/api/web/' else None
+    channel_id = request.GET.get('channel_id') if request.path == '/api/web/' else resolved_channel_id
     if request.method != 'GET' or not (tvg_name or channel_id):
         return {**result, 'msg': '请提供频道名称或有效的频道链接。', 'error_status': 400}
     raw_date = request.GET.get('date', need_date.strftime('%Y%m%d'))

@@ -83,7 +83,7 @@ class RuntimeConfigForm(forms.ModelForm):
         data = super().clean()
         from .scheduling import parse_times
         full = self.data.get('_settings_full') == '1'
-        modern = self.data.get('_settings_version') in ('2','3','4','5')
+        modern = self.data.get('_settings_version') in ('2','3','4','5','6')
         for key in ('auto_catalog', 'catalog_on_start', 'epg_schedule_mode', 'catalog_schedule_mode',
                     'epg_schedule_times', 'catalog_schedule_times', 'auto_xmltv', 'xmltv_on_start',
                     'xmltv_schedule_mode', 'xmltv_schedule_times'):
@@ -225,6 +225,12 @@ class CatalogPicker(forms.Widget):
 
 
 class ChannelForm(forms.ModelForm):
+    def clean_patten(self):
+        from .channel_regex import validate_pattern
+        value = self.cleaned_data.get('patten') or ''
+        validate_pattern(value)
+        return value
+
     sort=CategoryField(label='频道分类',max_length=500,widget=GroupInput)
     sort_order = forms.IntegerField(label='排序', min_value=0, required=False,
         help_text='数值越小越靠前；新频道留空时排在最后。')
@@ -249,6 +255,9 @@ class ChannelForm(forms.ModelForm):
         except (ValidationError, ValueError, TypeError):
             mapping = []
         configure_primary_source(self, mapping)
+        if 'patten' in self.fields:
+            self.fields['patten'].widget.attrs['placeholder'] = r'例如：^(?:CCTV|央视)1(?:\D|$)'
+            self.fields['patten'].help_text = r'用于 DIYP 别名匹配，需在设置中心启用；忽略大小写。直接填写正则，不加 / 分隔符，\D、\+ 只写一个反斜杠。空值不参与匹配。'
         self.fields['catalog_entries'].widget.attrs['data-original-mapping'] = self.instance.channel_id or ''
         self.fields['catalog_entries'].widget.attrs['data-logo-mapping'] = mapping_text(mapping)
         self.fields['catalog_entries'].widget.attrs['data-channel-pk'] = self.instance.pk or ''
