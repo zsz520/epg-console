@@ -147,7 +147,7 @@ def diyp(request):
                 return JsonResponse({'error':'频道名称命中多个正则，请使用精确 tvg-name / tvg-id 或调整规则。'},status=409,json_dumps_params={'ensure_ascii':False})
             resolved_channel_id = matches[0] if matches else None
         if resolved_channel_id is None:
-            tvg_name = standardize_channel_name(tvg_name)
+            tvg_name = standardize_channel_name(tvg_name, opts)
     request.GET = request.GET.copy()
     request.GET['ch'] = tvg_name
     request.GET['date'] = raw_date
@@ -249,38 +249,14 @@ def single_channel_epg(request, resolved_channel_id=None):
             'tvg_name': tvg_name or channel.tvg_name, 'epgs': records,
             'source': next((row['source'] for row in records if row.get('source')),channel.source), 'channel_id': channel.pk}
 
-def standardize_channel_name(channel):
-
-    tid = channel.upper()
-    # 第一轮清理，移除特定格式的标识符
-    re_patterns = r"\[.*?\]|[0-9\.]+M|[0-9]{3,4}[pP]?|[0-9\.]+FPS"
-    tid = re.sub(re_patterns, "", tid)
-    tid = tid.strip()
-    # 第二轮清理，移除特定的词汇和结尾标识符
-    re_patterns = (
-        r"超高清|超清|高清|高清$|蓝光|频道|频道$|标清|FHD|HD|HD$|HEVC|HDR|-|\s+"
-    )
-    tid = re.sub(re_patterns, "", tid)
-    tid = tid.strip()
-
-    # 处理特定的 CCTV 格式
-    if "CCTV0" in tid:
-        tid = re.sub(r"CCTV0+(\d+)", r"CCTV\1", tid)
-    # 对包含 CCTV 但不包含特定子字符串的情况进行处理
-    if "CCTV" in tid and "CCTV4K" not in tid and "CCTV5+" not in tid:
-        re_pattern = r"CCTV[0-9+]{1,2}[48]?K?"
-        matches = re.findall(re_pattern, tid)
-        if matches:
-            tid = tid.replace("4K", "", 1)
-        else:
-            re_pattern = r"CCTV[^0-9]+"
-            matches = re.findall(re_pattern, tid)
-            if matches:
-                tid = tid.replace("CCTV", "", 1)
-    # 特定替换
-    tid = tid.replace("BTV", "北京")
-    tid = channel_xml(tid)
-    return tid
+def standardize_channel_name(channel, opts=None):
+    from .channel_names import normalize_name
+    from .options import options
+    opts = options() if opts is None else opts
+    text = normalize_name(channel, opts)
+    if opts['diyp_normalize_enabled'] and opts['diyp_normalize_legacy_aliases']:
+        text = channel_xml(text)
+    return text
 
 
 def channel_xml(id, filename=None):

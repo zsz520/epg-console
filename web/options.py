@@ -1,6 +1,11 @@
 """Typed, public runtime knobs. Deployment/security settings remain in Compose."""
 DEFAULTS = {
     'diyp_enabled':True, 'web_api_enabled':True, 'diyp_regex_enabled':True,
+    'diyp_normalize_enabled':True, 'diyp_normalize_uppercase':True,
+    'diyp_normalize_whitespace':True, 'diyp_normalize_format_tags':True,
+    'diyp_normalize_cctv':True, 'diyp_normalize_legacy_aliases':True,
+    'diyp_normalize_remove_terms':['超高清','超清','高清','蓝光','频道','标清','FHD','HD','HEVC','HDR','-'],
+    'diyp_normalize_replacements':['BTV=>北京'],
     'public_base_url':'', 'diyp_default_channel':'CCTV1', 'public_page_size':100,
     'public_show_logos':True, 'public_show_empty_categories':True,
     'public_show_downloads':True, 'public_download_title':'节目单下载',

@@ -11,6 +11,14 @@ CUSTOM_OPTIONS={'preview_past_days','preview_future_days','backup_time','cleanup
 SPECS=[
  ('diyp_enabled','启用 DIYP 接口','bool',None,'接口访问控制'),
  ('diyp_regex_enabled','DIYP 使用本频道正则匹配','bool',None,'接口访问控制'),
+ ('diyp_normalize_enabled','启用 DIYP 频道名称统一清理','bool',None,'DIYP 名称清理'),
+ ('diyp_normalize_uppercase','将英文转为大写','bool',None,'DIYP 名称清理'),
+ ('diyp_normalize_whitespace','移除名称中的空白字符','bool',None,'DIYP 名称清理'),
+ ('diyp_normalize_remove_terms','需要移除的文字（每行一个）','lines',5000,'DIYP 名称清理'),
+ ('diyp_normalize_replacements','文字替换规则（每行一条）','lines',10000,'DIYP 名称清理'),
+ ('diyp_normalize_format_tags','清理方括号、码率及分辨率标记','bool',None,'DIYP 名称清理'),
+ ('diyp_normalize_cctv','启用 CCTV 特殊名称整理','bool',None,'DIYP 名称清理'),
+ ('diyp_normalize_legacy_aliases','使用原 epg_match.xml 别名表','bool',None,'DIYP 名称清理'),
  ('web_api_enabled','启用 Web API（网页节目详情）','bool',None,'接口访问控制'),
  ('catalog_bootstrap_new_sources','新来源首次自动抓取目录','bool',None,'频道列表自动抓取'),
  ('catalog_retry_failed_on_restart','重启后重试首次目录抓取失败的来源','bool',None,'频道列表自动抓取'),
@@ -173,6 +181,12 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['diyp_default_channel'].help_text='可选择已有频道，或填写 tvg-name / tvg-id；缺少 ch 时使用，默认 CCTV1。缺少 date 时使用北京时间当天，不会触发远程抓取。'
         self.fields['diyp_enabled'].help_text='关闭后 /api/diyp/ 对所有访问者返回 403，隐藏首页接口地址；保存立即生效，不影响 XML 下载或后台抓取。'
         self.fields['diyp_regex_enabled'].help_text='默认开启。精确名称 / ID 优先；未命中时，以原始 ch 查询各启用频道的“本频道正则”（忽略大小写）。多频道同时命中时返回冲突，不任意选台；未命中再走原名称清理。'
+        self.fields['diyp_normalize_enabled'].help_text='只用于 DIYP 在精确匹配和频道正则均未命中后的查找；不修改数据库名称、来源 ID、网页搜索、Web API 或 XML。关闭后，下方清理和别名表均不执行。'
+        self.fields['diyp_normalize_remove_terms'].help_text='按普通文字匹配，忽略大小写，较长词优先；不是正则。例如每行填写“高清”“HD”“频道”。清空表示不移除任何词。'
+        self.fields['diyp_normalize_replacements'].help_text='普通文字按行顺序替换，忽略大小写，例如 BTV=>北京、央视综合=>CCTV1。右侧留空表示删除；反斜杠按普通文字处理。清空表示不替换。'
+        self.fields['diyp_normalize_format_tags'].help_text='清理 [...]、1080P、720、8M、50FPS 等旧版格式标记；需要保留这些文字时关闭。'
+        self.fields['diyp_normalize_cctv'].help_text='沿用旧逻辑：CCTV01 去前导零，部分 CCTV 名称去附加 4K 或非数字前缀；CCTV4K、CCTV5+ 保留。'
+        self.fields['diyp_normalize_legacy_aliases'].help_text='最后使用镜像原 epg_match.xml（或部署时 EPG_MATCH_FILE 指定文件）做别名映射；不在网页修改文件路径。'
         self.fields['web_api_enabled'].help_text='关闭后 /api/web/ 对所有访问者返回 403，首页频道不再提供节目详情链接；不影响后台节目预览、DIYP 或 XML 下载。'
         self.fields['public_show_channel_count'].help_text='后台已配置的频道总数，包含停用频道；不随前台分类或搜索变化。'
         self.fields['public_page_size'].help_text='默认每页 100 个，减少大量频道时的页面加载；分页保留分类、搜索和后台排序。0 表示不分页。'
@@ -201,15 +215,15 @@ class SettingsForm(RuntimeConfigForm):
     def clean(self):
         data=super().clean()
         full=self.data.get('_settings_full')=='1'
-        modern=self.data.get('_settings_version') in ('2','3','4','5','6')
-        public_modern=self.data.get('_settings_version') in ('3','4','5','6')
+        modern=self.data.get('_settings_version') in ('2','3','4','5','6','7')
+        public_modern=self.data.get('_settings_version') in ('3','4','5','6','7')
         if not full and 'split_midnight' not in self.data:
             data['split_midnight']=self.instance.split_midnight
         if not full and 'fill_programme_gaps' not in self.data:
             data['fill_programme_gaps']=self.instance.fill_programme_gaps
         for key,_,kind,_,_ in SPECS:
             new_option=key.startswith('catalog_') or key in ('xmltv_with_epg','xmltv_with_catalog')
-            preserve_new=(new_option and not modern) or (key.startswith('public_') and not public_modern) or (key in CUSTOM_OPTIONS and self.data.get('_settings_version') not in ('4','5','6')) or (key in ('diyp_enabled','web_api_enabled') and self.data.get('_settings_version') not in ('5','6')) or (key=='diyp_regex_enabled' and self.data.get('_settings_version')!='6')
+            preserve_new=(new_option and not modern) or (key.startswith('public_') and not public_modern) or (key in CUSTOM_OPTIONS and self.data.get('_settings_version') not in ('4','5','6','7')) or (key in ('diyp_enabled','web_api_enabled') and self.data.get('_settings_version') not in ('5','6','7')) or (key=='diyp_regex_enabled' and self.data.get('_settings_version') not in ('6','7')) or (key.startswith('diyp_normalize_') and self.data.get('_settings_version')!='7')
             if key not in self.data and (not full or kind not in ('bool','categories','lines','sources') or preserve_new):
                 data[key]=self.opts[key]
             if isinstance(kind,int) and data.get(key) is None:
@@ -250,6 +264,13 @@ class SettingsForm(RuntimeConfigForm):
             files.append(value.casefold())
             if key!='all_filename' and value.casefold()=='all.xml': self.add_error(key,'all.xml 保留为总表兼容地址，请使用其他名称。')
         if len(set(files))!=4: self.add_error(None,'导出文件名不能重复（不区分大小写）。')
+        from .channel_names import replacement_pairs
+        try:
+            replacement_pairs(data.get('diyp_normalize_replacements', []))
+        except forms.ValidationError as exc:
+            self.add_error('diyp_normalize_replacements', exc)
+        if len(data.get('diyp_normalize_remove_terms', []))>100:
+            self.add_error('diyp_normalize_remove_terms','最多填写 100 个清理词。')
         return data
 
     def save(self,commit=True):
