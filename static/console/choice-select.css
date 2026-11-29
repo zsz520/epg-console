@@ -16,3 +16,17 @@
 .epg-app .catalog-picker .catalog-source[hidden]{display:none!important}
 .catalog-source-actions{display:flex;gap:8px;margin-top:6px}
 @media(max-width:600px){.epg-app .catalog-picker .picker-toolbar .catalog-query,.epg-app .catalog-picker .catalog-source-picker{flex-basis:100%!important;width:100%!important}}
+.epg-app .category-select{border:0;background:transparent}
+.epg-app button.category-trigger{width:100%;min-width:150px;text-align:left;white-space:normal;overflow-wrap:anywhere;background:var(--epg-surface,#fff);color:var(--epg-text,#334155);border:1px solid var(--epg-border,#d6dee8)}
+.epg-app .category-dialog{width:min(560px,92vw);max-width:92vw;max-height:85dvh;padding:0;border:1px solid var(--epg-border,#d6dee8);border-radius:14px;background:var(--epg-surface,#fff);color:var(--epg-text,#334155);box-shadow:0 20px 70px #0005}
+.epg-app .category-dialog::backdrop{background:#0f172a88}
+.epg-app .category-dialog header,.epg-app .category-dialog footer{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:14px 18px;flex-wrap:wrap}
+.epg-app .category-dialog h2{margin:0;font-size:17px;background:none;color:inherit;padding:0}
+.epg-app .category-dialog .choice-menu{padding:0 18px 16px}
+.epg-app .category-dialog .category-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));max-height:40dvh;gap:4px;overflow:auto}
+.epg-app .category-dialog .choice-option{min-width:0;min-height:38px;margin:0}
+.epg-app .category-dialog .choice-option span{flex:1}
+.epg-app .category-dialog input[type=checkbox],.epg-app #changelist .field-sort .category-dialog input[type=checkbox]{width:18px!important;height:18px!important;min-width:18px!important;min-height:18px!important;padding:0;flex:0 0 18px;margin:0;appearance:auto}
+.epg-app #changelist .field-sort .category-dialog input[type=search],.epg-app #changelist .field-sort .category-dialog input[type=text]{width:100%!important;min-width:0}
+.epg-app .category-dialog footer{border-top:1px solid var(--epg-border,#d6dee8);justify-content:flex-end}
+.epg-app .category-dialog-count{margin-right:auto;font-size:12px;color:var(--epg-muted,#64748b)}
