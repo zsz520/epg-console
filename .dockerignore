@@ -1,0 +1,12 @@
+.git
+db
+sh
+uwsgi
+download
+__pycache__
+*.py[cod]
+*.sqlite3
+*.zip
+*.tar
+*.log
+*.pid

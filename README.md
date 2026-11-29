@@ -1,55 +1,24 @@
-> [!CAUTION]
-> 此项目正在重写，敬请期待。
+# EPG 原版 Docker 归档
 
-## 正在想办法修复各种问题，请各位有问题的提出Issues
+上游：mxdabc/epg，固定提交 `28f18b5cd7337623a0b2b26a26ec8aef78f3bd6b`。原版代码及页面保留，只新增 Docker 运行封装，不包含新版控制台功能。
 
-![epg](https://socialify.git.ci/mxdabc/epg/image?description=1&descriptionEditable=%E6%8A%93%E5%8F%96%E5%A4%9A%E5%B9%B3%E5%8F%B0EPG%EF%BC%8C%E5%B9%B6%E7%94%9F%E6%88%90TVXML%E6%96%87%E4%BB%B6%E5%92%8CDIYP%E6%8E%A5%E5%8F%A3%E3%80%82&font=Jost&forks=1&issues=1&language=1&name=1&owner=1&pattern=Plus&pulls=1&stargazers=1&theme=Auto)    
+镜像：`zsz520/epg-console:original`，支持 `linux/amd64`、`linux/arm64`。
 
-# mxd's EPG
-* 基于`Python3`及`Django4`的节目表数据抓取及发布系统
-* 您也可以新建Issues！
+```sh
+docker compose up -d
+```
 
-# 主要功能
+- 首页：`http://服务器IP:8000/`
+- 后台：`http://服务器IP:8000/admin/`
+- 初始账号、密码：`admin` / `admin`，首次登录后修改。
+- 数据目录：`./data-original:/data`，首次启动导入原版 55 个频道。
+- XML：`/download/all.xml`，压缩版 `/download/all.xml.gz`。
+- 默认启动后抓取一次，之后每 6 小时执行原版抓取程序。
 
-- 从网上抓取各来源的节目表信息并生成[XMLTV](http://wiki.xmltv.org/)格式文件，导入[Perfect Player](https://blog.mxdyeah.top/mxdyeah_blog_post/29.html)等APP直接载入节目表信息。
-- 后台配置频道获取列表及抓取日志。
-- 抓取失败时自动更换来源。
-- 各数来源提供节目表的频道获取。
-- 提供向外发布的接口。
-- 使用nginx+uwsgi+MYSQL，**普通电脑经长期测试，一天DIYP接口访问量可千万以上！**
+若 8000 端口已被使用，把 `compose.yaml` 中的映射改为 `8002:8000`。
 
-# 节目表来源
+更多命令和环境变量见 [Docker 运行说明](DOCKER-ARCHIVE.md)。上游原说明保存在 [UPSTREAM-README.md](UPSTREAM-README.md)，原版来源未移植后续接口修复。
 
-- 电视猫
-- 搜视
-- 央视
-- 中数
-- 台湾宽频
-- 中华电信
-- 香港有线宽频caletv
-- 台湾四季电视
-- 香港有线宽频i-cable
-- 香港NOWTV
-- 香港无线电视
-- 北京卫视
-- 广东卫视
-- 香港卫视
-- viutv
-- 川流TV
-- myTVSUPER
+[UPSTREAM-MANIFEST.json](UPSTREAM-MANIFEST.json) 记录上游文件 SHA256，原 `README.md` 仅移至 `UPSTREAM-README.md`。许可证保留为 [BSD-3-Clause](LICENSE)。
 
-# 需求
-
-- requests
-- django
-- BeautifulSoup
-
-## Star History
-
-<a href="https://star-history.com/#mxdabc/epg&Timeline">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=mxdabc/epg&type=Timeline&theme=dark" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=mxdabc/epg&type=Timeline" />
-   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=mxdabc/epg&type=Timeline" />
- </picture>
-</a>
+本快照仅用于现有仓库的原版 Release 归档，不替代 `main` 分支。

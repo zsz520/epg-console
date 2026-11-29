@@ -1,0 +1,6 @@
+.env
+data/
+data-original/
+__pycache__/
+*.py[cod]
+staticfiles/
