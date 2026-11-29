@@ -1,0 +1,6 @@
+{% load admin_list %}
+<nav class="paginator channel-pagination-bar" aria-label="{% if position == 'top' %}顶部{% else %}底部{% endif %}频道分页">
+<span class="channel-page-links">{% if pagination_required %}{% for i in page_range %}{% paginator_number cl i %}{% endfor %}{% endif %}<span>{{ cl.result_count }} 个频道 · 第 {{ cl.page_num }} / {{ cl.paginator.num_pages }} 页</span>{% if show_all_url %}<a href="{{ show_all_url }}" class="showall">显示全部</a>{% endif %}</span>
+<label class="channel-page-size">每页显示 <select data-channel-page-size aria-label="{% if position == 'top' %}顶部{% else %}底部{% endif %}每页显示条数">{% for item in page_sizes %}<option value="{{ item.url }}"{% if item.active %} selected{% endif %}>{{ item.size }} 条</option>{% endfor %}</select></label>
+{% if position == 'bottom' and cl.formset and cl.result_count %}<input type="submit" name="_save" class="default" value="保存">{% endif %}
+</nav>

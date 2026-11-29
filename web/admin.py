@@ -188,11 +188,20 @@ class ChannelAdmin(admin.ModelAdmin):
             def __init__(self,*args,**kwargs):
                 # list_per_page is passed positionally by Django ModelAdmin.
                 values=list(args)
-                values[8]=self_admin.get_list_per_page()
+                default=self_admin.get_list_per_page()
+                try:
+                    requested=int(args[0].GET.get('per_page',default))
+                except (TypeError,ValueError):
+                    requested=default
+                sizes=sorted({25,50,100,200,500,default})
+                values[8]=requested if requested in sizes else default
                 super().__init__(*values,**kwargs)
+                self.epg_page_sizes=[{'size':size,'active':size==self.list_per_page,
+                    'url':self.get_query_string({'per_page':size},remove=['p','all'])} for size in sizes]
             def get_filters_params(self, params=None):
                 values = super().get_filters_params(params)
                 values.pop('category', None)
+                values.pop('per_page', None)
                 return values
         self_admin=self
         return CategoryChangeList

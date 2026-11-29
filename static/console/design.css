@@ -265,3 +265,8 @@
   .epg-app .settings-save { padding:12px; }
 }
 @media(prefers-reduced-motion:reduce) { .epg-app * { transition:none!important; scroll-behavior:auto!important; } }
+.epg-admin #changelist .channel-pagination-bar { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:0; }
+.epg-admin .channel-page-links { display:flex; align-items:center; flex-wrap:wrap; gap:5px; }
+.epg-admin .channel-page-size { display:inline-flex; align-items:center; gap:8px; margin-left:auto; white-space:nowrap; }
+.epg-admin .channel-page-size select { min-width:96px; }
+@media(max-width:600px){.epg-admin .channel-page-size{margin-left:0;flex-basis:100%}}
