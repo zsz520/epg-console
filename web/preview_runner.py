@@ -50,7 +50,9 @@ def main():
             if min(aware(row['starttime']) for row in current)>midnight:
                 with open(os.devnull,'w') as sink, contextlib.redirect_stdout(sink),contextlib.redirect_stderr(sink):
                     previous=epg_func(channel,identifier,date-datetime.timedelta(days=1),source=source)
-                if previous.get('epgs'): result={**result,'epgs':previous['epgs']+current}
+                if previous.get('epgs'):
+                    from .programmes import merge_previous_context
+                    result={**result,'epgs':merge_previous_context(previous['epgs'],current,date)}
                 else: warning='前一天节目未返回，凌晨衔接片段可能不完整。'
         programmes = normalize(result, date)
         message = str(result.get('msg') or '该来源未返回当天节目。')

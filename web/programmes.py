@@ -137,6 +137,21 @@ def _gap(channel_id,day,start,end):
             'title':'精彩继续','descr':'','desc':'','source':'','gap_filler':True}
 
 
+def merge_previous_context(previous, current, date):
+    """Use yesterday only for carry-in; current fetch owns today and its future."""
+    midnight=timezone.make_aware(datetime.combine(date,time.min))
+    yesterday=date-timedelta(days=1)
+    context=[row for row in previous
+             if yesterday<=aware(row['starttime']).date()<date]
+    current_rows=prepare(current,strict=True)
+    # Some sources already include yesterday in the current response.
+    current_keys={(str(row.get('channel_id')),row['starttime']) for row in current_rows}
+    context=[row for row in context
+             if (str(row.get('channel_id')),aware(row['starttime'])) not in current_keys
+             and aware(row['starttime'])<midnight]
+    return prepare(context+current_rows,strict=True)
+
+
 def add_previous_context(channel,result,date,identifier,source):
     """Fetch only missing midnight carry-in, without replacing yesterday's snapshot."""
     from .runtime_config import get_config
@@ -152,7 +167,7 @@ def add_previous_context(channel,result,date,identifier,source):
     from crawl.spiders import epg_func
     previous=epg_func(channel,identifier,date-timedelta(days=1),source=source)
     if previous.get('epgs'):
-        combined=prepare(previous['epgs']+current,strict=True)
+        combined=merge_previous_context(previous['epgs'],current,date)
         previous_rows=[row for row in combined if row['program_date']==date-timedelta(days=1)]
         carry=[max(previous_rows,key=lambda row:row['starttime'])] if previous_rows else []
         return {**result,'context_epgs':carry}
