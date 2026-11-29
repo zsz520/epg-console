@@ -38,5 +38,4 @@ DIYP、Web API 可分别关闭；后台预览不受这两个开关影响。右�
 
 ## 自动构建
 
-GitHub Actions 在主分支代码更新时发布 `latest`，推送 `v2.12` 等版本标签时发布 `2.12`；也可手动运行。
 仓库需配置 Secret `DOCKERHUB_TOKEN`（Docker Hub 读写 Access Token）。未配置时只构建，不推送；PR 也只构建。
