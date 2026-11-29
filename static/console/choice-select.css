@@ -6,6 +6,9 @@
 .epg-app .choice-option{display:flex!important;float:none!important;align-items:center;gap:8px;width:auto!important;padding:6px 4px;cursor:pointer;color:inherit!important}
 .epg-app .choice-option[hidden]{display:none!important}
 .epg-app .choice-option input{flex:none;width:auto!important;margin:0}
+.epg-app .choice-option>span{min-width:0;overflow-wrap:anywhere}
+.choice-menu{min-width:0;max-width:100%}
+.catalog-source-actions{flex-wrap:wrap}
 .category-create{display:flex;gap:6px}.epg-app .category-create input{min-width:0;width:130px!important;flex:1}
 .epg-app .catalog-picker .picker-toolbar{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap}
 .epg-app .catalog-picker .picker-toolbar .catalog-query{flex:0 1 380px!important;width:380px!important;max-width:100%;min-width:160px}

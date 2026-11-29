@@ -3,6 +3,10 @@
   const bottom=document.querySelector('.back-to-bottom');
   if(!top || !bottom) return;
   const update=()=>{
+    const footer=document.querySelector('.quick-save,.settings-save');
+    const rect=footer?.getBoundingClientRect();
+    const clearance=rect && rect.bottom>0 ? Math.max(0,window.innerHeight-Math.max(0,rect.top)) : 0;
+    document.body.style.setProperty('--epg-scroll-clearance',`${Math.ceil(clearance)}px`);
     const y=window.scrollY || document.documentElement.scrollTop;
     const remaining=document.documentElement.scrollHeight-window.innerHeight-y;
     top.hidden=y<280;

@@ -23,9 +23,11 @@ IPv6 来源沿用宿主机已有的 IPv6 路由和 NAT 配置。
 
 ## 节目单地址
 
-- XML：`/epg/all.xml`
-- XML.GZ：`/epg/all.xml.gz`
+- XML：`/epg/all.xml`；总表文件名可在设置中心修改，首页展示当前地址，原地址保留兼容。
+- XML.GZ：同名 XML 地址加 `.gz`，默认 `/epg/all.xml.gz`。
 - DIYP：`/api/diyp/`，默认频道可在设置中心修改；支持 `?ch=频道名&date=YYYYMMDD`。
+
+DIYP、Web API 可分别关闭；后台预览不受这两个开关影响。右上角支持浅色、暗黑与跟随系统切换。
 
 外置来源放入 `data/sources/`，写法见 [新增来源模板说明](新增来源模板说明.md)。
 

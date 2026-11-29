@@ -7,3 +7,5 @@
 .back-to-top[hidden], .back-to-bottom[hidden] { display:none; }
 
 .back-to-top { bottom:calc(max(20px,env(safe-area-inset-bottom)) + 54px); }
+.epg-app .back-to-bottom { bottom:calc(max(20px,env(safe-area-inset-bottom)) + var(--epg-scroll-clearance,0px)); }
+.epg-app .back-to-top { bottom:calc(max(20px,env(safe-area-inset-bottom)) + 54px + var(--epg-scroll-clearance,0px)); }

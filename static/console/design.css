@@ -107,6 +107,16 @@
 .epg-app .channel-quick-edit { background:#fff; color:var(--epg-blue); border-color:#d5deea; }
 .epg-app button.back-to-top,.epg-app button.back-to-bottom { padding:0; width:42px; height:42px; min-height:42px; background:var(--epg-blue); border-color:var(--epg-blue); color:#fff; border-radius:12px; font-size:23px; }
 
+/* Long provider names and programme titles must not widen an editor or dialog. */
+.epg-app :is(.hero>div,.custom-preview-toolbar label,.preview-date-toolbar) { min-width:0; max-width:100%; }
+.epg-app :is(.hero h1,.channel-quick-dialog h2,.preview-programmes li,.source-environment-form code) { overflow-wrap:anywhere; }
+.epg-app .custom-preview-toolbar label { flex-wrap:wrap; }
+.epg-app .custom-preview-toolbar :is(select,input) { min-width:0; max-width:100%; }
+.epg-app .channel-quick-dialog header { flex-shrink:0; }
+.epg-app .channel-quick-dialog h2 { min-width:0; max-height:25dvh; overflow:auto; }
+.epg-app .channel-quick-dialog header button { flex-shrink:0; white-space:nowrap; }
+.epg-app :is(.settings-save,.quick-save) { scroll-margin-bottom:20px; }
+
 /* Native management pages share the same surfaces and controls as console pages. */
 .epg-admin #header { min-height:78px; padding:17px 28px; background:#fff; color:var(--epg-text); border-bottom:1px solid var(--epg-border); }
 .epg-admin #header .brand { color:#0f172a!important; font-size:21px; font-weight:650; gap:11px; }
