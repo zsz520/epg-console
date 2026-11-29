@@ -28,7 +28,7 @@ class ChannelCategoryFilter(admin.SimpleListFilter):
 class ChannelAdmin(admin.ModelAdmin):
     form = ChannelForm
     change_form_template = 'admin/web/channel/change_form.html'
-    list_display = ('display_number', 'name', 'tvg_id', 'tvg_name', 'sort', 'source', 'source_count', 'has_epg', 'ineed', 'recrawl', 'last_program_date', 'drag_handle', 'quick_edit')
+    list_display = ('display_number', 'logo_preview', 'name', 'tvg_id', 'tvg_name', 'sort', 'source', 'source_count', 'has_epg', 'ineed', 'recrawl', 'last_program_date', 'drag_handle', 'quick_edit')
     list_display_links = ('display_number',)
     list_editable = ('name', 'tvg_id', 'tvg_name', 'sort', 'source', 'has_epg', 'ineed', 'recrawl')
     change_list_template = 'admin/web/channel/change_list.html'
@@ -88,6 +88,15 @@ class ChannelAdmin(admin.ModelAdmin):
     @admin.display(description='序号', ordering='sort_order')
     def display_number(self, obj):
         return format_html('<span class="channel-number">{}</span>', getattr(obj, '_list_number', '—'))
+
+    @admin.display(description='台标')
+    def logo_preview(self, obj):
+        from django.templatetags.static import static
+        placeholder = static('console/channel-placeholder.svg')
+        return format_html(
+            '<img class="channel-list-logo" src="{}" data-logo-fallback="{}" '
+            'width="48" height="32" loading="lazy" referrerpolicy="no-referrer" alt="{}台标">',
+            obj.logo or placeholder, placeholder, obj.name)
 
     @admin.display(description='拖动')
     def drag_handle(self, obj):

@@ -174,6 +174,8 @@
 .epg-admin #changelist .actions select { height:40px; min-height:40px; margin:0; }
 .epg-admin #changelist .actions .button { height:40px; min-height:40px; margin:0; border:1px solid #d5deea; padding:8px 14px; color:#475569; background:#fff; }
 .epg-admin #changelist :is(td,th) { padding:12px; border-color:#edf1f5; vertical-align:middle; }
+.epg-admin #changelist :is(.column-logo_preview,.field-logo_preview) { width:56px; min-width:56px; padding:8px 6px; text-align:center; }
+.epg-admin .channel-list-logo { display:block; width:48px; height:32px; object-fit:contain; object-position:center; margin-inline:auto; }
 .epg-admin #changelist table thead th { background:#f1f5f9; color:#64748b; font-size:12px; }
 .epg-admin #changelist table thead th .text a { padding:4px 0; color:#64748b; }
 .epg-admin #changelist tbody tr:nth-child(even) { background:#fafbfd; }
