@@ -1,7 +1,7 @@
-name: epg-console
 services:
-  web:
-    image: zsz520/epg-console:2.12
+  epg-console:
+    image: zsz520/epg-console:latest
+    container_name: epg-console
     restart: unless-stopped
     init: true
     stop_grace_period: 25s
