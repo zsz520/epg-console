@@ -6,7 +6,6 @@ import time
 import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from django.conf import settings
 from django.contrib import messages
 from django.core import signing
 from django.core.paginator import Paginator
@@ -31,7 +30,8 @@ def references():
         if name:
             used.setdefault(name,set()).add('来源目录：'+label)
     # Existing XML subscriptions must keep working until the next export.
-    root = Path(settings.DATA_DIR) / 'download'
+    from utils.general import root_dir
+    root = Path(root_dir)
     for path in root.glob('*.xml*'):
         if path.is_symlink() or not (path.name.endswith('.xml') or path.name.endswith('.xml.gz')):
             continue

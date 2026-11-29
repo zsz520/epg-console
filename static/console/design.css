@@ -145,6 +145,8 @@
 .epg-admin .main.shifted>#nav-sidebar { margin-left:0; }
 .epg-admin .main.shifted>#nav-sidebar+.content { max-width:calc(100% - 264px); }
 .epg-admin .toggle-nav-sidebar { background:#fff; color:#94a3b8; min-height:0; border:0; border-right:1px solid var(--epg-border); border-radius:0; padding:0; }
+.epg-admin button.toggle-nav-sidebar { flex:0 0 24px; width:24px; min-width:24px; max-width:24px; padding:0; }
+.epg-admin .main>.content { min-width:0; flex:1 1 0; }
 .epg-admin #nav-filter { background:var(--epg-soft); min-height:36px; font-size:12px; margin:0 0 18px; }
 .epg-admin #nav-sidebar .module { border:0; background:none; box-shadow:none; margin-bottom:18px; overflow:visible; }
 .epg-admin #nav-sidebar :is(caption,h2) { background:transparent; text-align:left; padding:7px 10px; font-size:11px; letter-spacing:.7px; }

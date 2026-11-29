@@ -12,5 +12,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   });
   const active=list.querySelector('[aria-current=page]');
   if(active)list.scrollTop=Math.max(0,active.getBoundingClientRect().top-list.getBoundingClientRect().top+list.scrollTop-list.clientHeight/3);
-  document.querySelector('.channel-date-tabs [aria-current=date]')?.scrollIntoView({block:'nearest',inline:'center'});
+  const dates=document.querySelector('.channel-date-tabs');
+  const selected=dates?.querySelector('[aria-current=date]');
+  if(selected)dates.scrollLeft+=selected.getBoundingClientRect().left-dates.getBoundingClientRect().left-(dates.clientWidth-selected.getBoundingClientRect().width)/2;
 });
