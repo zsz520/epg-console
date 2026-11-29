@@ -35,6 +35,9 @@ class ConsoleSite(AdminSite):
                     'perms': {'view': True}, 'admin_url': reverse('admin:operations'),
                     'add_url': None, 'view_only': True})
             if app['app_label'] == 'web':
+                if request.user.has_perm('web.view_channel'):
+                    app['models'].append({'name':'LOGO 管理','object_name':'LogoWorkspace','perms':{'view':True},
+                        'admin_url':'/admin/logos/','add_url':None,'view_only':True})
                 app['models'].insert(3,{'name':'环境变量','object_name':'SourceEnvironmentWorkspace','perms':{'view':True},
                     'admin_url':'/admin/source-environments/','add_url':None,'view_only':True})
                 if request.user.has_perm('web.view_runtimeconfig'):
@@ -70,6 +73,7 @@ class ConsoleSite(AdminSite):
             path('channels/reorder/', self.admin_view(self.reorder_channels), name='channel-reorder'),
             path('channels/logos/store/', self.admin_view(self.logo_store), name='logo-store'),
             path('channels/logos/', self.admin_view(self.logo_bulk), name='logo-bulk'),
+            path('logos/', self.admin_view(self.logo_management), name='logo-management'),
         ] + super().get_urls()
 
     def logo_store(self, request):
@@ -79,6 +83,10 @@ class ConsoleSite(AdminSite):
     def logo_bulk(self, request):
         from .logo_views import bulk
         return bulk(self, request)
+
+    def logo_management(self, request):
+        from .logo_management import center
+        return center(self, request)
 
     def source_environment(self,request,source_id=None):
         from .source_environment_views import center

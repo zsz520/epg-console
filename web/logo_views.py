@@ -17,9 +17,18 @@ def base_url(request):
 def single(request):
     if not request.user.is_active or not request.user.is_staff or not request.user.has_perm('web.change_channel'):
         raise PermissionDenied
-    from .logos import store
+    from .logos import store, upload
     try:
-        url, downloaded = store(request.POST.get('url',''), base_url(request))
+        name = request.POST.get('channel_name','').strip()[:100]
+        pk = request.POST.get('channel_pk','')
+        if pk and not pk.isdecimal():
+            raise ValueError('频道 ID 无效，请刷新编辑页面。')
+        if not name and pk:
+            name = Channel.objects.filter(pk=pk).values_list('name',flat=True).first() or ''
+        if 'file' in request.FILES:
+            url = upload(request.FILES['file'], base_url(request), name, pk or None)
+            return JsonResponse({'url':url,'message':'台标已上传，请保存频道。'})
+        url, downloaded = store(request.POST.get('url',''), base_url(request), name, pk or None)
         return JsonResponse({'url':url,'message':'台标已转存，请保存频道。' if downloaded else '台标已在本地，请保存频道。'})
     except ValueError as exc:
         return JsonResponse({'error':str(exc)},status=400)

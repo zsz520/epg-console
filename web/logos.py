@@ -1,11 +1,13 @@
 """Persistent, bounded local copies of channel logos."""
 import hashlib
+from contextlib import contextmanager
+import fcntl
 import os
 from pathlib import Path
 import re
 import tempfile
 import time
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urljoin, urlsplit, quote, unquote
 import xml.etree.ElementTree as ET
 
 import requests
@@ -13,7 +15,7 @@ from django.conf import settings
 from django.http import FileResponse, Http404
 
 MAX_BYTES = 5 * 1024 * 1024
-LOCAL_NAME = re.compile(r'[a-f0-9]{64}\.(?:png|jpg|gif|webp|ico|bmp|svg)\Z')
+LOCAL_NAME = re.compile(r'[^/\\<>:"|?*\x00-\x1f]{1,120}\.(?:png|jpg|gif|webp|ico|bmp|svg)\Z')
 TYPES = {'png': 'image/png', 'jpg': 'image/jpeg', 'gif': 'image/gif',
          'webp': 'image/webp', 'ico': 'image/x-icon', 'bmp': 'image/bmp',
          'svg': 'image/svg+xml'}
@@ -27,10 +29,20 @@ def directory():
     return root
 
 
+@contextmanager
+def file_lock():
+    with (directory()/'.files.lock').open('a+') as stream:
+        fcntl.flock(stream,fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(stream,fcntl.LOCK_UN)
+
+
 def local_name(url):
     path = urlsplit(url).path
-    name = path.removeprefix('/logo/')
-    return name if path.startswith('/logo/') and LOCAL_NAME.fullmatch(name) else None
+    name = unquote(path.removeprefix('/logo/'))
+    return name if path.startswith('/logo/') and not name.startswith('.') and LOCAL_NAME.fullmatch(name) else None
 
 
 def image_data(body):
@@ -84,13 +96,13 @@ def validate_url(url):
 
 
 def address(base, name):
-    result = base + '/logo/' + name
+    result = base + '/logo/' + quote(name)
     if len(result) > 400:
         raise ValueError('服务器地址过长，生成的台标地址超过频道字段上限。')
     return result
 
 
-def store(url, base):
+def store(url, base, channel_name='', channel_pk=None):
     url = (url or '').strip()
     if url.startswith('//'):
         url = 'https:' + url
@@ -98,6 +110,11 @@ def store(url, base):
     if name:
         target = directory() / name
         if target.is_file() and not target.is_symlink():
+            if channel_name:
+                if target.stat().st_size > MAX_BYTES:
+                    raise ValueError('本地台标超过 5 MiB，请选择较小的图片。')
+                body, extension = image_data(target.read_bytes())
+                return write_image(body, extension, base, channel_name, channel_pk), False
             return address(base, name), False
         if url.startswith('/') or urlsplit(url).netloc == urlsplit(base).netloc:
             raise ValueError('本地台标文件不存在，请先选择有效的原始台标地址。')
@@ -134,8 +151,40 @@ def store(url, base):
         raise ValueError('台标站点 TLS 证书或握手失败。') from None
     except requests.exceptions.RequestException:
         raise ValueError('台标下载网络失败，请检查地址、DNS 和网络连通性。') from None
-    name = hashlib.sha256(body).hexdigest() + '.' + extension
+    return write_image(body, extension, base, channel_name, channel_pk), True
+
+
+def upload(file, base, channel_name='', channel_pk=None):
+    if file.size > MAX_BYTES:
+        raise ValueError('台标超过 5 MiB，未上传。')
+    body = bytearray()
+    for chunk in file.chunks():
+        body.extend(chunk)
+        if len(body) > MAX_BYTES:
+            raise ValueError('台标超过 5 MiB，未上传。')
+    clean, extension = image_data(bytes(body))
+    return write_image(clean, extension, base, channel_name, channel_pk)
+
+
+def write_image(body, extension, base, channel_name='', channel_pk=None):
+    digest = hashlib.sha256(body).hexdigest()
+    if channel_name:
+        from .models import Channel
+        original = str(channel_name).strip()
+        stem = re.sub(r'[/\\<>:"|?*\x00-\x1f]', '_', original).strip('. ')[:32] or 'channel'
+        duplicate = Channel.objects.filter(name__iexact=original)
+        if channel_pk:
+            duplicate = duplicate.exclude(pk=channel_pk)
+        if stem != original or duplicate.exists():
+            suffix = str(channel_pk) if channel_pk else hashlib.sha256(original.encode()).hexdigest()[:8]
+            stem += '-' + suffix
+        name = stem + '.' + extension
+    else:
+        name = digest + '.' + extension
     result = address(base, name)
+    result += '?v=' + digest[:12] if channel_name else ''
+    if len(result)>400:
+        raise ValueError('服务器地址或频道名过长，台标地址超过 400 字符。')
     root = directory()
     with tempfile.NamedTemporaryFile(dir=root, prefix='.logo-', delete=False) as stream:
         temp = Path(stream.name)
@@ -148,20 +197,21 @@ def store(url, base):
             raise
     try:
         temp.chmod(0o644)
-        os.replace(temp, root / name)
+        with file_lock():
+            os.replace(temp, root / name)
     finally:
         temp.unlink(missing_ok=True)
-    return result, True
+    return result
 
 
 def serve(request, name):
-    if not LOCAL_NAME.fullmatch(name):
+    if name.startswith('.') or not LOCAL_NAME.fullmatch(name):
         raise Http404
     target = directory() / name
     if target.is_symlink() or not target.is_file():
         raise Http404
     response = FileResponse(target.open('rb'), content_type=TYPES[name.rsplit('.',1)[1]])
-    response['Cache-Control'] = 'public, max-age=31536000, immutable'
+    response['Cache-Control'] = 'public, max-age=300'
     response['X-Content-Type-Options'] = 'nosniff'
     response['Content-Security-Policy'] = "sandbox; default-src 'none'; style-src 'unsafe-inline'"
     return response
@@ -188,8 +238,11 @@ def run(task):
         else:
             try:
                 if row.logo not in cached:
-                    cached[row.logo] = store(row.logo, task.params['base'])
-                url, downloaded = cached[row.logo]
+                    cached[row.logo] = store(row.logo, task.params['base'], row.name, row.pk)
+                    url, downloaded = cached[row.logo]
+                else:
+                    url, _ = cached[row.logo]
+                    url, downloaded = store(url, task.params['base'], row.name, row.pk)
                 changed = Channel.objects.filter(pk=pk, logo=row.logo).update(logo=url)
                 if changed:
                     done += 1

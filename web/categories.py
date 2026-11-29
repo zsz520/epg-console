@@ -10,7 +10,7 @@ PRESETS = [('cctv', '央视', ['央视']), ('satellite', '卫视', ['卫视']),
 
 
 def navigation(request):
-    if not (request.path in ('/', '/api/web/') or request.path.startswith(('/category/', '/admin/'))):
+    if not (request.path in ('/', '/api/web/') or request.path.startswith(('/category/', '/channel/', '/admin/'))):
         return {}
     public = not request.path.startswith('/admin/')
     query = Channel.objects.all()
@@ -31,8 +31,15 @@ def navigation(request):
         items.append({'key': key, 'label': label, 'count': count, 'url': url, 'active': key == selected_key})
     local = [{'label': name, 'count': counts[name], 'active': selected_sort == name, 'url': ('/?' if public else reverse('admin:web_channel_changelist') + '?') + urlencode({'sort': name} if public else {'sort__exact': name})}
              for name in sorted(counts) if name not in fixed]
+    from .ordering import GROUPS
+    public_names=set(counts)
+    if show_empty:
+        public_names.update(('央视','卫视','数字付费'))
+    public_items=[{'label':name,'count':counts[name],'url':'/?'+urlencode({'sort':name}),
+                   'active':selected_sort==name or any(key==selected_key and name in names for key,_,names in PRESETS)}
+                  for name in sorted(public_names,key=lambda name:(GROUPS.index(name) if name in GROUPS else len(GROUPS),name))]
     return {'category_navigation': items, 'local_categories': local, 'category_all_active': not selected_key and not selected_sort,
-            'all_channel_count': len(values)}
+            'all_channel_count': len(values),'public_categories':public_items}
 
 
 def filter_category(queryset, category='', sort=''):

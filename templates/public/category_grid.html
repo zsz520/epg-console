@@ -1,0 +1,4 @@
+<nav class="public-category-grid" aria-label="频道分类">
+<a href="/" class="{% if category_all_active %}active{% endif %}">全部 <span>{{ all_channel_count }}</span></a>
+{% for item in public_categories %}<a href="{{ item.url }}" class="{% if item.active %}active{% endif %}">{{ item.label }} <span>{{ item.count }}</span></a>{% endfor %}
+</nav>

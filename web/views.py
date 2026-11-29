@@ -45,6 +45,13 @@ def index(request, category=''):
         from django.core.paginator import Paginator
         page=Paginator(channels,opts['public_page_size']).get_page(request.GET.get('page'))
         channels=page.object_list
+    channels = list(channels)
+    from django.db.models import Count, Max
+    stats = {row['channel_id']:row for row in Epg.objects.filter(channel_id__in=[str(ch.pk) for ch in channels])
+             .values('channel_id').annotate(total=Count('pk'),latest=Max('program_date'))}
+    for channel in channels:
+        channel.public_programme_count = stats.get(str(channel.pk),{}).get('total',0)
+        channel.public_last_date = stats.get(str(channel.pk),{}).get('latest')
     params=request.GET.copy()
     params.pop('page',None)
     pagination_query=params.urlencode()
@@ -186,31 +193,11 @@ def web_single_channel_epg(request):
     ret = single_channel_epg(request)
     if ret.get('error_status'):
         return HttpResponse(ret['msg'], status=ret['error_status'], content_type='text/plain; charset=utf-8')
-    ret_epgs = ret["epgs"]
-    empty_message = ret['msg'] or '该日期暂无已采集节目。'
-    title = "%s -- %s" % (ret["channel"], ret["epg_date"].strftime("%Y-%m-%d"))
-
-    def date_url(delta):
-        try:
-            date = (ret['epg_date'] + datetime.timedelta(days=delta)).isoformat()
-        except OverflowError:
-            return '#'
-        params = {'ch': ret['tvg_name'], 'date': date}
-        if ret.get('channel_id'):
-            params['channel_id'] = ret['channel_id']
-        return '?' + urlencode(params)
-    tomorrow_url, yesterday_url = date_url(1), date_url(-1)
-    from .catalog import SOURCE_NAMES
-    source = SOURCE_NAMES.get(ret['source'], ret['source'])
-    ret = {
-        "title": title,
-        "tomorrow_url": tomorrow_url,
-        "yesterday_url": yesterday_url,
-        "epgs": ret_epgs,
-        "source": source,
-        'empty_message': empty_message,
-    }
-    return render(request, "public/programme.html", context=ret)
+    channel = Channel.objects.filter(pk=ret.get('channel_id')).first()
+    if channel is None:
+        raise Http404('没有此频道')
+    from .public_channels import render_channel
+    return render_channel(request, channel, ret['epg_date'], ret['epgs'], ret['msg'])
 
 
 # 请求某个频道数据的通用接口

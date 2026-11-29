@@ -83,8 +83,14 @@
 .epg-app .source-logo-select { display:block; width:100%; max-width:700px; min-width:0; margin-top:8px; }
 .epg-app .source-logo-tools { display:flex; align-items:center; gap:12px; flex-wrap:wrap; max-width:850px; }
 .epg-app .source-logo-tools select { flex:1 1 240px; }
-.epg-app .source-logo-tools .logo-store { flex:0 0 auto; margin-top:8px; }
+.epg-app .source-logo-tools :is(.logo-store,.logo-upload) { flex:0 0 auto; margin-top:8px; }
 .epg-app .logo-store-status { flex-basis:100%; font-size:12px; overflow-wrap:anywhere; color:var(--epg-muted); }
+.epg-app .logo-table img { width:88px; height:58px; object-fit:contain; }
+.epg-app .logo-table small { display:block; overflow-wrap:anywhere; color:var(--epg-muted); }
+.epg-app .logo-table :is(strong,td) { overflow-wrap:anywhere; white-space:normal; }
+.epg-app .logo-filter,.epg-app .logo-actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:16px; }
+.epg-app .logo-filter input { width:min(380px,100%); }
+.epg-app .logo-table input[type=checkbox] { width:18px; height:18px; }
 .epg-app .quick-supplementary { margin:16px 0 100px; border:1px solid var(--epg-border); border-radius:12px; background:var(--epg-surface); }
 .epg-app .quick-supplementary summary { padding:14px 16px; cursor:pointer; font-weight:600; }
 .epg-app .quick-supplementary>.quick-fields { padding:0 16px 16px; }
