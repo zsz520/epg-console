@@ -43,6 +43,10 @@ def checked_rows(ids):
 class AdditionForm(forms.Form):
     def __init__(self, mode, rows, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        from .forms import GroupInput,CategoryField
+        if mode == 'separate':
+            self.fields['sort'] = CategoryField(label='统一频道分类', max_length=500, required=False,
+                widget=GroupInput(), help_text='留空保留各来源原分类；选择后，所有新增频道使用这些分类。')
         if mode == 'merge':
             from .forms import GroupInput,CategoryField
             from .xmltv import source_name
@@ -92,7 +96,7 @@ def plan(rows, mode, values):
         used.add(identity)
         mapping = combine([], group)
         fields = dict(name=name, tvg_name=tvg_name, tvg_id=identity,
-            sort=(values.get('sort') or first.category or '其他') if mode=='merge' else (first.category or '其他'),
+            sort=values.get('sort') or first.category or '其他',
             logo=(first.logo or '')[:400], source=mapping[0][0], channel_id=mapping_text(mapping),
             has_epg=1, ineed=1, recrawl=0, last_program_date=datetime.date(2000, 1, 1))
         Channel(**fields).full_clean()

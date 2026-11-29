@@ -1,0 +1,11 @@
+{% extends 'admin/base_site.html' %}{% block extrahead %}{{ block.super }}{{ form.media }}{% endblock %}{% block content %}
+<section class="hero compact"><div><h1>批量修改分组</h1><p>已选择 {{ selected_count }} 个频道。仅修改分组，频道名称、来源 ID 和节目保持不变。</p></div></section>
+<section class="panel"><form method="post">{% csrf_token %}
+<input type="hidden" name="action" value="change_groups"><input type="hidden" name="_selected_action" value="{{ first_id }}"><input type="hidden" name="group_token" value="{{ group_token }}"><input type="hidden" name="confirm_groups" value="1">
+{{ form.non_field_errors }}<div class="settings-grid">{% for field in form %}<div class="setting-field">{{ field.label_tag }}{{ field }}{{ field.errors }}{% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}</div>{% endfor %}</div>
+{% if error %}<p class="errornote" role="alert">{{ error }}</p>{% endif %}
+<p>替换会统一设置所选频道的分类；追加会保留原分类及其顺序。保存后首页分类同步生效，并提交 XML 更新任务（需要任务权限）。</p>
+<div class="button-stack"><button type="submit" class="primary">确认修改 {{ selected_count }} 个频道</button><a class="button secondary" href="{% url 'admin:web_channel_changelist' %}">取消并返回</a></div>
+</form></section>
+<section class="panel"><h2>所选频道（最多显示前 100 个）</h2><div class="table-scroll"><table class="console-table"><thead><tr><th>频道</th><th>当前分类</th></tr></thead><tbody>{% for row in rows %}<tr><td>{{ row.name }}</td><td>{{ row.sort }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

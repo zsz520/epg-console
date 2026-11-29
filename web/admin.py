@@ -44,7 +44,42 @@ class ChannelAdmin(admin.ModelAdmin):
         ('抓取设置', {'fields': ('has_epg', 'ineed', 'recrawl', 'last_program_date')}),
         ('补充信息', {'fields': ('descr', 'remark', 'patten'), 'classes': ('collapse',)}),
     )
-    actions = ('crawl_selected', 'enable_selected', 'disable_selected')
+    actions = ('change_groups', 'crawl_selected', 'enable_selected', 'disable_selected')
+
+    @admin.action(description='批量修改分组', permissions=['change'])
+    def change_groups(self, request, queryset):
+        from django.core import signing
+        from django.core.exceptions import PermissionDenied, ValidationError
+        from django.http import HttpResponseRedirect
+        from django.template.response import TemplateResponse
+        from .channel_groups import GroupForm, token_for, load, apply, LIMIT
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        token = request.POST.get('group_token')
+        try:
+            rows = load(token, request.user) if token else list(queryset.order_by('pk')[:LIMIT+1])
+            if not rows or len(rows) > LIMIT:
+                raise ValidationError(f'每次请选择 1–{LIMIT} 个频道。')
+            token = token or token_for(rows, request.user)
+        except (ValidationError, signing.BadSignature) as exc:
+            self.message_user(request, '确认已失效，请重新选择。' if isinstance(exc, signing.BadSignature) else '；'.join(exc.messages), messages.ERROR)
+            return HttpResponseRedirect(request.get_full_path())
+        confirmed = request.POST.get('confirm_groups') == '1'
+        form = GroupForm(request.POST if confirmed else None)
+        error = ''
+        if confirmed and form.is_valid():
+            try:
+                count = apply(token, request.user, form.cleaned_data)
+                self.message_user(request, f'已修改 {count} 个频道的分组。', messages.SUCCESS)
+                return HttpResponseRedirect(request.get_full_path())
+            except ValidationError as exc:
+                error = '；'.join(exc.messages)
+        return TemplateResponse(request, 'admin/web/channel/bulk_groups.html', {
+            **self.admin_site.each_context(request), 'opts': self.model._meta,
+            'title': '批量修改分组', 'form': form, 'rows': rows[:100],
+            'selected_count': len(rows), 'first_id': rows[0].pk,
+            'group_token': token, 'error': error,
+        })
 
     def get_list_per_page(self):
         from .options import options
