@@ -85,7 +85,7 @@
 .epg-app .source-logo-tools select { flex:1 1 240px; }
 .epg-app .source-logo-tools :is(.logo-store,.logo-upload) { flex:0 0 auto; margin-top:8px; }
 .epg-app .logo-store-status { flex-basis:100%; font-size:12px; overflow-wrap:anywhere; color:var(--epg-muted); }
-.epg-app .logo-table img { width:88px; height:58px; object-fit:contain; }
+.epg-app .logo-table img { display:block; width:64px; height:44px; object-fit:contain; object-position:center; margin-inline:auto; }
 .epg-app .logo-table small { display:block; overflow-wrap:anywhere; color:var(--epg-muted); }
 .epg-app .logo-table :is(strong,td) { overflow-wrap:anywhere; white-space:normal; }
 .epg-app .logo-filter,.epg-app .logo-actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:16px; }

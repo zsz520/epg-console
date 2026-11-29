@@ -16,6 +16,9 @@
 .epg-public .main-panel td :is(.channel-name,code,.category-badge){font-family:inherit;font-size:inherit;line-height:inherit}
 .epg-public .main-panel td :is(.channel-name,code){font-weight:500}
 .epg-public .channel-logo{width:var(--list-logo-width,56px);height:calc(var(--list-logo-width,56px) * .65);object-fit:contain}
+.epg-public :is(.channel-logo,.channel-emblem img,.sibling-list img){object-position:center;display:block}
+.epg-public .channel-logo-cell{vertical-align:middle}
+.epg-public .channel-logo-cell img{margin-inline:auto}
 .epg-public .channel-name{gap:14px;min-height:36px}
 .channel-breadcrumb{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;font-size:12px;color:var(--epg-muted)}
 .channel-overview{display:flex;align-items:center;gap:30px;min-height:156px;padding:24px 32px;border:1px solid var(--epg-border);border-radius:12px;background:var(--epg-surface)}

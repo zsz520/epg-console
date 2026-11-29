@@ -35,9 +35,6 @@ class ConsoleSite(AdminSite):
                     'perms': {'view': True}, 'admin_url': reverse('admin:operations'),
                     'add_url': None, 'view_only': True})
             if app['app_label'] == 'web':
-                if request.user.has_perm('web.view_channel'):
-                    app['models'].append({'name':'LOGO 管理','object_name':'LogoWorkspace','perms':{'view':True},
-                        'admin_url':'/admin/logos/','add_url':None,'view_only':True})
                 app['models'].insert(3,{'name':'环境变量','object_name':'SourceEnvironmentWorkspace','perms':{'view':True},
                     'admin_url':'/admin/source-environments/','add_url':None,'view_only':True})
                 if request.user.has_perm('web.view_runtimeconfig'):
@@ -45,6 +42,11 @@ class ConsoleSite(AdminSite):
                         'admin_url':'/admin/settings/','add_url':None,'view_only':True})
                     app['models'].insert(3,{'name':'维护中心','object_name':'MaintenanceWorkspace','perms':{'view':True},
                         'admin_url':'/admin/maintenance/','add_url':None,'view_only':True})
+                if request.user.has_perm('web.view_channel'):
+                    position=next(i+1 for i,model in enumerate(app['models'])
+                        if model['object_name']=='SourceEnvironmentWorkspace')
+                    app['models'].insert(position,{'name':'LOGO 管理','object_name':'LogoWorkspace','perms':{'view':True},
+                        'admin_url':'/admin/logos/','add_url':None,'view_only':True})
                 app['models'].sort(key=lambda model: model['object_name'] == 'XmltvFeed')
         return [app for app in apps if app['models']]
 
