@@ -68,7 +68,17 @@ class ConsoleSite(AdminSite):
             path('sources/preview/', self.admin_view(self.source_preview), name='source-preview'),
             path('channels/<int:pk>/quick/', self.admin_view(self.quick_channel), name='quick-channel'),
             path('channels/reorder/', self.admin_view(self.reorder_channels), name='channel-reorder'),
+            path('channels/logos/store/', self.admin_view(self.logo_store), name='logo-store'),
+            path('channels/logos/', self.admin_view(self.logo_bulk), name='logo-bulk'),
         ] + super().get_urls()
+
+    def logo_store(self, request):
+        from .logo_views import single
+        return single(request)
+
+    def logo_bulk(self, request):
+        from .logo_views import bulk
+        return bulk(self, request)
 
     def source_environment(self,request,source_id=None):
         from .source_environment_views import center

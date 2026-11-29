@@ -16,7 +16,7 @@ import zipfile
 
 MAX_BYTES=2*1024**3
 MAX_FILES=10000
-DIRECTORIES=('sources','xmltv','download')
+DIRECTORIES=('sources','xmltv','download','logo')
 FILES=('epg.sqlite3','secret-key','admin-password.txt')
 
 

@@ -19,9 +19,11 @@ from django.urls import path
 from django.urls import include
 from django.views.generic.base import RedirectView
 import web.views
+from web.logos import serve as serve_logo
 
 urlpatterns = [
     path("", web.views.index),
+    path("logo/<str:name>", serve_logo, name='local-logo'),
     path('category/<str:category>/', web.views.index, name='public-category'),
     path("epg/<str:title>", web.views.download, name='epg-download'),
     path("download/<str:title>", RedirectView.as_view(pattern_name='epg-download', permanent=True, query_string=True)),

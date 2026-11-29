@@ -2,14 +2,14 @@
   let timer,loading=false,finished=false;
   const refreshMs=Math.max(1,Math.min(60,Number(document.querySelector('[data-task-kind]')?.dataset.pollSeconds)||2))*1000;
   const summary=document.getElementById('task-summary');
-  const labels={success:'成功',failed:'失败',partial:'部分完成',running:'运行中',queued:'排队中',cancelled:'已取消'};
+  const labels={success:'成功',failed:'失败',partial:'部分完成',running:'运行中',queued:'排队中',cancelled:'已取消',skipped:'跳过'};
   const resultLine=result=>{
     const line=document.createElement('div');line.className='task-result-row';
     if(result.backup){line.textContent=`完整备份：${result.backup}，可到维护中心下载。`;return line;}
     const name=result.name || result.source || (result.feed_id ? `XMLTV #${result.feed_id}` : '来源');
     line.textContent=[name,labels[result.status] || result.status || '等待结果',
       result.total!=null ? `${result.total} 个频道` : '',
-      result.attempts!=null ? `尝试 ${result.attempts} 次` : '',result.error || ''].filter(Boolean).join(' · ');
+      result.attempts!=null ? `尝试 ${result.attempts} 次` : '',result.message || '',result.error || ''].filter(Boolean).join(' · ');
     if(Array.isArray(result.feeds)){
       const list=document.createElement('div');list.className='task-feed-results';
       list.append(...result.feeds.map(resultLine));line.append(list);

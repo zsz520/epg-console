@@ -1,0 +1,214 @@
+"""Persistent, bounded local copies of channel logos."""
+import hashlib
+import os
+from pathlib import Path
+import re
+import tempfile
+import time
+from urllib.parse import urljoin, urlsplit
+import xml.etree.ElementTree as ET
+
+import requests
+from django.conf import settings
+from django.http import FileResponse, Http404
+
+MAX_BYTES = 5 * 1024 * 1024
+LOCAL_NAME = re.compile(r'[a-f0-9]{64}\.(?:png|jpg|gif|webp|ico|bmp|svg)\Z')
+TYPES = {'png': 'image/png', 'jpg': 'image/jpeg', 'gif': 'image/gif',
+         'webp': 'image/webp', 'ico': 'image/x-icon', 'bmp': 'image/bmp',
+         'svg': 'image/svg+xml'}
+
+
+def directory():
+    root = Path(settings.DATA_DIR) / 'logo'
+    if root.is_symlink():
+        raise ValueError('logo 目录不能为符号链接。')
+    root.mkdir(exist_ok=True)
+    return root
+
+
+def local_name(url):
+    path = urlsplit(url).path
+    name = path.removeprefix('/logo/')
+    return name if path.startswith('/logo/') and LOCAL_NAME.fullmatch(name) else None
+
+
+def image_data(body):
+    if body.startswith(b'\x89PNG\r\n\x1a\n') and len(body) >= 33 and body[12:16] == b'IHDR':
+        return body, 'png'
+    if body.startswith(b'\xff\xd8\xff') and body.endswith(b'\xff\xd9'):
+        return body, 'jpg'
+    if body[:6] in (b'GIF87a', b'GIF89a') and len(body) >= 14:
+        return body, 'gif'
+    if body[:4] == b'RIFF' and body[8:12] == b'WEBP' and len(body) >= 20:
+        return body, 'webp'
+    if body[:4] == b'\x00\x00\x01\x00' and len(body) >= 22:
+        return body, 'ico'
+    if body[:2] == b'BM' and len(body) >= 54:
+        return body, 'bmp'
+    # SVGs are common upstream logos. Keep static shapes and local references only.
+    if len(body) <= 512 * 1024 and b'<!DOCTYPE' not in body.upper() and b'<!ENTITY' not in body.upper():
+        try:
+            root = ET.fromstring(body)
+            if root.tag not in ('svg', '{http://www.w3.org/2000/svg}svg'):
+                raise ValueError
+            allowed = {'svg','g','path','rect','circle','ellipse','line','polyline','polygon',
+                       'text','tspan','defs','clipPath','mask','linearGradient','radialGradient',
+                       'stop','use','title','desc','symbol'}
+            for parent in root.iter():
+                for child in list(parent):
+                    if child.tag.split('}')[-1] not in allowed:
+                        parent.remove(child)
+                for key, value in list(parent.attrib.items()):
+                    short = key.split('}')[-1].lower()
+                    if (short.startswith('on') or short in ('base','src')
+                            or (short == 'href' and not value.startswith('#'))
+                            or re.search(r'(?:https?:|data:|javascript:|@import|expression|url\s*\(\s*(?!#))', value, re.I)):
+                        del parent.attrib[key]
+            return ET.tostring(root, encoding='utf-8'), 'svg'
+        except (ET.ParseError, ValueError):
+            pass
+    raise ValueError('返回内容不是支持的台标图片（支持 PNG、JPEG、GIF、WebP、ICO、BMP、静态 SVG）。')
+
+
+def validate_url(url):
+    try:
+        parts = urlsplit(url)
+        if len(url) > 4096 or parts.scheme not in ('http','https') or not parts.hostname or parts.username or parts.password:
+            raise ValueError
+        if parts.port is not None and not 1 <= parts.port <= 65535:
+            raise ValueError
+    except ValueError:
+        raise ValueError('台标地址必须是有效的 http(s) 地址，且不能包含账号密码。') from None
+    return url
+
+
+def address(base, name):
+    result = base + '/logo/' + name
+    if len(result) > 400:
+        raise ValueError('服务器地址过长，生成的台标地址超过频道字段上限。')
+    return result
+
+
+def store(url, base):
+    url = (url or '').strip()
+    if url.startswith('//'):
+        url = 'https:' + url
+    name = local_name(url)
+    if name:
+        target = directory() / name
+        if target.is_file() and not target.is_symlink():
+            return address(base, name), False
+        if url.startswith('/') or urlsplit(url).netloc == urlsplit(base).netloc:
+            raise ValueError('本地台标文件不存在，请先选择有效的原始台标地址。')
+    validate_url(url)
+    deadline = time.monotonic() + 20
+    try:
+        with requests.Session() as session:
+            session.trust_env = False
+            for _ in range(6):
+                validate_url(url)
+                with session.get(url, stream=True, timeout=(4, 5), allow_redirects=False,
+                                 headers={'User-Agent':'EPG-Console/Logo','Accept':'image/*'}) as response:
+                    if response.status_code in (301,302,303,307,308):
+                        url = urljoin(url, response.headers.get('Location',''))
+                        if time.monotonic() > deadline:
+                            raise ValueError('下载台标超时。')
+                        continue
+                    if response.status_code != 200:
+                        raise ValueError(f'台标下载失败：HTTP {response.status_code}。')
+                    chunks = bytearray()
+                    for chunk in response.iter_content(16384):
+                        chunks.extend(chunk)
+                        if len(chunks) > MAX_BYTES:
+                            raise ValueError('台标超过 5 MiB，未转存。')
+                        if time.monotonic() > deadline:
+                            raise ValueError('下载台标超时。')
+                    body, extension = image_data(bytes(chunks))
+                    break
+            else:
+                raise ValueError('台标重定向次数过多。')
+    except requests.exceptions.Timeout:
+        raise ValueError('下载台标超时，原地址保留。') from None
+    except requests.exceptions.SSLError:
+        raise ValueError('台标站点 TLS 证书或握手失败。') from None
+    except requests.exceptions.RequestException:
+        raise ValueError('台标下载网络失败，请检查地址、DNS 和网络连通性。') from None
+    name = hashlib.sha256(body).hexdigest() + '.' + extension
+    result = address(base, name)
+    root = directory()
+    with tempfile.NamedTemporaryFile(dir=root, prefix='.logo-', delete=False) as stream:
+        temp = Path(stream.name)
+        try:
+            stream.write(body)
+            stream.flush()
+            os.fsync(stream.fileno())
+        except BaseException:
+            temp.unlink(missing_ok=True)
+            raise
+    try:
+        temp.chmod(0o644)
+        os.replace(temp, root / name)
+    finally:
+        temp.unlink(missing_ok=True)
+    return result, True
+
+
+def serve(request, name):
+    if not LOCAL_NAME.fullmatch(name):
+        raise Http404
+    target = directory() / name
+    if target.is_symlink() or not target.is_file():
+        raise Http404
+    response = FileResponse(target.open('rb'), content_type=TYPES[name.rsplit('.',1)[1]])
+    response['Cache-Control'] = 'public, max-age=31536000, immutable'
+    response['X-Content-Type-Options'] = 'nosniff'
+    response['Content-Security-Policy'] = "sandbox; default-src 'none'; style-src 'unsafe-inline'"
+    return response
+
+
+def run(task):
+    from .models import Channel, Task
+    from .tasks import enqueue
+    user = task.requested_by
+    if not user or not user.is_active or not user.is_staff or not user.has_perm('web.change_channel'):
+        raise PermissionError('台标转存需要有效管理员及频道修改权限。')
+    total = len(task.params['channel_ids'])
+    results = []
+    cached = {}
+    done = skipped = failed = 0
+    for pk in task.params['channel_ids']:
+        if Task.objects.filter(pk=task.pk, cancel_requested=True).exists():
+            break
+        row = Channel.objects.filter(pk=pk).first()
+        if row is None:
+            skipped += 1
+        elif not (row.logo or '').strip():
+            skipped += 1
+        else:
+            try:
+                if row.logo not in cached:
+                    cached[row.logo] = store(row.logo, task.params['base'])
+                url, downloaded = cached[row.logo]
+                changed = Channel.objects.filter(pk=pk, logo=row.logo).update(logo=url)
+                if changed:
+                    done += 1
+                else:
+                    skipped += 1
+                results.append({'source':row.name,'status':'success' if changed else 'skipped',
+                                'message':('已转存' if downloaded else '已在本地') if changed else '频道台标已被修改，保留新值'})
+            except (ValueError, OSError) as exc:
+                # Network URLs can contain private tokens; never log their values.
+                message = str(exc) if isinstance(exc, ValueError) else '本地台标文件无法写入，请检查 data/logo 权限或磁盘空间。'
+                failed += 1
+                results.append({'source':row.name,'status':'failed','error':message})
+        Task.objects.filter(pk=task.pk).update(
+            summary=f'已处理 {done+skipped+failed}/{total}；成功 {done}，跳过 {skipped}，失败 {failed}。',
+            details=results[-200:])
+    if done:
+        enqueue('xml', user=user, params={'after_logo':task.pk})
+    cancelled = Task.objects.filter(pk=task.pk, cancel_requested=True).exists()
+    Task.objects.filter(pk=task.pk).update(
+        status='cancelled' if cancelled else ('partial' if failed and done else 'failed' if failed else 'success'),
+        summary=f'台标转存：成功 {done}，跳过 {skipped}，失败 {failed}；失败项保留原地址。' + ('XML 更新已排队。' if done else ''),
+        details=results[-200:])

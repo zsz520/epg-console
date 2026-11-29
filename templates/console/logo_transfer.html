@@ -1,0 +1,8 @@
+{% extends 'admin/base_site.html' %}{% block content %}
+<section class="hero compact"><div><h1>转存全部频道台标</h1><p>将当前 {{ count }} 个频道的台标下载到 data/logo，成功后替换为本服务器地址。</p></div></section>
+<section class="panel"><form method="post">{% csrf_token %}
+<p>生成地址：<code>{{ base }}/logo/图片文件名</code></p>
+<p>包含启用和停用的频道。空地址跳过，相同图片共用文件；下载失败或转存期间已被修改的台标保留原地址。任务完成后自动更新 XML。</p>
+<p>文件随完整备份保存。迁移服务器时，可设置“站点公开地址”并再次执行转存，更新地址。</p>
+<div class="button-stack"><button type="submit" class="primary">一键转存全部台标</button><a class="button secondary" href="{% url 'admin:web_channel_changelist' %}">返回频道列表</a></div>
+</form></section>{% endblock %}

@@ -1,0 +1,43 @@
+from django.core.exceptions import PermissionDenied
+from django.http import JsonResponse
+from django.shortcuts import redirect
+from django.template.response import TemplateResponse
+from django.views.decorators.http import require_POST
+
+from .models import Channel
+
+
+def base_url(request):
+    from .options import options
+    from .site_context import public_base
+    return public_base(options()['public_base_url']) or request.build_absolute_uri('/').rstrip('/')
+
+
+@require_POST
+def single(request):
+    if not request.user.is_active or not request.user.is_staff or not request.user.has_perm('web.change_channel'):
+        raise PermissionDenied
+    from .logos import store
+    try:
+        url, downloaded = store(request.POST.get('url',''), base_url(request))
+        return JsonResponse({'url':url,'message':'台标已转存，请保存频道。' if downloaded else '台标已在本地，请保存频道。'})
+    except ValueError as exc:
+        return JsonResponse({'error':str(exc)},status=400)
+    except OSError:
+        return JsonResponse({'error':'无法写入 data/logo，请检查目录权限或磁盘空间。'},status=400)
+
+
+def bulk(site, request):
+    site.require(request, 'web.change_channel','web.add_task','web.view_task')
+    if request.method == 'POST':
+        from .tasks import enqueue
+        ids = list(Channel.objects.order_by('pk').values_list('pk',flat=True))
+        task, _ = enqueue('logo',user=request.user,params={'channel_ids':ids,'base':base_url(request)})
+        return redirect('admin:operation-detail',pk=task.pk)
+    if request.method != 'GET':
+        from django.http import HttpResponseNotAllowed
+        return HttpResponseNotAllowed(['GET','POST'])
+    return TemplateResponse(request,'console/logo_transfer.html',{
+        **site.each_context(request),'title':'转存全部频道台标',
+        'count':Channel.objects.count(),'base':base_url(request),
+    })

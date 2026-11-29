@@ -42,7 +42,7 @@ class ChannelAdmin(admin.ModelAdmin):
         ('来源与匹配', {'fields': ('catalog_entries', 'source', 'channel_id'),
                    'description': '先从目录选择来源频道，再填写名称和匹配名。主来源留空时自动选用第一个来源。'}),
         ('抓取设置', {'fields': ('has_epg', 'ineed', 'recrawl', 'last_program_date')}),
-        ('补充信息', {'fields': ('descr', 'remark', 'patten'), 'classes': ('collapse',)}),
+        ('补充信息', {'fields': ('descr', 'remark', 'patten')}),
     )
     actions = ('change_groups', 'crawl_selected', 'enable_selected', 'disable_selected')
 

@@ -16,6 +16,10 @@ def main(pk):
     apply_legacy()
     opts = options()
     task = Task.objects.get(pk=pk)
+    if task.kind == 'logo':
+        from .logos import run
+        run(task)
+        return
     if task.kind in ('retry','backup','restore','cleanup'):
         if task.kind=='retry':
             from .failures import run

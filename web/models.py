@@ -415,7 +415,7 @@ class Channel_list(models.Model):
 
 
 class Task(models.Model):
-    KINDS = [('backup','完整备份'),('restore','恢复备份'),('cleanup','清理日志与缓存'),('retry','补抓失败项'),('purge', '删除节目单'), ('catalog', '抓取频道目录'), ('epg', '抓取节目单'), ('xml', '重新生成 XML'), ('xmltv', '更新 XMLTV 来源')]
+    KINDS = [('logo','转存频道台标'),('backup','完整备份'),('restore','恢复备份'),('cleanup','清理日志与缓存'),('retry','补抓失败项'),('purge', '删除节目单'), ('catalog', '抓取频道目录'), ('epg', '抓取节目单'), ('xml', '重新生成 XML'), ('xmltv', '更新 XMLTV 来源')]
     STATES = [('queued', '排队中'), ('running', '运行中'), ('success', '已完成'),
               ('partial', '部分完成'), ('failed', '失败'), ('cancelled', '已取消')]
     kind = models.CharField('任务', max_length=20, choices=KINDS)
@@ -451,6 +451,8 @@ class Task(models.Model):
             return f"已选 {len(self.params['feed_ids'])} 个 XMLTV 来源" if self.params.get('feed_ids') else '全部已启用 XMLTV 来源'
         if self.kind == 'xml':
             return '已配置的 XML 导出文件'
+        if self.kind == 'logo':
+            return f"全部 {len(self.params.get('channel_ids', []))} 个频道（含停用频道）"
         if self.kind == 'epg' and self.params.get('channel_ids'):
             return f"已选 {len(self.params['channel_ids'])} 个频道"
         return '全部 / 已启用频道'
