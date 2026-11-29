@@ -1,0 +1,10 @@
+name: epg-laozhang
+services:
+  web:
+    image: zsz520/epg-console:laozhang
+    restart: unless-stopped
+    stop_grace_period: 30s
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data-laozhang:/data
