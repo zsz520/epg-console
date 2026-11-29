@@ -8,6 +8,7 @@ DEFAULTS = {
     'diyp_normalize_replacements':['BTV=>北京','BRTV=>北京','CQTV=>重庆'],
     'public_base_url':'', 'diyp_default_channel':'CCTV1', 'public_page_size':100,
     'public_show_logos':True, 'public_show_empty_categories':True,
+    'public_list_logo_width':56, 'public_detail_logo_width':88, 'public_sibling_logo_width':32,
     'public_show_downloads':True, 'public_download_title':'节目单下载',
     'public_xml_label':'完整节目单', 'public_gzip_label':'压缩节目单',
     'public_download_note':'抓取完成后自动更新。',

@@ -78,6 +78,9 @@ SPECS=[
  ('diyp_default_channel','DIYP 默认频道','channel',100,'站点侧栏与接口'),
  ('public_page_size','首页每页频道数（0 显示全部）',0,500,'网页与后台'),
  ('public_show_logos','首页显示频道台标','bool',None,'网页与后台'),
+ ('public_list_logo_width','首页列表台标宽度（像素）',24,120,'网页与后台'),
+ ('public_detail_logo_width','频道详情台标宽度（像素）',40,180,'网页与后台'),
+ ('public_sibling_logo_width','同组列表台标宽度（像素）',20,80,'网页与后台'),
  ('public_show_empty_categories','首页显示没有频道的分类','bool',None,'网页与后台'),
  ('public_show_downloads','显示节目单下载卡片','bool',None,'站点侧栏与接口'),
  ('public_download_title','下载卡片标题','text',100,'站点侧栏与接口'),
@@ -191,6 +194,8 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['public_show_channel_count'].help_text='后台已配置的频道总数，包含停用频道；不随前台分类或搜索变化。'
         self.fields['public_page_size'].help_text='默认每页 100 个，减少大量频道时的页面加载；分页保留分类、搜索和后台排序。0 表示不分页。'
         self.fields['public_show_logos'].help_text='关闭后首页不加载外部台标图片，适合网络较慢时使用；不影响频道配置和 XML 导出。'
+        for key in ('public_list_logo_width','public_detail_logo_width','public_sibling_logo_width'):
+            self.fields[key].help_text='图片等比缩放、完整显示；保存后前台刷新生效，手机端自动限制尺寸。留空保留当前值。'
         self.fields['public_show_empty_categories'].help_text='仅影响前台分类导航，不隐藏后台分组，也不改变频道顺序。'
         self.fields['export_display_name'].help_text='只改变 XML 的 display-name，tvg-id 和播放器匹配 ID 保持不变。'
         self.fields['export_include_logos'].help_text='默认关闭；开启后导出频道配置中的 HTTP/HTTPS 台标地址。'
