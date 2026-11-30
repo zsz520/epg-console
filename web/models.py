@@ -242,6 +242,8 @@ class XmltvFeed(models.Model):
     SCHEDULE_MODES = [('inherit', '跟随全局 XMLTV 计划'), ('daily', '每天指定时间点'), ('interval', '每隔一段时间')]
     name = models.CharField('来源名称', max_length=80)
     url = models.URLField('XML / XML.GZ 地址', max_length=2000)
+    github_acceleration_enabled = models.BooleanField('启用 GitHub 加速重试', default=False)
+    github_accelerators = models.TextField('GitHub 加速地址', blank=True, default='')
     enabled = models.BooleanField('启用自动更新', default=True)
     schedule_mode = models.CharField('单独更新时间', max_length=10, choices=SCHEDULE_MODES, default='inherit')
     schedule_times = models.CharField('单独每天更新时间', max_length=1000, blank=True, default='')
@@ -264,9 +266,40 @@ class XmltvFeed(models.Model):
     def clean(self):
         from urllib.parse import urlsplit
         from django.core.exceptions import ValidationError
-        parsed = urlsplit(self.url)
-        if parsed.scheme not in ('http', 'https') or not parsed.hostname:
+        try:
+            parsed = urlsplit(self.url)
+            valid_url = parsed.scheme in ('http', 'https') and bool(parsed.hostname)
+            parsed.port
+        except ValueError:
+            valid_url = False
+        if not valid_url:
             raise ValidationError({'url': '请填写 HTTP 或 HTTPS 文件地址。'})
+        values = []
+        for line_number, raw in enumerate((self.github_accelerators or '').splitlines(), 1):
+            value = raw.strip()
+            if not value:
+                continue
+            try:
+                mirror = urlsplit(value)
+                valid_mirror = mirror.scheme in ('http', 'https') and bool(mirror.hostname) and not mirror.username and not mirror.password and not mirror.fragment
+                mirror.port
+                if any(char.isspace() or ord(char) < 32 for char in value) or len(value) > 4000:
+                    valid_mirror = False
+            except ValueError:
+                valid_mirror = False
+            if not valid_mirror:
+                raise ValidationError({'github_accelerators': f'第 {line_number} 行不是有效的 HTTP(S) 加速地址，且不能包含账号密码或片段。'})
+            if mirror.path in ('', '/') and parsed.hostname != 'raw.githubusercontent.com':
+                raise ValidationError({'github_accelerators': f'第 {line_number} 行请填写完整文件加速 URL；只有 raw.githubusercontent.com 原地址支持仅填写加速前缀。'})
+            if mirror.path in ('', '/') and not mirror.query:
+                value = value.rstrip('/') + '/'
+            if value not in values:
+                values.append(value)
+        if len(values) > 20:
+            raise ValidationError({'github_accelerators': '最多配置 20 个加速地址。'})
+        if self.github_acceleration_enabled and not values:
+            raise ValidationError({'github_accelerators': '启用加速重试后，请至少填写一个加速地址。'})
+        self.github_accelerators = '\n'.join(values)
 
 
 class Epg(models.Model):

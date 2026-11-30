@@ -2,6 +2,8 @@
 
 支持频道管理、多来源节目抓取、XMLTV 导入导出、定时任务、访问日志、来源健康状态和备份恢复。每条 XMLTV 来源可单独设更新时间，也可跟随全局计划。
 
+XMLTV 来源编辑页可开启 GitHub 加速重试：填写多个加速地址或 GitHub Raw 加速前缀，原地址失败后按顺序切换，全部失败保留已有数据。
+
 ## 部署
 
 使用 [compose.yaml](compose.yaml) 启动，支持 Linux amd64、arm64、arm/v7、386、ppc64le、riscv64、s390x。

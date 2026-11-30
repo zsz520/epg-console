@@ -261,7 +261,7 @@ class XmltvFeedAdmin(admin.ModelAdmin):
     search_fields = ('name',)
     readonly_fields = ('schedule_preview', 'channel_count', 'programme_count', 'last_updated', 'last_error')
     form = XmltvFeedForm
-    fields = ('name', 'url', 'enabled', 'schedule_mode', 'schedule_times', 'schedule_interval_value', 'schedule_interval_unit',
+    fields = ('name', 'url', 'github_acceleration_enabled', 'github_accelerators', 'enabled', 'schedule_mode', 'schedule_times', 'schedule_interval_value', 'schedule_interval_unit',
               'schedule_preview', 'channel_count', 'programme_count', 'last_updated', 'last_error')
     actions = ('refresh_selected',)
 

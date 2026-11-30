@@ -1,5 +1,12 @@
 (() => {
   const init = () => {
+    const accelerate = document.getElementById('id_github_acceleration_enabled');
+    const acceleratorRow = document.querySelector('.form-row.field-github_accelerators');
+    if (accelerate && acceleratorRow) {
+      const updateAccelerators = () => { acceleratorRow.hidden = !accelerate.checked; };
+      accelerate.addEventListener('change', updateAccelerators);
+      updateAccelerators();
+    }
     const mode = document.getElementById('id_schedule_mode');
     if (!mode) return;
     const rows = {

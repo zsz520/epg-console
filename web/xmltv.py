@@ -13,6 +13,7 @@ import sqlite3
 import tempfile
 import time
 import uuid
+import zlib
 import xml.etree.ElementTree as ET
 import requests
 from django.core.exceptions import ValidationError
@@ -55,20 +56,60 @@ def parse_time(value):
     return dt.replace(tzinfo=datetime.datetime.strptime(offset, '%z').tzinfo).astimezone(timezone.get_current_timezone())
 
 
-def download(url, destination):
+class DownloadAttemptsFailed(requests.ConnectionError):
+    """Only contains numbered attempts and sanitized reasons, never request URLs."""
+
+
+class InvalidCandidate(ValueError):
+    pass
+
+
+def download(url, destination, *, accelerators='', validate=None):
     from crawl.source_env import scope
     from crawl.proxy_transport import only_proxy,failure_reason
+    from urllib.parse import urlsplit
+
+    def candidates(feed_url, configured):
+        result = [feed_url]
+        source = urlsplit(feed_url)
+        for line in (configured or '').splitlines():
+            value = line.strip()
+            if not value:
+                continue
+            # A trailing-slash host is accepted as a prefix for raw GitHub files.
+            prefix = urlsplit(value)
+            if prefix.path in ('', '/') and not prefix.query and source.hostname == 'raw.githubusercontent.com':
+                value = value.rstrip('/') + '/' + feed_url
+            if value not in result:
+                result.append(value)
+        return result
+
     with scope('xmltv') as snapshot:
-        if not snapshot['proxies']:
-            return _download(url,destination)
-        errors=[]
-        for index in range(len(snapshot['proxies'])):
-            try:
-                with only_proxy(index):
-                    return _download(url,destination)
-            except requests.RequestException as exc:
-                errors.append(f'代理 {index+1}：{failure_reason(exc)}')
-        raise requests.ConnectionError('XMLTV 下载失败（'+'；'.join(errors)+'）。')
+        urls = candidates(url, accelerators)
+        proxies = snapshot['proxies']
+        if len(urls) == 1 and not proxies and validate is None:
+            return _download(url, destination)
+        errors = []
+        for url_index, candidate in enumerate(urls):
+            proxy_attempts = range(len(proxies)) if proxies else (None,)
+            for proxy_index in proxy_attempts:
+                try:
+                    if proxy_index is None:
+                        _download(candidate, destination)
+                    else:
+                        with only_proxy(proxy_index):
+                            _download(candidate, destination)
+                    if validate:
+                        validate()
+                    return
+                except (requests.RequestException, InvalidCandidate) as exc:
+                    label = '原始地址' if url_index == 0 else f'加速地址 {url_index}'
+                    if proxy_index is not None:
+                        label += f'、代理 {proxy_index+1}'
+                    reason = str(exc) if isinstance(exc, InvalidCandidate) else failure_reason(exc)
+                    errors.append(f'{label}：{reason}')
+        shown = errors if len(errors) <= 4 else errors[:1] + ['…'] + errors[-3:]
+        raise DownloadAttemptsFailed(f'共 {len(errors)} 次尝试均失败（'+'；'.join(shown)+'）')
 
 
 def _download(url, destination):
@@ -128,7 +169,9 @@ def expand(source, destination):
 
 
 def failure_message(exc, phase):
-    if isinstance(exc, requests.HTTPError):
+    if isinstance(exc, DownloadAttemptsFailed):
+        reason = str(exc)[:240]
+    elif isinstance(exc, requests.HTTPError):
         code = exc.response.status_code if exc.response is not None else '未知'
         reason = f'服务器返回 HTTP {code}'
     elif isinstance(exc, requests.Timeout):
@@ -220,11 +263,24 @@ def refresh_feed(pk):
             with tempfile.TemporaryDirectory(prefix=f'{pk}-staging-', dir=root) as staging:
                 work = Path(staging)
                 phase = '下载文件'
-                download(feed.url, work / 'source.download')
-                phase = '解压和检查 XML'
-                expand(work / 'source.download', work / 'source.xml')
-                phase = '解析节目'
-                channels, programmes, skipped = build_index(work / 'source.xml', work / 'index.sqlite3', pk)
+                indexed = []
+                def validate_candidate():
+                    (work / 'index.sqlite3').unlink(missing_ok=True)
+                    try:
+                        expand(work / 'source.download', work / 'source.xml')
+                        indexed[:] = build_index(work / 'source.xml', work / 'index.sqlite3', pk)
+                    except (ET.ParseError, gzip.BadGzipFile, EOFError, zlib.error):
+                        raise InvalidCandidate('响应不是完整有效的 XML / gzip 文件') from None
+                    except ValueError as exc:
+                        if '没有有效频道' in str(exc):
+                            raise InvalidCandidate('响应没有有效频道与节目') from None
+                        if '根节点必须为 tv' in str(exc):
+                            raise InvalidCandidate('响应的 XML 根节点不是 tv') from None
+                        raise
+                download(feed.url, work / 'source.download',
+                         accelerators=feed.github_accelerators if feed.github_acceleration_enabled else '',
+                         validate=validate_candidate)
+                channels, programmes, skipped = indexed
                 os.remove(work / 'source.download')
                 generation = f'{pk}-{uuid.uuid4().hex}'
                 target = root / generation
@@ -234,7 +290,8 @@ def refresh_feed(pk):
                     phase = '同步频道目录'
                     with closing(sqlite3.connect(target / 'index.sqlite3')) as db, transaction.atomic():
                         current = XmltvFeed.objects.select_for_update().get(pk=pk)
-                        if current.url != feed.url or not current.enabled:
+                        if (current.url != feed.url or current.github_accelerators != feed.github_accelerators
+                                or current.github_acceleration_enabled != feed.github_acceleration_enabled or not current.enabled):
                             raise ValueError('来源配置已变更，请重新更新。')
                         Channel_list.objects.filter(source='xmltv', out_channel_id__startswith=f'{pk}:').update(is_alive=False)
                         for channel_id, name, logo, category in db.execute('SELECT * FROM channels'):

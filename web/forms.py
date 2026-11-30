@@ -119,13 +119,17 @@ class XmltvFeedForm(forms.ModelForm):
 
     class Meta:
         model = XmltvFeed
-        fields = ('name', 'url', 'enabled', 'schedule_mode', 'schedule_times')
-        widgets = {'schedule_times': forms.Textarea(attrs={'rows': 2, 'placeholder': '05:00,17:00'})}
+        fields = ('name', 'url', 'github_acceleration_enabled', 'github_accelerators', 'enabled', 'schedule_mode', 'schedule_times')
+        widgets = {
+            'github_accelerators': forms.Textarea(attrs={'rows': 4, 'placeholder': 'https://gh.112114.us.kg/https://raw.githubusercontent.com/user/repo/main/epg.xml\nhttps://another-mirror.example/https://raw.githubusercontent.com/user/repo/main/epg.xml'}),
+            'schedule_times': forms.Textarea(attrs={'rows': 2, 'placeholder': '05:00,17:00'}),
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['schedule_mode'].help_text = '选择“跟随全局”时，使用设置中心中的 XMLTV 更新时间与间隔。单独计划只覆盖时间；设置中心的 XMLTV 自动更新开关仍是总开关。'
         self.fields['schedule_times'].help_text = '仅用于“每天指定时间点”；北京时间，支持逗号、空格或换行分隔，最多 48 个时间点。'
+        self.fields['github_accelerators'].help_text = '开启后先尝试原地址，再依次尝试加速地址。每行一个完整 URL，或填写以 / 结尾的加速前缀（仅自动拼接 raw.githubusercontent.com 原地址）。最多 20 个，自动去重；每个地址内仍按顺序切换代理。全部失败保留旧数据；总任务超时仍由设置中心控制。'
         self.fields['schedule_interval_value'].help_text = '仅用于“每隔一段时间”；新建时预填当前全局间隔，可改为 60 秒至 30 天。'
         from .runtime_config import get_config
         global_seconds = get_config().xmltv_interval_seconds
