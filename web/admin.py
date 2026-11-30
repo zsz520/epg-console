@@ -4,7 +4,7 @@ from django.urls import reverse
 from django.utils.html import format_html
 from .models import Channel, Epg, Crawl_log, Channel_list, Task, XmltvFeed
 from .console import console_site
-from .forms import ChannelForm, ChannelListForm
+from .forms import ChannelForm, ChannelListForm, XmltvFeedForm
 from .tasks import enqueue
 from .ordering import CHANNEL_ORDERING
 from django.contrib.auth.models import User, Group
@@ -256,12 +256,68 @@ class ChannelAdmin(admin.ModelAdmin):
 
 @admin.register(XmltvFeed, site=console_site)
 class XmltvFeedAdmin(admin.ModelAdmin):
-    list_display = ('name', 'enabled', 'channel_count', 'programme_count', 'last_updated', 'last_error')
+    list_display = ('name', 'enabled', 'schedule_display', 'channel_count', 'programme_count', 'last_updated', 'last_error')
     list_filter = ('enabled',)
     search_fields = ('name',)
-    readonly_fields = ('channel_count', 'programme_count', 'last_updated', 'last_error')
-    fields = ('name', 'url', 'enabled', 'channel_count', 'programme_count', 'last_updated', 'last_error')
+    readonly_fields = ('schedule_preview', 'channel_count', 'programme_count', 'last_updated', 'last_error')
+    form = XmltvFeedForm
+    fields = ('name', 'url', 'enabled', 'schedule_mode', 'schedule_times', 'schedule_interval_value', 'schedule_interval_unit',
+              'schedule_preview', 'channel_count', 'programme_count', 'last_updated', 'last_error')
     actions = ('refresh_selected',)
+
+    @staticmethod
+    def _interval_label(seconds):
+        unit = next((value for value in (86400, 3600, 60) if seconds % value == 0), 1)
+        unit_name = {86400: '天', 3600: '小时', 60: '分钟', 1: '秒'}[unit]
+        return f'每 {seconds // unit} {unit_name}'
+
+    @admin.display(description='自动更新时间')
+    def schedule_display(self, obj):
+        from .runtime_config import get_config
+        from .scheduling import parse_times
+        config = get_config()
+        if not obj.enabled:
+            return '来源自动更新已关闭'
+        if not config.auto_xmltv:
+            return '全局 XMLTV 自动更新已关闭'
+        if obj.schedule_mode == 'inherit':
+            mode, seconds, times = config.xmltv_schedule_mode, config.xmltv_interval_seconds, config.xmltv_schedule_times
+            label = '跟随全局：'
+        else:
+            mode, seconds, times = obj.schedule_mode, obj.schedule_interval_seconds or config.xmltv_interval_seconds, obj.schedule_times
+            label = '单独：'
+        if mode == 'daily':
+            return label + '每天 ' + ', '.join(parse_times(times))
+        return label + self._interval_label(seconds) + '更新'
+
+    @admin.display(description='计划说明')
+    def schedule_preview(self, obj):
+        from django.utils import timezone
+        from .runtime_config import get_config
+        if not obj.enabled:
+            return '此 XMLTV 来源的自动更新已关闭。'
+        if not get_config().auto_xmltv:
+            return '全局 XMLTV 自动更新总开关已关闭，所有来源的自动计划暂停。'
+        if not obj.pk or obj.schedule_mode == 'inherit':
+            return '此来源跟随全局计划。保存后由后台工作进程写入下一次执行时间。'
+        if obj.schedule_next_run:
+            return f'下一次计划执行：{timezone.localtime(obj.schedule_next_run):%Y-%m-%d %H:%M:%S}'
+        return '计划将在后台工作进程下一轮检查时初始化。'
+
+    def get_form(self, request, obj=None, **kwargs):
+        from .runtime_config import get_config
+        form = super().get_form(request, obj, **kwargs)
+        config = get_config()
+        mode = form.base_fields['schedule_mode']
+        choices = list(mode.choices)
+        global_schedule = (', '.join(config.xmltv_schedule_times.split(','))
+                           if config.xmltv_schedule_mode == 'daily'
+                           else self._interval_label(config.xmltv_interval_seconds))
+        mode.choices = [
+            (value, f'{label} · {global_schedule}' if value == 'inherit' else label)
+            for value, label in choices
+        ]
+        return form
 
     def delete_model(self, request, obj):
         Channel_list.objects.filter(source='xmltv', out_channel_id__startswith=f'{obj.pk}:').update(is_alive=False)
@@ -275,11 +331,16 @@ class XmltvFeedAdmin(admin.ModelAdmin):
     def save_model(self, request, obj, form, change):
         from django.db import transaction
         super().save_model(request, obj, form, change)
+        if form.changed_data and {'schedule_mode', 'schedule_times', 'schedule_interval_value', 'schedule_interval_unit'} & set(form.changed_data):
+            type(obj).objects.filter(pk=obj.pk).update(schedule_signature='', schedule_next_run=None)
         if not obj.enabled:
             Channel_list.objects.filter(source='xmltv', out_channel_id__startswith=f'{obj.pk}:').update(is_alive=False)
         elif request.user.has_perm('web.add_task'):
             transaction.on_commit(lambda: enqueue('xmltv', user=request.user, params={'feed_ids': [obj.pk]}))
             self.message_user(request, '来源已保存，更新文件与频道目录任务已加入队列；完成后在频道编辑中选择 XMLTV 文件来源。')
+
+    class Media:
+        js = ('console/xmltv-feed-schedule.js',)
 
     @admin.action(description='更新选中 XMLTV 文件与频道目录', permissions=['change'])
     def refresh_selected(self, request, queryset):

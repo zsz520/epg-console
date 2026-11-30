@@ -19,6 +19,13 @@ def main(pk):
         from .logos import run
         run(task)
         return
+    if task.kind == 'xmltv' and task.source == '' and 'feed_ids' not in task.params:
+        from .models import XmltvFeed
+        inherited_ids = list(XmltvFeed.objects.filter(enabled=True, schedule_mode='inherit')
+                             .values_list('pk', flat=True))
+        if task.params.get('automatic') or task.params.get('schedule_scope') == 'global':
+            task.params = {**task.params, 'feed_ids': inherited_ids}
+            task.save(update_fields=['params'])
     if task.kind in ('retry','backup','restore','cleanup'):
         if task.kind=='retry':
             from .failures import run

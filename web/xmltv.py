@@ -302,7 +302,7 @@ def refresh_feeds_for_task(task):
     from .models import Task
     from .options import options
     rows = XmltvFeed.objects.filter(enabled=True)
-    if task.params.get('feed_ids'):
+    if 'feed_ids' in task.params:
         rows = rows.filter(pk__in=task.params['feed_ids'])
     results = []
     for feed in rows:

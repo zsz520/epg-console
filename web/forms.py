@@ -1,6 +1,6 @@
 from django import forms
 from django.core.exceptions import ValidationError
-from .models import Channel, Channel_list, RuntimeConfig
+from .models import Channel, Channel_list, RuntimeConfig, XmltvFeed
 from .catalog import combine, parse_mapping_entries, mapping_text, mapping_choices, mapping_choice_key, SOURCE_NAMES
 
 
@@ -60,7 +60,7 @@ class RuntimeConfigForm(forms.ModelForm):
         help_texts = {'auto_crawl': '关闭后仍可手动提交任务；正在执行的任务会继续。',
                       'crawl_on_start': '仅间隔模式、尚无自动调度记录时生效；每天定时模式按时间点执行。',
                       'auto_catalog': '按计划更新下方选定范围的来源目录；失败保留原目录，不会自动新增管理频道。新来源首次抓取由独立开关控制。',
-                      'auto_xmltv': '独立计划只下载 XML/XML.GZ 来源并更新其频道目录与本地节目快照；节目入库与合并导出仍由节目单任务完成。',
+                      'auto_xmltv': 'XMLTV 自动更新总开关；每个来源可跟随此处计划或单独覆盖更新时间。独立计划只更新 XML/XML.GZ 来源目录与本地快照，节目入库及合并导出仍由节目单任务完成。',
                       'xmltv_on_start': '仅间隔模式首次启用生效；每天定时模式按配置时间执行。',
                       'catalog_on_start': '仅间隔模式首次启用生效；未勾选时先等待一个间隔。'}
 
@@ -110,6 +110,72 @@ class RuntimeConfigForm(forms.ModelForm):
             except ValueError as exc:
                 self.add_error(key, str(exc))
         return data
+
+
+class XmltvFeedForm(forms.ModelForm):
+    INTERVAL_UNITS = RuntimeConfigForm.UNITS
+    schedule_interval_value = forms.IntegerField(label='单独间隔数值', min_value=1, max_value=2592000, required=False)
+    schedule_interval_unit = forms.ChoiceField(label='单独间隔单位', choices=INTERVAL_UNITS, required=False)
+
+    class Meta:
+        model = XmltvFeed
+        fields = ('name', 'url', 'enabled', 'schedule_mode', 'schedule_times')
+        widgets = {'schedule_times': forms.Textarea(attrs={'rows': 2, 'placeholder': '05:00,17:00'})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['schedule_mode'].help_text = '选择“跟随全局”时，使用设置中心中的 XMLTV 更新时间与间隔。单独计划只覆盖时间；设置中心的 XMLTV 自动更新开关仍是总开关。'
+        self.fields['schedule_times'].help_text = '仅用于“每天指定时间点”；北京时间，支持逗号、空格或换行分隔，最多 48 个时间点。'
+        self.fields['schedule_interval_value'].help_text = '仅用于“每隔一段时间”；新建时预填当前全局间隔，可改为 60 秒至 30 天。'
+        from .runtime_config import get_config
+        global_seconds = get_config().xmltv_interval_seconds
+        unit = next((value for value in (86400, 3600, 60) if global_seconds % value == 0), 1)
+        self.initial.setdefault('schedule_interval_value', global_seconds // unit)
+        self.initial.setdefault('schedule_interval_unit', str(unit))
+        if not self.is_bound and self.instance.schedule_interval_seconds:
+            seconds = self.instance.schedule_interval_seconds
+            unit = next((value for value in (86400, 3600, 60) if seconds % value == 0), 1)
+            self.initial['schedule_interval_value'] = seconds // unit
+            self.initial['schedule_interval_unit'] = str(unit)
+
+    def clean(self):
+        data = super().clean()
+        from .scheduling import parse_times
+        mode = data.get('schedule_mode')
+        if mode == 'daily':
+            try:
+                times = parse_times(data.get('schedule_times') or '')
+                if not times:
+                    raise ValueError('每天定时至少需要一个时间点。')
+                data['schedule_times'] = ','.join(times)
+            except ValueError as exc:
+                self.add_error('schedule_times', str(exc))
+            data['schedule_interval_seconds'] = None
+        elif mode == 'interval':
+            value = data.get('schedule_interval_value')
+            if value is None:
+                self.add_error('schedule_interval_value', '请填写单独更新间隔。')
+            else:
+                seconds = value * int(data.get('schedule_interval_unit') or '3600')
+                if not 60 <= seconds <= 2592000:
+                    self.add_error('schedule_interval_value', '单独更新间隔须为 60 秒至 30 天。')
+                else:
+                    data['schedule_interval_seconds'] = seconds
+            data['schedule_times'] = ''
+        else:
+            data['schedule_times'] = ''
+            data['schedule_interval_seconds'] = None
+        return data
+
+    def save(self, commit=True):
+        instance = super().save(commit=False)
+        instance.schedule_interval_seconds = self.cleaned_data.get('schedule_interval_seconds')
+        if self.instance.pk and any(key in self.changed_data for key in ('schedule_mode', 'schedule_times', 'schedule_interval_value', 'schedule_interval_unit')):
+            instance.schedule_signature = ''
+            instance.schedule_next_run = None
+        if commit:
+            instance.save()
+        return instance
 
 
 class ChannelListForm(forms.ModelForm):

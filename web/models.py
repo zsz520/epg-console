@@ -239,9 +239,15 @@ class Channel(models.Model):
 
 
 class XmltvFeed(models.Model):
+    SCHEDULE_MODES = [('inherit', '跟随全局 XMLTV 计划'), ('daily', '每天指定时间点'), ('interval', '每隔一段时间')]
     name = models.CharField('来源名称', max_length=80)
     url = models.URLField('XML / XML.GZ 地址', max_length=2000)
     enabled = models.BooleanField('启用自动更新', default=True)
+    schedule_mode = models.CharField('单独更新时间', max_length=10, choices=SCHEDULE_MODES, default='inherit')
+    schedule_times = models.CharField('单独每天更新时间', max_length=1000, blank=True, default='')
+    schedule_interval_seconds = models.PositiveIntegerField('单独更新间隔（秒）', null=True, blank=True)
+    schedule_signature = models.TextField(blank=True, default='', editable=False)
+    schedule_next_run = models.DateTimeField(null=True, blank=True, editable=False)
     snapshot = models.CharField(max_length=100, blank=True, editable=False)
     last_updated = models.DateTimeField('最近成功更新', null=True, blank=True, editable=False)
     last_error = models.CharField('最近错误', max_length=300, blank=True, editable=False)

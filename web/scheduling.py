@@ -80,11 +80,109 @@ def initial_run(plan, now, first, kind):
     return now + datetime.timedelta(seconds=plan['seconds'])
 
 
+def _has_pending_feed(feed_id):
+    for task in Task.objects.filter(kind='xmltv', source='', status__in=['queued', 'running']):
+        ids = task.params.get('feed_ids')
+        if not ids or str(feed_id) in {str(value) for value in ids}:
+            return True
+    return False
+
+
+def _tick_feed(feed, config, now):
+    plan = {'enabled': bool(config.auto_xmltv and feed.enabled), 'mode': feed.schedule_mode,
+            'seconds': feed.schedule_interval_seconds or config.xmltv_interval_seconds,
+            'times': parse_times(feed.schedule_times) if feed.schedule_mode == 'daily' else [],
+            'on_start': config.xmltv_on_start}
+    plan['enabled'] = plan['enabled'] and plan['mode'] != 'inherit'
+    fingerprint = signature(plan)
+    with transaction.atomic():
+        feed = type(feed).objects.select_for_update().get(pk=feed.pk)
+        if not plan['enabled']:
+            if feed.schedule_signature != fingerprint or feed.schedule_next_run is not None:
+                type(feed).objects.filter(pk=feed.pk).update(schedule_signature=fingerprint, schedule_next_run=None)
+            return
+        if feed.schedule_signature != fingerprint or feed.schedule_next_run is None:
+            first = not bool(feed.schedule_signature)
+            next_run = (next_daily(now, plan['times'], include_minute=True) if plan['mode'] == 'daily'
+                        else now if first and plan['on_start']
+                        else now + datetime.timedelta(seconds=plan['seconds']))
+            type(feed).objects.filter(pk=feed.pk).update(schedule_signature=fingerprint, schedule_next_run=next_run)
+            feed.schedule_next_run = next_run
+            feed.schedule_signature = fingerprint
+        if now < feed.schedule_next_run:
+            return
+        pending = _has_pending_feed(feed.pk)
+        if not pending:
+            Task.objects.create(kind='xmltv', params={
+                'automatic': True, 'schedule_scope': 'feed', 'feed_ids': [feed.pk]})
+        if plan['mode'] == 'daily':
+            type(feed).objects.filter(pk=feed.pk).update(
+                schedule_next_run=next_daily(now, plan['times']))
+
+
+def _tick_xmltv(now, config):
+    from .models import XmltvFeed
+    feeds = list(XmltvFeed.objects.filter(enabled=True).order_by('pk'))
+    inherited_ids = [feed.pk for feed in feeds if feed.schedule_mode == 'inherit']
+    plan = spec(config, 'xmltv')
+    plan['enabled'] = bool(plan['enabled'] and inherited_ids)
+    fingerprint = signature(plan)
+    with transaction.atomic():
+        state = AutoScheduleState.objects.select_for_update().filter(pk='xmltv').first()
+        if not plan['enabled']:
+            if state and state.signature != fingerprint:
+                state.signature = fingerprint
+                state.save(update_fields=['signature'])
+            for task in Task.objects.filter(kind='xmltv', source='', status='queued',
+                                            params__schedule_scope='global'):
+                if task.params.get('feed_ids') != inherited_ids:
+                    task.params = {**task.params, 'feed_ids': inherited_ids}
+                    if inherited_ids:
+                        task.save(update_fields=['params'])
+                    else:
+                        task.status = 'cancelled'
+                        task.summary = '没有继承全局计划的启用 XMLTV 来源，自动任务已取消。'
+                        task.finished_at = now
+                        task.save(update_fields=['status', 'summary', 'finished_at'])
+        else:
+            if not state or not matches(state, plan):
+                first = state is None
+                state, _ = AutoScheduleState.objects.update_or_create(kind='xmltv', defaults={
+                    'signature': fingerprint, 'next_run': initial_run(plan, now, first, 'xmltv')})
+            if now >= state.next_run:
+                pending = False
+                for task in Task.objects.filter(kind='xmltv', source='', status__in=['queued', 'running']):
+                    task_ids = task.params.get('feed_ids')
+                    if not task_ids or set(inherited_ids).issubset({int(value) for value in task_ids}):
+                        pending = True
+                        break
+                if not pending:
+                    Task.objects.create(kind='xmltv', params={
+                        'automatic': True, 'schedule_scope': 'global', 'feed_ids': inherited_ids})
+                if plan['mode'] == 'daily':
+                    state.next_run = next_daily(now, plan['times'])
+                    state.save(update_fields=['next_run'])
+                elif not pending:
+                    state.next_run = now + datetime.timedelta(seconds=plan['seconds'])
+                    state.save(update_fields=['next_run'])
+            for task in Task.objects.filter(kind='xmltv', source='', status='queued',
+                                            params__schedule_scope='global'):
+                if task.params.get('feed_ids') != inherited_ids:
+                    task.params = {**task.params, 'feed_ids': inherited_ids}
+                    task.save(update_fields=['params'])
+    for feed in feeds:
+        if feed.schedule_mode != 'inherit':
+            _tick_feed(feed, config, now)
+
+
 def tick(now=None):
     """Called between jobs and while a child runs, never executes network I/O."""
     now = now or timezone.now()
     config = get_config()
     for kind in ('epg', 'catalog', 'xmltv'):
+        if kind == 'xmltv':
+            _tick_xmltv(now, config)
+            continue
         plan = spec(config, kind)
         fingerprint = signature(plan)
         with transaction.atomic():
@@ -123,7 +221,42 @@ def tick(now=None):
 
 def completed(task, now=None):
     """Interval schedules wait a full interval after a whole-source job finishes."""
-    if task.kind not in ('epg', 'catalog', 'xmltv') or task.source or task.params.get('channel_ids') or task.params.get('feed_ids') or task.params.get('sources'):
+    if task.kind == 'xmltv':
+        now = now or timezone.now()
+        config = get_config()
+        scope = task.params.get('schedule_scope')
+        from .models import XmltvFeed
+        task_ids = task.params.get('feed_ids')
+        selected = XmltvFeed.objects.filter(enabled=True)
+        if task.source:
+            return
+        if scope not in ('feed', 'global'):
+            selected = selected.none()
+        elif task_ids:
+            selected = selected.filter(pk__in=task_ids)
+        for feed in selected.filter(schedule_mode__in=('interval', 'daily')):
+            if not config.auto_xmltv:
+                continue
+            plan = {'enabled': True, 'mode': feed.schedule_mode,
+                    'seconds': feed.schedule_interval_seconds or config.xmltv_interval_seconds,
+                    'times': parse_times(feed.schedule_times) if feed.schedule_mode == 'daily' else []}
+            updates = {'schedule_signature': signature(plan)}
+            if feed.schedule_mode == 'interval':
+                updates['schedule_next_run'] = now + datetime.timedelta(seconds=plan['seconds'])
+            else:
+                updates['schedule_next_run'] = next_daily(now, plan['times'])
+            XmltvFeed.objects.filter(pk=feed.pk).update(**updates)
+        inherited_ids = list(XmltvFeed.objects.filter(enabled=True, schedule_mode='inherit')
+                             .values_list('pk', flat=True))
+        covers_global = not task_ids or set(inherited_ids).issubset({int(value) for value in task_ids})
+        if config.auto_xmltv and inherited_ids and covers_global and scope in ('global', None):
+            plan = spec(config, 'xmltv')
+            fingerprint = signature({**plan, 'enabled': True})
+            if plan['mode'] == 'interval':
+                AutoScheduleState.objects.filter(pk='xmltv', signature=fingerprint).update(
+                    next_run=now + datetime.timedelta(seconds=plan['seconds']))
+        return
+    if task.kind not in ('epg', 'catalog') or task.source or task.params.get('channel_ids') or task.params.get('feed_ids') or task.params.get('sources'):
         return
     now = now or timezone.now()
     plan = spec(get_config(), task.kind)
@@ -138,12 +271,34 @@ def summaries(config=None, now=None):
     result = []
     for kind, label in [('epg', '节目单'), ('catalog', '频道列表'), ('xmltv', 'XMLTV 来源')]:
         plan = spec(config, kind)
+        feed_ids = []
+        if kind == 'xmltv':
+            from .models import XmltvFeed
+            feeds = list(XmltvFeed.objects.filter(enabled=True).order_by('pk'))
+            feed_ids = [feed.pk for feed in feeds if feed.schedule_mode == 'inherit']
+            plan['enabled'] = bool(plan['enabled'] and feed_ids)
         state = AutoScheduleState.objects.filter(pk=kind).first()
         due = state.next_run if state and matches(state,plan) else None
-        pending=next((task for task in Task.objects.filter(kind=kind,source='',status__in=['queued','running']).order_by('pk')
-                      if not task.params.get({'xmltv':'feed_ids','catalog':'sources'}.get(kind,'channel_ids'))),None)
+        pending = None
+        for task in Task.objects.filter(kind=kind,source='',status__in=['queued','running']).order_by('pk'):
+            selected = task.params.get({'xmltv':'feed_ids','catalog':'sources'}.get(kind,'channel_ids'))
+            covers = (not selected or (kind == 'xmltv' and bool(feed_ids)
+                                       and set(feed_ids).issubset({int(value) for value in selected})))
+            if covers:
+                pending = task
+                break
         if pending and plan['mode']=='interval': due=None
-        result.append({'label': label, 'enabled': plan['enabled'],
+        if kind == 'xmltv':
+            feed_dues = ([feed.schedule_next_run for feed in feeds
+                          if feed.schedule_mode != 'inherit' and feed.schedule_next_run]
+                         if config.auto_xmltv else [])
+            if plan['enabled'] and due:
+                feed_dues.append(due)
+            due = min(feed_dues) if feed_dues else None
+            enabled = bool(config.auto_xmltv and feeds)
+        else:
+            enabled = plan['enabled']
+        result.append({'label': label, 'enabled': enabled,
                        'pending':pending.get_status_display() if pending else '',
                        'next_run': due.astimezone(ZONE) if due else None,
                        'waiting': bool(due and due <= now)})
