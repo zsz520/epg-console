@@ -162,10 +162,8 @@ def main():
         xmlgen_ret = gen_xml(s)
         epgs_no1, epgsdir = xmlgen_ret[0], xmlgen_ret[1]
         epgs_no = epgs_no1 if epgs_no1 > epgs_no else epgs_no
-        import gzip, shutil
-        with open(epgsdir, 'rb') as src, gzip.open(epgsdir + '.gz.tmp', 'wb') as dst:
-            shutil.copyfileobj(src, dst)
-        os.replace(epgsdir + '.gz.tmp', epgsdir + '.gz')
+        from web.xml_output import compress_xml
+        compress_xml(epgsdir)
         log('压缩文件已生成：' + epgsdir + '.gz')
         # 生成html主页
     # 生成test.m3u
@@ -246,8 +244,8 @@ def gen_xml(sort):
     add_info_title,add_info_desc=opts['title_suffix'],opts['description_suffix']
     if cname:  # 测试时不生成
         return 0
-    xmlhead = '<?xml version="1.0" encoding="UTF-8"?><tv generator-info-name="EPG Console">'
-    xmlbottom = "</tv>"
+    xmlhead = '<?xml version="1.0" encoding="UTF-8"?>\n<tv generator-info-name="EPG Console">\n'
+    xmlbottom = "</tv>\n"
     get_days = crawl_info["gen_xml_days"]
     xmldir = "%s/%s" % (dirs["share"], xmlinfo[sort]["basename"])
     tz = " +0800"
@@ -264,15 +262,16 @@ def gen_xml(sort):
     )
     f = open(xmldir + '.tmp', "w", encoding="utf-8")
     f.write(xmlhead)
-    xml_ids = {str(channel.pk): channel.xmltv_id for channel in channels[0]}
-    for channel in channels[0]:
-        if (
+    export_channels = [
+        channel for channel in channels[0] if not (
             bool(set(channel.category_names) & set(in_exclude_channel["xml"]))
             and channel.name not in in_exclude_channel["include_xml"]
             and channel.tvg_name not in in_exclude_channel["include_xml"]
-        ):
-            continue
-        c = '<channel id=%s><display-name lang="zh">%s</display-name>' % (
+        )
+    ]
+    xml_ids = {str(channel.pk): channel.xmltv_id for channel in export_channels}
+    for channel in export_channels:
+        c = '  <channel id=%s>\n    <display-name lang="zh">%s</display-name>\n' % (
             xml_attribute(channel.xmltv_id),
             xml_text(channel.name if opts['export_display_name']=='name' else channel.tvg_name),
         )
@@ -281,17 +280,22 @@ def gen_xml(sort):
             try:
                 logo=urlsplit(channel.logo)
                 if logo.scheme in ('http','https') and logo.hostname:
-                    c += '<icon src=%s/>' % xml_attribute(channel.logo)
+                    c += '    <icon src=%s/>\n' % xml_attribute(channel.logo)
             except ValueError:
                 pass
-        f.write(c+'</channel>')
+        f.write(c+'  </channel>\n')
     noepg_channel = (
-        '<channel id="9999"><display-name lang="zh">noepg</display-name></channel>'
+        '  <channel id="9999">\n    <display-name lang="zh">noepg</display-name>\n  </channel>\n'
     )
     if opts['export_include_placeholder']:
         f.write(noepg_channel)
     projected=project([epg.to_dict() for epg in epgs],channel_ids=list(xml_ids),date_range=(timezone.localdate(),need_date))
-    projected=[row for row in projected if timezone.localdate()<=row['program_date']<=need_date]
+    channel_order = {identifier: index for index, identifier in enumerate(xml_ids)}
+    projected = sorted(
+        (row for row in projected if str(row['channel_id']) in xml_ids
+         and timezone.localdate() <= row['program_date'] <= need_date),
+        key=lambda row: (channel_order[str(row['channel_id'])], row['starttime']),
+    )
     for row in projected:
         epg=SimpleNamespace(**row)
         if epg.endtime is None:
@@ -305,8 +309,11 @@ def gen_xml(sort):
         desc = display_text(epg.descr,opts) + add_info_desc
         desc = xml_text(desc)
         programinfo = (
-            """<programme start="%s" stop="%s" channel=%s><title lang="zh">%s</title><desc lang="zh">%s</desc></programme>"""
-            % (start, end, id, title, desc)
+            '  <programme channel=%s start="%s" stop="%s">\n'
+            '    <title lang="zh">%s</title>\n'
+            '    <desc lang="zh">%s</desc>\n'
+            '  </programme>\n'
+            % (id, start, end, title, desc)
         )
         f.write(programinfo)
     for x in range(get_days if opts['export_include_placeholder'] else 0):

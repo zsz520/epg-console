@@ -1,4 +1,3 @@
-import gzip
 import json
 import os
 from pathlib import Path
@@ -155,11 +154,8 @@ def main(pk):
             from utils.general import xmlinfo
             for sort in xmlinfo:
                 _, filename = gen_xml(sort)
-                temp = filename + '.gz.tmp'
-                with open(filename, 'rb') as src, gzip.open(temp, 'wb') as dst:
-                    import shutil
-                    shutil.copyfileobj(src, dst)
-                os.replace(temp, filename + '.gz')
+                from .xml_output import compress_xml
+                compress_xml(filename)
             from crawl.crawl import gen_test_m3u
             from utils.general import dirs
             from .models import Channel

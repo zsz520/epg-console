@@ -127,10 +127,13 @@ def noepg(name, id, need_date):
     for x in range(24):
         start = datetime.datetime.combine(need_date, datetime.time(x, 0, 0))
         end = datetime.datetime.combine(need_date, datetime.time(x, 59, 59))
-        starttime_str = start.strftime("%Y%m%d%H%M%M") + tz
-        endtime_str = end.strftime("%Y%m%d%H%M%M") + tz
+        starttime_str = start.strftime("%Y%m%d%H%M%S") + tz
+        endtime_str = end.strftime("%Y%m%d%H%M%S") + tz
         hour_epg = (
-            """<programme start="%s" stop="%s" channel="9999"><title lang="zh">精彩节目-暂未提供节目预告信息</title><desc lang="zh"></desc></programme>"""
+            '  <programme channel="9999" start="%s" stop="%s">\n'
+            '    <title lang="zh">精彩节目-暂未提供节目预告信息</title>\n'
+            '    <desc lang="zh"></desc>\n'
+            '  </programme>\n'
             % (starttime_str, endtime_str)
         )
         hours_epg.append(hour_epg)
