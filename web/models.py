@@ -9,6 +9,43 @@ from django.utils import timezone
 
 tz_sh = tz.gettz("Asia/Shanghai")
 
+class WebAccessLog(models.Model):
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    method = models.CharField(max_length=12)
+    path = models.CharField(max_length=500)
+    status = models.PositiveSmallIntegerField(db_index=True)
+    duration_ms = models.PositiveIntegerField(default=0)
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    username = models.CharField(max_length=150, blank=True)
+    user_agent = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        verbose_name = '网页访问日志'
+        verbose_name_plural = '网页访问日志'
+        ordering = ['-created_at', '-pk']
+
+
+class SourceHealth(models.Model):
+    source_id = models.CharField(max_length=64)
+    kind = models.CharField(max_length=12, choices=[('epg','节目（含预览）'),('catalog','频道目录'),('xmltv','XMLTV 更新')])
+    checked_at = models.DateTimeField(default=timezone.now)
+    success = models.BooleanField(default=False)
+    last_success_at = models.DateTimeField(null=True, blank=True)
+    success_message = models.CharField(max_length=700, blank=True)
+    success_context = models.CharField(max_length=180, blank=True)
+    last_failure_at = models.DateTimeField(null=True, blank=True)
+    success_count = models.PositiveIntegerField(default=0)
+    failure_count = models.PositiveIntegerField(default=0)
+    category = models.CharField(max_length=20, blank=True)
+    reason = models.CharField(max_length=700, blank=True)
+    context = models.CharField(max_length=180, blank=True)
+    duration_ms = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        verbose_name = '来源健康状态'
+        verbose_name_plural = '来源健康状态'
+        constraints = [models.UniqueConstraint(fields=['source_id','kind'], name='unique_source_health_kind')]
+
 
 class SourceEnvironment(models.Model):
     source_id=models.CharField('来源 ID',max_length=20,unique=True)

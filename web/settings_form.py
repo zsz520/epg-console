@@ -9,6 +9,11 @@ CUSTOM_OPTIONS={'preview_past_days','preview_future_days','backup_time','cleanup
 
 # key, label, min/max or text marker, section
 SPECS=[
+ ('access_log_enabled','记录网页访问日志','bool',None,'网页访问日志'),
+ ('access_log_retention_days','访问日志保留天数',1,365,'网页访问日志'),
+ ('access_log_max_rows','访问日志保留条数',1000,200000,'网页访问日志'),
+ ('diyp_pretty_json','DIYP 默认格式化 JSON','bool',None,'接口访问控制'),
+ ('diyp_info_url','DIYP 信息地址（url，留空为站点首页）','url',500,'接口访问控制'),
  ('diyp_enabled','启用 DIYP 接口','bool',None,'接口访问控制'),
  ('diyp_regex_enabled','DIYP 使用本频道正则匹配','bool',None,'接口访问控制'),
  ('diyp_normalize_enabled','启用 DIYP 频道名称统一清理','bool',None,'DIYP 名称清理'),
@@ -183,6 +188,11 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['public_base_url'].help_text='留空按当前访问的协议、域名和端口显示完整地址。反向代理需固定外网地址时填写 http(s)://域名:端口，不含路径。'
         self.fields['diyp_default_channel'].help_text='可选择已有频道，或填写 tvg-name / tvg-id；缺少 ch 时使用，默认 CCTV1。缺少 date 时使用北京时间当天，不会触发远程抓取。'
         self.fields['diyp_enabled'].help_text='关闭后 /api/diyp/ 对所有访问者返回 403，隐藏首页接口地址；保存立即生效，不影响 XML 下载或后台抓取。'
+        self.fields['access_log_enabled'].help_text='默认开启。记录路径、状态码、响应耗时、直接连接 IP 和登录身份；不记录查询参数、POST 内容或 Cookie，不信任客户端自行填写的转发 IP。静态文件、台标、健康探测和日志查看页不记录。'
+        self.fields['access_log_retention_days'].help_text='写入访问日志时定期清理过期记录；不影响抓取日志。'
+        self.fields['access_log_max_rows'].help_text='定期清理超过条数上限的旧记录；高流量时可关闭日志记录。'
+        self.fields['diyp_pretty_json'].help_text='默认缩进显示并直接输出中文，保持 application/json 和原节目字段；关闭后使用紧凑 JSON。'
+        self.fields['diyp_info_url'].help_text='仅控制 DIYP 返回的 url 信息字段；不是节目来源接口，也不会向此地址发起请求。'
         self.fields['diyp_regex_enabled'].help_text='默认开启。精确名称 / ID 优先；未命中时，以原始 ch 查询各启用频道的“本频道正则”（忽略大小写）。多频道同时命中时返回冲突，不任意选台；未命中再走原名称清理。'
         self.fields['diyp_normalize_enabled'].help_text='只用于 DIYP 在精确匹配和频道正则均未命中后的查找；不修改数据库名称、来源 ID、网页搜索、Web API 或 XML。关闭后，下方清理和别名表均不执行。'
         self.fields['diyp_normalize_remove_terms'].help_text='按普通文字匹配，忽略大小写，较长词优先；不是正则。例如每行填写“高清”“HD”“频道”。清空表示不移除任何词。'
@@ -217,18 +227,27 @@ class SettingsForm(RuntimeConfigForm):
         advanced={'catalog_retry_delay_seconds','retry_delay_seconds','quality_min_percent','quality_min_old_count','quality_gap_minutes','backup_hour','backup_keep','cleanup_log_days','cleanup_cache_days','xmltv_download_mib','xmltv_expanded_mib','xmltv_max_programmes','xmltv_download_seconds','xmltv_connect_seconds','xmltv_read_seconds','xmltv_snapshot_keep','xmltv_snapshot_grace_seconds','task_log_bytes','preview_error_cache_seconds','preview_rows','preview_concurrency'}
         for key,field in self.fields.items():field.is_advanced=key in advanced
 
+    def clean_diyp_info_url(self):
+        from urllib.parse import urlsplit
+        value=self.cleaned_data.get('diyp_info_url','')
+        if value:
+            parts=urlsplit(value)
+            if parts.scheme not in ('http','https') or parts.username or parts.password:
+                raise forms.ValidationError('请填写不含账号密码的 HTTP/HTTPS 公开信息地址。')
+        return value
+
     def clean(self):
         data=super().clean()
         full=self.data.get('_settings_full')=='1'
-        modern=self.data.get('_settings_version') in ('2','3','4','5','6','7')
-        public_modern=self.data.get('_settings_version') in ('3','4','5','6','7')
+        modern=self.data.get('_settings_version') in ('2','3','4','5','6','7','8')
+        public_modern=self.data.get('_settings_version') in ('3','4','5','6','7','8')
         if not full and 'split_midnight' not in self.data:
             data['split_midnight']=self.instance.split_midnight
         if not full and 'fill_programme_gaps' not in self.data:
             data['fill_programme_gaps']=self.instance.fill_programme_gaps
         for key,_,kind,_,_ in SPECS:
             new_option=key.startswith('catalog_') or key in ('xmltv_with_epg','xmltv_with_catalog')
-            preserve_new=(new_option and not modern) or (key.startswith('public_') and not public_modern) or (key in CUSTOM_OPTIONS and self.data.get('_settings_version') not in ('4','5','6','7')) or (key in ('diyp_enabled','web_api_enabled') and self.data.get('_settings_version') not in ('5','6','7')) or (key=='diyp_regex_enabled' and self.data.get('_settings_version') not in ('6','7')) or (key.startswith('diyp_normalize_') and self.data.get('_settings_version')!='7')
+            preserve_new=(new_option and not modern) or (key.startswith('public_') and not public_modern) or (key in CUSTOM_OPTIONS and self.data.get('_settings_version') not in ('4','5','6','7','8')) or (key in ('diyp_enabled','web_api_enabled') and self.data.get('_settings_version') not in ('5','6','7','8')) or (key=='diyp_regex_enabled' and self.data.get('_settings_version') not in ('6','7','8')) or (key.startswith('diyp_normalize_') and self.data.get('_settings_version') not in ('7','8')) or (key in ('access_log_enabled','diyp_pretty_json','diyp_info_url') and self.data.get('_settings_version')!='8')
             if key not in self.data and (not full or kind not in ('bool','categories','lines','sources') or preserve_new):
                 data[key]=self.opts[key]
             if isinstance(kind,int) and data.get(key) is None:

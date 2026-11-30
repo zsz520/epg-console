@@ -22,6 +22,8 @@ def run_preview(params, timeout=15):
     except subprocess.TimeoutExpired:
         os.killpg(process.pid, signal.SIGKILL)
         process.communicate()
+        from .observability import observe
+        observe(params.get('source','unknown'),'epg',False,'来源预览进程超时，需核对网络响应或来源脚本。',elapsed=timeout,category='unknown')
         return {'status': 'timeout', 'count': 0, 'programmes': [], 'message': f'来源超过 {timeout} 秒未返回，可稍后重试。'}
     if process.returncode or len(output) > 1024 * 1024:
         return {'status': 'error', 'count': 0, 'programmes': [], 'message': '来源预览未正常返回。'}

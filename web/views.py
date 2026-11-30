@@ -120,8 +120,12 @@ def download(requests, title):
 
 def diyp(request):
     from .options import options
-    if not options()['diyp_enabled']:
-        response = JsonResponse({'error':'DIYP 接口已由管理员关闭。'},status=403,json_dumps_params={'ensure_ascii':False})
+    opts = options()
+    def respond(data, status=200):
+        return JsonResponse(data, status=status, json_dumps_params={
+            'ensure_ascii':False, 'indent':2 if opts['diyp_pretty_json'] else None})
+    if not opts['diyp_enabled']:
+        response = respond({'error':'DIYP 接口已由管理员关闭。'},status=403)
         response['Cache-Control']='no-store'
         return response
     from .options import apply_legacy
@@ -134,7 +138,7 @@ def diyp(request):
             raise ValueError
         datetime.date(*map(int, date_parts.groups()))
     except ValueError:
-        return HttpResponse(json.dumps({'error': 'date 应为有效的 YYYYMMDD 或 YYYY-MM-DD 日期'}, ensure_ascii=False), status=400, content_type='application/json')
+        return respond({'error': 'date 应为有效的 YYYYMMDD 或 YYYY-MM-DD 日期'}, status=400)
 
     # Preserve a literal '+' in names such as CCTV5+, as well as encoded %2B.
     query_params = parse_qs(request.META.get('QUERY_STRING','').replace('+','%2B'), keep_blank_values=True)
@@ -147,11 +151,11 @@ def diyp(request):
             try:
                 matches = lookup(tvg_names)
             except ValueError as exc:
-                return JsonResponse({'error':str(exc)}, status=400, json_dumps_params={'ensure_ascii':False})
+                return respond({'error':str(exc)}, status=400)
             except RuntimeError as exc:
-                return JsonResponse({'error':str(exc)}, status=503, json_dumps_params={'ensure_ascii':False})
+                return respond({'error':str(exc)}, status=503)
             if len(matches)>1:
-                return JsonResponse({'error':'频道名称命中多个正则，请使用精确 tvg-name / tvg-id 或调整规则。'},status=409,json_dumps_params={'ensure_ascii':False})
+                return respond({'error':'频道名称命中多个正则，请使用精确 tvg-name / tvg-id 或调整规则。'},status=409)
             resolved_channel_id = matches[0] if matches else None
         if resolved_channel_id is None:
             tvg_name = standardize_channel_name(tvg_name, opts)
@@ -161,7 +165,7 @@ def diyp(request):
     tvg_date = raw_date
     ret = single_channel_epg(request, resolved_channel_id=resolved_channel_id)
     if ret.get('error_status'):
-        return HttpResponse(ret['msg'], status=ret['error_status'], content_type='text/plain; charset=utf-8')
+        return respond({'error':ret['msg']}, status=ret['error_status'])
     ret_epgs = ret["epgs"]
     datas = []
     for epg in ret_epgs:
@@ -173,14 +177,30 @@ def diyp(request):
         }
         datas.append(epg1)
 
+    from urllib.parse import urljoin, urlsplit
+    from .logo_views import base_url
+    try:
+        base = base_url(request) + '/'
+    except ValueError:
+        base = request.build_absolute_uri('/')
+    try:
+        icon = urljoin(base, ret.get('logo') or '')
+        parts = urlsplit(icon)
+        valid_icon = bool(ret.get('logo')) and parts.scheme in ('http','https') and bool(parts.hostname) and not parts.username and not parts.password
+    except ValueError:
+        valid_icon = False
+    if not valid_icon:
+        icon = ''
     ret1 = {
         "tvg_name": tvg_names,
         "tvg_date": tvg_date,
         "channel_name": ret["channel"],
         "date": ret["epg_date"].strftime("%Y-%m-%d"),
+        "url": opts['diyp_info_url'] or base,
+        "icon": icon,
         "epg_data": datas,
     }
-    return JsonResponse(ret1, json_dumps_params={'ensure_ascii':False})
+    return respond(ret1)
 
 
 # WEB查询某频道信息接口
@@ -206,7 +226,7 @@ def single_channel_epg(request, resolved_channel_id=None):
     tvg_name = request.GET.get('ch', '')
     need_date = timezone.localdate()
     result = {'success': 0, 'msg': '', 'epgs': [], 'channel': tvg_name or '未提供',
-              'tvg_name': tvg_name, 'epg_date': need_date, 'source': '', 'channel_id': None}
+              'tvg_name': tvg_name, 'epg_date': need_date, 'source': '', 'channel_id': None, 'logo':''}
     channel_id = request.GET.get('channel_id') if request.path == '/api/web/' else resolved_channel_id
     if request.method != 'GET' or not (tvg_name or channel_id):
         return {**result, 'msg': '请提供频道名称或有效的频道链接。', 'error_status': 400}
@@ -234,7 +254,7 @@ def single_channel_epg(request, resolved_channel_id=None):
     records = Epg.get_single_epg(Epg, channel, need_date)
     return {**result, 'success': int(bool(records)), 'channel': channel.name,
             'tvg_name': tvg_name or channel.tvg_name, 'epgs': records,
-            'source': next((row['source'] for row in records if row.get('source')),channel.source), 'channel_id': channel.pk}
+            'source': next((row['source'] for row in records if row.get('source')),channel.source), 'channel_id': channel.pk, 'logo':channel.logo or ''}
 
 def standardize_channel_name(channel, opts=None):
     from .channel_names import normalize_name

@@ -203,6 +203,8 @@ def build_index(xml_file, database, feed_id):
 
 
 def refresh_feed(pk):
+    started=time.monotonic()
+    from .observability import observe
     from .options import options
     opts=options()
     root = directory()
@@ -253,10 +255,12 @@ def refresh_feed(pk):
             for path in old[opts['xmltv_snapshot_keep']:]:
                 if path.stat().st_mtime < time.time() - opts['xmltv_snapshot_grace_seconds']:
                     shutil.rmtree(path, ignore_errors=True)
+            observe(f'xmltv:{pk}','xmltv',True,f'更新 {channels} 个频道、{programmes} 条节目。',elapsed=time.monotonic()-started,context=feed.name)
             return {'feed_id': pk, 'name': feed.name, 'channels': channels, 'programmes': programmes, 'skipped': skipped, 'status': 'success'}
         except Exception as exc:
             message = failure_message(exc, phase)
             XmltvFeed.objects.filter(pk=pk).update(last_error=message)
+            observe(f'xmltv:{pk}','xmltv',False,message,elapsed=time.monotonic()-started,error=exc,context=feed.name)
             raise ValueError(message) from None
 
 
@@ -316,6 +320,8 @@ def refresh_feeds_for_task(task):
                 raise RuntimeError('更新进程返回格式异常')
         except subprocess.TimeoutExpired:
             result = {'feed_id': feed.pk, 'status': 'failed', 'error': f'文件更新超过任务中心设置的 {timeout} 秒；已保留原有数据。'}
+            from .observability import observe
+            observe(f'xmltv:{feed.pk}','xmltv',False,result['error'],elapsed=timeout,category='unknown',context=feed.name)
         except Exception as exc:
             result = {'feed_id': feed.pk, 'status': 'failed', 'error': failure_message(exc, '更新进程')}
         if result['status'] == 'failed':

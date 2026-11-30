@@ -109,6 +109,10 @@ def main(pk):
                 except Exception as exc:
                     from crawl.source_utils import error_message
                     error=f'单个来源目录抓取超过 {source_timeout} 秒，已保留原目录；可在设置中心调整超时。' if isinstance(exc,subprocess.TimeoutExpired) else error_message(exc)
+                    if isinstance(exc,subprocess.TimeoutExpired) or not result_file.exists():
+                        from .observability import observe
+                        observe(source,'catalog',False,error,elapsed=source_timeout if isinstance(exc,subprocess.TimeoutExpired) else 0,
+                                category='unknown' if isinstance(exc,subprocess.TimeoutExpired) else 'program')
                     result = {'source': source, 'status': 'failed', 'error': error, 'attempts': attempt}
                     print(f'{source} 第 {attempt}/{opts["catalog_retries"]} 次获取失败：{exc}', flush=True)
                     if attempt < opts['catalog_retries']:

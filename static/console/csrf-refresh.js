@@ -25,8 +25,8 @@
   const ready=new WeakSet(),busy=new WeakSet();
   document.addEventListener('submit',async event=>{
     const form=event.target;
-    if(!(form instanceof HTMLFormElement) || form.method.toLowerCase()!=='post')return;
-    const action=new URL(form.action,location.href);
+    if(!(form instanceof HTMLFormElement) || (form.getAttribute('method') || 'get').toLowerCase()!=='post')return;
+    const action=new URL(form.getAttribute('action') || location.href,location.href);
     if(action.origin!==location.origin || !form.querySelector('[name="csrfmiddlewaretoken"]'))return;
     if(action.pathname.endsWith('/login/') || action.pathname.endsWith('/logout/'))return;
     if(ready.has(form)){ready.delete(form);return;}

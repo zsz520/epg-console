@@ -1,0 +1,23 @@
+.epg-app .monitor-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-bottom:20px}
+.monitor-summary>div{padding:18px 20px;border:1px solid var(--epg-border);border-radius:12px;background:var(--epg-surface)}
+.monitor-summary span{display:block;color:var(--epg-muted);font-size:12px}
+.monitor-summary strong{display:block;margin-top:4px;font-size:25px;color:var(--epg-text)}
+.epg-app .monitor-filter{display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px;margin-bottom:16px}
+.monitor-filter>div{display:flex;flex-direction:column;gap:6px;min-width:0;max-width:100%}
+.monitor-filter label{font-size:12px;color:var(--epg-muted)}
+.monitor-filter input[type=search],.monitor-filter input[type=text]{width:280px}
+.monitor-table{width:100%}
+.monitor-table td{vertical-align:top}
+.monitor-table td:first-child{min-width:150px}
+.epg-app .monitor-table td strong{color:var(--epg-text)}
+.epg-app .monitor-table .badge:not(.success):not(.failed):not(.partial){background:var(--epg-soft);color:var(--epg-muted);border:1px solid var(--epg-border)}
+.health-table td:nth-child(2){min-width:100px}
+.health-table td:nth-child(3){min-width:155px}
+.health-table td:nth-child(4){min-width:190px}
+.health-table td:nth-child(5){min-width:240px}
+.monitor-table small{display:block;color:var(--epg-muted);margin-top:5px;font-size:12px}
+.monitor-table :is(.monitor-path,.monitor-reason){white-space:normal;overflow-wrap:anywhere;max-width:420px;min-width:170px}
+.monitor-reason p{margin:8px 0;white-space:pre-wrap;line-height:1.7}
+.epg-app .monitor-pagination{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 0;font-size:12px;color:var(--epg-muted)}
+.monitor-pagination a{display:inline-flex;align-items:center;min-height:36px;padding:6px 12px;border:1px solid var(--epg-border);border-radius:8px;background:var(--epg-soft)}
+@media(max-width:600px){.epg-app .monitor-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.monitor-summary>div{padding:14px}.monitor-summary strong{font-size:21px}.monitor-filter>div:first-child{width:100%}.monitor-filter input[type=search],.monitor-filter input[type=text]{width:100%}}

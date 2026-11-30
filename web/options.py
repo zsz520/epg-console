@@ -1,5 +1,7 @@
 """Typed, public runtime knobs. Deployment/security settings remain in Compose."""
 DEFAULTS = {
+    'access_log_enabled':True, 'access_log_retention_days':7, 'access_log_max_rows':20000,
+    'diyp_pretty_json':True, 'diyp_info_url':'',
     'diyp_enabled':True, 'web_api_enabled':True, 'diyp_regex_enabled':True,
     'diyp_normalize_enabled':True, 'diyp_normalize_uppercase':True,
     'diyp_normalize_whitespace':True, 'diyp_normalize_format_tags':True,

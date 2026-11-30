@@ -134,7 +134,9 @@ def programme_result(name):
                 return {**result, 'success': 1, 'epgs': records, 'msg': error_message(message),
                         'last_program_date': max(row['program_date'] for row in records)}
             except Exception as exc:
-                return {**failure, 'ban': getattr(exc, 'ban', 0), 'msg': f'{name}：{error_message(exc)}'}
+                from web.observability import classify
+                return {**failure, 'ban': getattr(exc, 'ban', 0), 'msg': f'{name}：{error_message(exc)}',
+                        'error_category':classify(str(exc),exc)}
         return invoke
     return decorate
 
@@ -162,6 +164,9 @@ def catalogue_result(name):
                         result.append(row); seen.add(key)
                 return result
             except Exception as exc:
-                raise ValueError(f'{name}频道目录：{error_message(exc)}') from None
+                from web.observability import classify
+                error=ValueError(f'{name}频道目录：{error_message(exc)}')
+                error.health_category=classify(str(exc),exc)
+                raise error from None
         return invoke
     return decorate

@@ -47,6 +47,15 @@ class ConsoleSite(AdminSite):
                         if model['object_name']=='SourceEnvironmentWorkspace')
                     app['models'].insert(position,{'name':'LOGO 管理','object_name':'LogoWorkspace','perms':{'view':True},
                         'admin_url':'/admin/logos/','add_url':None,'view_only':True})
+                position=next((i+1 for i,model in enumerate(app['models']) if model['object_name']=='LogoWorkspace'),
+                              next(i+1 for i,model in enumerate(app['models']) if model['object_name']=='SourceEnvironmentWorkspace'))
+                for permission,label,object_name,url in [
+                        ('web.view_sourcehealth','来源健康状态','SourceHealthWorkspace','/admin/source-health/'),
+                        ('web.view_webaccesslog','网页访问日志','WebAccessWorkspace','/admin/access-logs/')]:
+                    if request.user.has_perm(permission):
+                        app['models'].insert(position,{'name':label,'object_name':object_name,'perms':{'view':True},
+                            'admin_url':url,'add_url':None,'view_only':True})
+                        position+=1
                 app['models'].sort(key=lambda model: model['object_name'] == 'XmltvFeed')
         return [app for app in apps if app['models']]
 
@@ -54,6 +63,8 @@ class ConsoleSite(AdminSite):
         from django.views.decorators.csrf import csrf_protect
         from .csrf import refresh
         return [
+            path('access-logs/',self.access_logs,name='access-logs'),
+            path('source-health/',self.source_health,name='source-health'),
             path('csrf-token/',refresh,name='csrf-token'),
             path('source-environments/',csrf_protect(self.source_environment),name='source-environments'),
             path('source-environments/<str:source_id>/',csrf_protect(self.source_environment),name='source-environment-edit'),
@@ -77,6 +88,14 @@ class ConsoleSite(AdminSite):
             path('channels/logos/', self.admin_view(self.logo_bulk), name='logo-bulk'),
             path('logos/', self.admin_view(self.logo_management), name='logo-management'),
         ] + super().get_urls()
+
+    def access_logs(self, request):
+        from .monitoring_views import access_logs
+        return access_logs(self,request)
+
+    def source_health(self, request):
+        from .monitoring_views import source_health
+        return source_health(self,request)
 
     def logo_store(self, request):
         from .logo_views import single

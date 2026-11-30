@@ -134,4 +134,7 @@ def invoke(source,kind,*args):
             if isinstance(result,dict) and result.get('msg'):result['msg']=redact(result['msg'])
             return result
         except Exception as exc:
-            raise ValueError(redact(str(exc))) from None
+            from web.observability import classify
+            error=ValueError(redact(str(exc)))
+            error.health_category=getattr(exc,'health_category',None) or classify(str(exc),exc)
+            raise error from None

@@ -1,0 +1,14 @@
+{% extends 'admin/base_site.html' %}{% load static %}
+{% block extrahead %}{{ block.super }}<link rel="stylesheet" href="{% static 'console/monitoring.css' %}">{% endblock %}
+{% block content_title %}{% endblock %}{% block content %}
+<section class="hero compact"><div><h1>网页访问日志</h1><p>记录网页与接口请求的路径、响应状态和耗时。{% if enabled %}当前正在记录。{% else %}当前已关闭记录，历史记录仍可查看。{% endif %}</p></div>{% if perms.web.view_runtimeconfig %}<a class="button secondary" href="{% url 'admin:settings-center' %}">日志设置</a>{% endif %}</section>
+<div class="monitor-summary"><div><span>今日请求</span><strong>{{ today.total }}</strong></div><div><span>今日 4xx / 5xx</span><strong>{{ today.errors }}</strong></div><div><span>今日 5xx</span><strong>{{ today.server_errors }}</strong></div><div><span>平均响应</span><strong>{{ today.average|default:0|floatformat:0 }} ms</strong></div></div>
+<section class="panel">
+<form method="get" class="monitor-filter">{% for field in form %}<div>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endfor %}<button type="submit" class="primary">筛选</button><a href="{% url 'admin:access-logs' %}">清除筛选</a></form>
+<p class="hint">仅记录直接连接 IP；不保存查询参数、请求正文或 Cookie。耗时统计至响应头返回，不包括流式下载完成时间。台标、静态文件、健康探测及本页不记录。</p>
+{% include 'partials/monitor_pagination.html' %}
+<div class="table-scroll"><table class="console-table monitor-table"><thead><tr><th>时间</th><th>请求</th><th>路径</th><th>状态</th><th>耗时</th><th>IP / 登录用户</th><th>客户端</th></tr></thead><tbody>
+{% for row in page %}<tr><td>{{ row.created_at|date:'Y-m-d H:i:s' }}</td><td>{{ row.method }}</td><td><code class="monitor-path">{{ row.path }}</code></td><td><span class="badge {% if row.status >= 500 %}failed{% elif row.status >= 400 %}partial{% else %}success{% endif %}">{{ row.status }}</span></td><td>{{ row.duration_ms }} ms</td><td>{{ row.ip|default:'未知' }}<small>{{ row.username|default:'访客' }}</small></td><td class="monitor-reason">{{ row.user_agent|default:'—' }}</td></tr>
+{% empty %}<tr><td colspan="7" class="empty">暂无匹配访问记录。启用日志后访问首页或接口会自动记录。</td></tr>{% endfor %}
+</tbody></table></div>{% include 'partials/monitor_pagination.html' %}</section>
+{% endblock %}

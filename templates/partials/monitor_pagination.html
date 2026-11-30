@@ -1,0 +1,5 @@
+<nav class="channel-pagination monitor-pagination" aria-label="访问日志分页">
+{% if page.has_previous %}<a href="?{{ pagination_query }}page={{ page.previous_page_number }}">上一页</a>{% endif %}
+<span>第 {{ page.number }} / {{ page.paginator.num_pages }} 页 · {{ page.paginator.count }} 条</span>
+{% if page.has_next %}<a href="?{{ pagination_query }}page={{ page.next_page_number }}">下一页</a>{% endif %}
+</nav>

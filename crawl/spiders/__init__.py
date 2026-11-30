@@ -9,7 +9,11 @@ func_args={key:source.argument for key,source in _sources.items()}
 
 
 def epg_func(channel,id,dt,func_arg=0,source=0):
+    import time
+    from web.observability import observe
+    started=time.monotonic()
     identifier=source or channel.source
+    context=f'{getattr(channel,"name","频道")} · {dt}'
     try:
         if identifier not in epg_funcs: raise ValueError('来源未注册，请检查来源文件并重启 web/crawler')
         result=epg_funcs[identifier](channel,id,dt)
@@ -19,6 +23,7 @@ def epg_func(channel,id,dt,func_arg=0,source=0):
         result.setdefault('last_program_date',dt)
         result['source']=identifier
         if result.get('ban'):
+            observe(identifier,'epg',False,result.get('msg'),elapsed=time.monotonic()-started,context=context,category=result.get('error_category'))
             return {**result,'success':0,'epgs':[]}
         if result.get('success') == 0 and result['epgs']:
             raise ValueError(result.get('msg') or '来源标记抓取失败，保留原数据。')
@@ -34,6 +39,8 @@ def epg_func(channel,id,dt,func_arg=0,source=0):
             raise ValueError('来源未返回请求日期的真实节目。')
         result['epgs']=rows
         result['success']=int(bool(result['epgs']))
+        observe(identifier,'epg',result['success'],result.get('msg') or (f'获取 {len(rows)} 条节目。' if rows else '来源未返回节目。'),elapsed=time.monotonic()-started,context=context,category=result.get('error_category'))
         return result
     except Exception as exc:
+        observe(identifier,'epg',False,str(exc),elapsed=time.monotonic()-started,context=context,error=exc,category=getattr(exc,'health_category',None))
         return {'success':0,'epgs':[],'msg':str(exc),'ban':0,'last_program_date':dt}
