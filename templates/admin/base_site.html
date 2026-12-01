@@ -8,5 +8,5 @@
 {% block footer %}{{ block.super }}{% include 'partials/back_to_top.html' %}{% endblock %}
 {% block userlinks %}{{ block.super }}{% include 'partials/theme_toggle.html' %}{% endblock %}
 {% block nav-global %}{% if not has_permission %}{% include 'partials/theme_toggle.html' %}{% endif %}{% endblock %}
-{% block nav-breadcrumbs %}{{ block.super }}{% if user.is_staff %}{% include 'partials/category_nav.html' %}{% endif %}{% endblock %}
+{% block nav-breadcrumbs %}{{ block.super }}{% if user.is_staff %}{% include 'partials/mobile_admin_nav.html' %}{% include 'partials/category_nav.html' %}{% endif %}{% endblock %}
 

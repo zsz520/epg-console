@@ -270,3 +270,30 @@
 .epg-admin .channel-page-size { display:inline-flex; align-items:center; gap:8px; margin-left:auto; white-space:nowrap; }
 .epg-admin .channel-page-size select { min-width:96px; }
 @media(max-width:600px){.epg-admin .channel-page-size{margin-left:0;flex-basis:100%}}
+
+/* Django hides its sidebar below 768px; keep all permitted pages reachable. */
+.epg-admin .mobile-admin-menu { display:none; }
+@media(max-width:767px) {
+  .epg-admin .mobile-admin-menu { display:block; margin:10px 14px; border:1px solid var(--epg-border); border-radius:10px; background:var(--epg-surface); }
+  .epg-admin .mobile-admin-menu>summary { padding:12px 14px; cursor:pointer; font-size:14px; font-weight:600; color:var(--epg-text); }
+  .epg-admin .mobile-admin-menu>summary span { float:right; font-size:12px; color:var(--epg-muted); font-weight:400; }
+  .epg-admin .mobile-admin-menu[open]>summary span { display:none; }
+  .epg-admin .mobile-admin-menu nav { padding:0 10px 10px; max-height:65dvh; overflow-y:auto; overscroll-behavior:contain; }
+  .epg-admin .mobile-admin-menu section { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; }
+  .epg-admin .mobile-admin-menu h2 { grid-column:1/-1; padding:10px 8px 4px; margin:0; font-size:12px; color:var(--epg-muted); }
+  .epg-admin .mobile-admin-menu a { display:flex; align-items:center; min-height:44px; padding:9px 10px; border-radius:7px; color:var(--epg-text); font-size:13px; overflow-wrap:anywhere; }
+  .epg-admin .mobile-admin-menu a:hover,.epg-admin .mobile-admin-menu a[aria-current] { background:var(--epg-blue-soft); color:var(--link-fg); }
+  .epg-admin #user-tools { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:8px; line-height:1.8; }
+  .epg-admin #header { gap:12px; }
+}
+.epg-public .public-notice { padding:16px 20px; margin-bottom:20px; border:1px solid var(--epg-border); border-left:3px solid var(--epg-blue); border-radius:10px; background:var(--epg-surface); overflow-wrap:anywhere; }
+.epg-public .public-notice h2 { margin:0 0 6px; font-size:16px; }
+.epg-public .public-notice p { margin:0; font-size:13px; color:var(--epg-muted); white-space:normal; }
+.epg-public .public-detail-note { padding:12px 16px; background:var(--epg-surface); border:1px solid var(--epg-border); border-radius:10px; color:var(--epg-muted); font-size:13px; overflow-wrap:anywhere; }
+.epg-public footer { overflow-wrap:anywhere; }
+@media(max-width:600px) {
+  .epg-public .site-header { flex-wrap:wrap; }
+  .epg-public .public-brand { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+  .epg-public .site-header nav { flex-wrap:wrap; max-width:100%; }
+  .epg-public .site-header nav a { white-space:normal; overflow-wrap:anywhere; }
+}

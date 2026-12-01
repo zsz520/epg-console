@@ -9,6 +9,10 @@ CUSTOM_OPTIONS={'preview_past_days','preview_future_days','backup_time','cleanup
 ACCESS_OPTIONS={'diyp_rate_limit_enabled','diyp_rate_limit_per_minute','diyp_key_required',
                 'web_rate_limit_enabled','web_rate_limit_per_minute','web_key_required',
                 'public_stale_hours','public_coverage_gap_minutes','auto_disable_empty_channels'}
+PUBLIC_CONTENT_OPTIONS={'public_show_notice','public_notice_title','public_notice_text',
+                        'public_show_footer','public_footer_text','public_show_admin_link',
+                        'public_admin_link_label','public_search_placeholder','public_search_button',
+                        'public_empty_text','public_detail_note'}
 
 # key, label, min/max or text marker, section
 SPECS=[
@@ -99,6 +103,17 @@ SPECS=[
  ('public_detail_logo_width','频道详情台标宽度（像素）',40,180,'网页与后台'),
  ('public_sibling_logo_width','同组列表台标宽度（像素）',20,80,'网页与后台'),
  ('public_show_empty_categories','首页显示没有频道的分类','bool',None,'网页与后台'),
+ ('public_show_notice','显示前台公告栏','bool',None,'前台文字与公告'),
+ ('public_notice_title','公告标题','text',100,'前台文字与公告'),
+ ('public_notice_text','公告内容','paragraph',4000,'前台文字与公告'),
+ ('public_show_footer','显示前台页脚','bool',None,'前台文字与公告'),
+ ('public_footer_text','页脚说明','paragraph',2000,'前台文字与公告'),
+ ('public_show_admin_link','前台显示后台管理入口','bool',None,'前台文字与公告'),
+ ('public_admin_link_label','后台入口文字','text',50,'前台文字与公告'),
+ ('public_search_placeholder','频道搜索框提示','text',200,'前台文字与公告'),
+ ('public_search_button','频道搜索按钮文字','text',50,'前台文字与公告'),
+ ('public_empty_text','频道列表为空时的说明','paragraph',1000,'前台文字与公告'),
+ ('public_detail_note','频道详情页说明','paragraph',2000,'前台文字与公告'),
  ('public_show_downloads','显示节目单下载卡片','bool',None,'站点侧栏与接口'),
  ('public_download_title','下载卡片标题','text',100,'站点侧栏与接口'),
  ('public_xml_label','XML 下载名称','text',100,'站点侧栏与接口'),
@@ -203,6 +218,12 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['xmltv_with_catalog'].help_text='只对整批频道目录任务生效；手动指定 XMLTV 更新仍可执行。'
         self.fields['xmltv_source_timeout_seconds'].help_text='含下载、解压和索引；与脚本来源目录超时分开。失败保留最近成功快照。'
         self.fields['public_base_url'].help_text='留空按当前访问的协议、域名和端口显示完整地址。反向代理需固定外网地址时填写 http(s)://域名:端口，不含路径。'
+        self.fields['public_show_notice'].help_text='开启且公告内容非空时，在首页和频道详情页顶部显示。'
+        for key in ('public_notice_text','public_footer_text','public_empty_text','public_detail_note'):
+            self.fields[key].help_text='支持多行纯文字，自动换行；HTML 按文字显示。留空不显示此说明。'
+        self.fields['public_show_admin_link'].help_text='仅隐藏前台入口，仍可直接访问 /admin/ 登录后台。'
+        self.fields['public_admin_link_label'].help_text='留空使用“后台管理”。'
+        self.fields['public_search_button'].help_text='留空使用“搜索频道”。'
         self.fields['diyp_default_channel'].help_text='可选择已有频道，或填写 tvg-name / tvg-id；缺少 ch 时使用，默认 CCTV1。缺少 date 时使用北京时间当天，不会触发远程抓取。'
         self.fields['diyp_enabled'].help_text='关闭后 /api/diyp/ 对所有访问者返回 403，隐藏首页接口地址；保存立即生效，不影响 XML 下载或后台抓取。'
         self.fields['access_log_enabled'].help_text='默认开启。记录路径、状态码、响应耗时、直接连接 IP 和登录身份；不记录查询参数、POST 内容或 Cookie，不信任客户端自行填写的转发 IP。静态文件、台标、健康探测和日志查看页不记录。'
@@ -266,6 +287,7 @@ class SettingsForm(RuntimeConfigForm):
             new_option=key.startswith('catalog_') or key in ('xmltv_with_epg','xmltv_with_catalog')
             preserve_new=(new_option and not modern) or (key.startswith('public_') and not public_modern) or (key in CUSTOM_OPTIONS and self.data.get('_settings_version') not in ('4','5','6','7','8')) or (key in ('diyp_enabled','web_api_enabled') and self.data.get('_settings_version') not in ('5','6','7','8')) or (key=='diyp_regex_enabled' and self.data.get('_settings_version') not in ('6','7','8')) or (key.startswith('diyp_normalize_') and self.data.get('_settings_version') not in ('7','8')) or (key in ('access_log_enabled','diyp_pretty_json','diyp_info_url') and self.data.get('_settings_version')!='8')
             preserve_new = preserve_new or (key in ACCESS_OPTIONS and key not in self.data and self.data.get('_access_settings_version') != '1')
+            preserve_new = preserve_new or (key in PUBLIC_CONTENT_OPTIONS and self.data.get('_public_content_version') != '1')
             if key not in self.data and (not full or kind not in ('bool','categories','lines','sources') or preserve_new):
                 data[key]=self.opts[key]
             if isinstance(kind,int) and data.get(key) is None:
