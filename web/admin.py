@@ -9,6 +9,36 @@ from .tasks import enqueue
 from .ordering import CHANNEL_ORDERING
 from django.contrib.auth.models import User, Group
 from django.contrib.auth.admin import UserAdmin, GroupAdmin
+from django import forms
+from .models import ApiAccessKey
+
+
+class ApiAccessKeyForm(forms.ModelForm):
+    regenerate = forms.BooleanField(label='重置密钥', required=False,
+        help_text='保存后旧密钥及其网页凭据立即失效，新密钥仅显示一次。')
+
+    class Meta:
+        model = ApiAccessKey
+        fields = ('name','enabled','allow_diyp','allow_web')
+
+
+@admin.register(ApiAccessKey, site=console_site)
+class ApiAccessKeyAdmin(admin.ModelAdmin):
+    form = ApiAccessKeyForm
+    list_display = ('name','fingerprint','enabled','allow_diyp','allow_web','created_at','last_used_at')
+    list_filter = ('enabled','allow_diyp','allow_web')
+    search_fields = ('name',)
+    readonly_fields = ('fingerprint','created_at','last_used_at')
+    fields = ('name','enabled','allow_diyp','allow_web','regenerate','fingerprint','created_at','last_used_at')
+
+    def save_model(self, request, obj, form, change):
+        secret = None
+        if not change or form.cleaned_data.get('regenerate'):
+            from .api_access import create_secret
+            secret = create_secret(obj)
+        super().save_model(request, obj, form, change)
+        if secret:
+            self.message_user(request, format_html('请立即保存新密钥（仅显示一次）：<code>{}</code>。推荐使用 X-API-Key 请求头。', secret))
 
 
 class ChannelCategoryFilter(admin.SimpleListFilter):

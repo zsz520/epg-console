@@ -1,5 +1,9 @@
 """Typed, public runtime knobs. Deployment/security settings remain in Compose."""
 DEFAULTS = {
+    'diyp_rate_limit_enabled':True, 'diyp_rate_limit_per_minute':120, 'diyp_key_required':False,
+    'web_rate_limit_enabled':True, 'web_rate_limit_per_minute':120, 'web_key_required':False,
+    'public_stale_hours':48, 'public_coverage_gap_minutes':5,
+    'auto_disable_empty_channels':False,
     'access_log_enabled':True, 'access_log_retention_days':7, 'access_log_max_rows':20000,
     'diyp_pretty_json':True, 'diyp_info_url':'',
     'diyp_enabled':True, 'web_api_enabled':True, 'diyp_regex_enabled':True,

@@ -35,6 +35,10 @@ def index(request, category=''):
     query = request.GET.get('q', '').strip()[:100]
     if query:
         channels = channels.filter(Q(name__icontains=query) | Q(tvg_name__icontains=query) | Q(tvg_id__icontains=query))
+    from .public_status import CHOICES, filter_status
+    status = request.GET.get('status', '')
+    status = status if status in dict(CHOICES) else ''
+    channels = filter_status(channels, status, today, opts)
     label = next((label for key, label, _ in PRESETS if key == category), request.GET.get('sort', '') or '全部频道')
     channel_no = info["channels"].count()
     epg_no = info["epg_no"]
@@ -71,6 +75,7 @@ def index(request, category=''):
         'category_key': category,
         'visible_channel_count': visible_count,
         'search_query': query,
+        'status_choices':CHOICES, 'selected_status':status,
         "root_dir": root_dir,
         "n": 0,
     }

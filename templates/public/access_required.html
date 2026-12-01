@@ -1,0 +1,5 @@
+{% extends 'public/base.html' %}{% block content %}
+<section class="public-panel"><h1>请输入访问密钥</h1><p>此站点的频道详情已启用密钥验证。请向站点管理员获取允许 Web API 的密钥；浏览器验证通过后可在 24 小时内继续浏览。</p>
+<form class="search-form" method="get">{% for name,value in access_params %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}<input type="password" name="key" aria-label="访问密钥" placeholder="输入访问密钥" required autocomplete="off"><button type="submit">验证并查看</button></form>
+<p>密钥停用或重置后立即失效。播放器可使用 X-API-Key 请求头、Bearer 或 key 参数。</p></section>
+{% endblock %}

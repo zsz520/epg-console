@@ -99,7 +99,9 @@ def programme_result(name):
                 if not isinstance(result, dict) or not isinstance(result.get('epgs'), list):
                     raise SourceError('来源返回的数据格式无效。')
                 if result.get('ban') or result.get('success') == 0:
-                    return {**failure, 'ban': result.get('ban', 0), 'msg': f'{name}：' + error_message(result.get('msg') or '来源获取失败，保留原数据。')}
+                    return {**failure, 'ban': result.get('ban', 0), 'msg': f'{name}：' + error_message(result.get('msg') or '来源获取失败，保留原数据。'),
+                            'empty_confirmed': bool(result.get('empty_confirmed')),
+                            'error_category': result.get('error_category')}
                 if not result['epgs']:
                     raise SourceError('该日期没有有效节目，可能尚未发布，或页面/接口已经变化。')
                 records, repaired = [], 0

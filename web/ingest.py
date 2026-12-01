@@ -43,4 +43,6 @@ def save_programmes(channel, result, date_range=None):
         Channel.objects.filter(pk=channel.pk).update(last_program_date=channel.last_program_date,last_crawl_dt=channel.last_crawl_dt)
         from .models import CrawlFailure
         CrawlFailure.objects.filter(channel=channel,program_date__in=dates).update(resolved=True,next_retry=None)
+        from .models import ChannelEmptyDay
+        ChannelEmptyDay.objects.filter(channel=channel).delete()
     return len(records)

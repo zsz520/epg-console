@@ -93,6 +93,9 @@ def main():
                 ret = {'success': 0, 'epgs': [], 'msg': str(exc), 'ban': 0, 'source': channel.source}
             if "ban" not in ret:
                 ret.update({"ban": 0})
+            if save_to_db and not cname:
+                from web.empty_channels import record
+                record(channel,dt,ret)
             if ret["ban"] == 1:  # 被BAN掉处理方式
                 msg2 = "IP已经被BAN，先采集下一频道%s" % ret["msg"]
                 msg5 = ""
@@ -132,7 +135,8 @@ def main():
                     log(f'{msg1} 保存失败，已保留原数据：{exc}', level=2)
             else:
                 failed_channels.append(f'{channel.id} {channel.name}')
-                if save_to_db and not cname:record_failure(channel,dt,ret.get('msg') or '所有来源均未返回节目。')
+                if save_to_db and not cname:
+                    record_failure(channel,dt,ret.get('msg') or '所有来源均未返回节目。')
             if not cname:  # 单独获取某一频道信息时，不剔除。
                 channels = channels.exclude(id=channel.id)  # 将本条记录从记录列表中剔除
         if (
@@ -203,10 +207,13 @@ def get_epg(channel, dt, func_arg=0, earliest_date=None):
     if not sources:
         return {'success':0,'epgs':[],'msg':'主来源未配置或未注册，且没有可用备用来源。','ban':0,'source':primary}
     ret={'success':0,'epgs':[],'msg':'没有可用节目。','ban':0,'source':primary}
+    empty_results = []
     for source,identifier in sources:
         for attempt in range(1,opts['retries']+1):
             ret=epg_func(channel,identifier,dt,func_arg=func_arg,source=source)
             ret={**ret,'source':source,'source_identifier':identifier}
+            from web.empty_channels import is_empty_result
+            empty_results.append(is_empty_result(ret))
             if ret.get('epgs') or ret.get('ban'):
                 break
             log(f'{channel.pk}-{channel.name}-{source} ({identifier}) 第 {attempt}/{opts["retries"]} 次获取失败：{ret.get("msg","")}',level=2)
@@ -231,7 +238,7 @@ def get_epg(channel, dt, func_arg=0, earliest_date=None):
             except Exception as exc:
                 log(f'{channel.name} 前一日衔接未补充：{type(exc).__name__}',level=2)
             return ret
-    return ret
+    return {**ret, 'all_sources_empty':not only and bool(empty_results) and all(empty_results)}
 
 
 # 生成某个分类的XML(所有、央视及卫视、地方、海外）

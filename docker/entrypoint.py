@@ -100,7 +100,8 @@ if role in ('web', 'all'):
         gen_test_m3u(Channel.get_need_channels(Channel, 'all')[0], dirs['testm3u_dir'])
     web_command = ['gunicorn', 'epg.wsgi:application', '--bind', '0.0.0.0:8000',
                          '--workers', '1', '--threads', '4', '--timeout', '120',
-                         '--access-logfile', '-', '--error-logfile', '-']
+                         '--access-logfile', '-', '--error-logfile', '-',
+                         '--access-logformat', '%(h)s %(t)s "%(m)s %(U)s %(H)s" %(s)s %(b)s %(L)s']
     if role == 'all':
         from docker.supervisor import main
         sys.exit(main(web_command))

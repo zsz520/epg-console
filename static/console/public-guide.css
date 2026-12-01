@@ -83,3 +83,7 @@ html[data-theme="dark"] :is(.timeline-time>strong,.programme-info,.on-air-label)
  .epg-public .channel-emblem img{width:min(var(--detail-logo-width,88px),80px);height:calc(min(var(--detail-logo-width,88px),80px) * .75)}
  .epg-public .sibling-list img{width:min(var(--sibling-logo-width,32px),40px);height:calc(min(var(--sibling-logo-width,32px),40px) * .75)}
 }
+.epg-public .search-form { flex-wrap:wrap; }
+.epg-public .search-form input { flex-basis:180px; }
+.epg-public .search-form select { max-width:100%; min-width:150px; padding:9px 12px; border:1px solid var(--epg-border,#d6dee8); border-radius:6px; background:var(--epg-soft,#fff); color:var(--epg-text,#24364b); font:inherit; font-size:14px; }
+@media(max-width:480px){.epg-public .search-form input{flex-basis:100%}.epg-public .search-form select{flex:1}}

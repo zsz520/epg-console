@@ -231,11 +231,15 @@ class Channel(models.Model):
         return next(iter(self.category_names),'')
 
     def save(self, *args, **kwargs):
+        reset_empty = bool(self.pk and self.has_epg == 1 and
+                           type(self).objects.filter(pk=self.pk, has_epg=0).exists())
         if not self.pk and not self.sort_order:
             from django.db.models import Max
             self.sort_order = (Channel.objects.aggregate(value=Max('sort_order'))['value'] or 0) + 10
         self.clean()
         super().save(*args, **kwargs)
+        if reset_empty:
+            ChannelEmptyDay.objects.filter(channel=self).delete()
 
 
 class XmltvFeed(models.Model):
@@ -548,4 +552,42 @@ class CrawlFailure(models.Model):
         verbose_name='抓取失败项'
         verbose_name_plural='抓取失败项'
         constraints=[models.UniqueConstraint(fields=['channel','program_date'],name='unique_channel_failure_date')]
+
+
+class ApiAccessKey(models.Model):
+    name = models.CharField('名称', max_length=80)
+    enabled = models.BooleanField('启用', default=True)
+    allow_diyp = models.BooleanField('允许 DIYP', default=True)
+    allow_web = models.BooleanField('允许 Web API 与频道详情', default=True)
+    digest = models.CharField(max_length=64, unique=True, editable=False)
+    fingerprint = models.CharField('密钥标识', max_length=16, editable=False)
+    created_at = models.DateTimeField('创建时间', auto_now_add=True)
+    last_used_at = models.DateTimeField('最近使用', null=True, editable=False)
+
+    class Meta:
+        verbose_name = '接口访问密钥'
+        verbose_name_plural = '接口访问密钥'
+
+    def __str__(self):
+        return self.name
+
+
+class ApiRateBucket(models.Model):
+    scope = models.CharField(max_length=8)
+    identity = models.CharField(max_length=64)
+    minute = models.BigIntegerField()
+    count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['scope', 'identity', 'minute'], name='unique_api_rate_minute')]
+
+
+class ChannelEmptyDay(models.Model):
+    channel = models.ForeignKey(Channel, on_delete=models.CASCADE)
+    day = models.DateField()
+    confirmed_empty = models.BooleanField(default=False)
+    checked_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['channel', 'day'], name='unique_channel_empty_day')]
 

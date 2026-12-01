@@ -6,9 +6,21 @@ from .models import Channel
 CUSTOM_OPTIONS={'preview_past_days','preview_future_days','backup_time','cleanup_time','failure_retry_batch_size',
                 'export_include_placeholder','export_include_logos','export_display_name','public_show_logos',
                 'public_show_empty_categories','task_poll_seconds'}
+ACCESS_OPTIONS={'diyp_rate_limit_enabled','diyp_rate_limit_per_minute','diyp_key_required',
+                'web_rate_limit_enabled','web_rate_limit_per_minute','web_key_required',
+                'public_stale_hours','public_coverage_gap_minutes','auto_disable_empty_channels'}
 
 # key, label, min/max or text marker, section
 SPECS=[
+ ('diyp_rate_limit_enabled','启用 DIYP 按 IP 限流','bool',None,'接口访问控制'),
+ ('diyp_rate_limit_per_minute','DIYP 每个 IP 每分钟最大请求数',1,100000,'接口访问控制'),
+ ('diyp_key_required','DIYP 必须使用访问密钥','bool',None,'接口访问控制'),
+ ('web_rate_limit_enabled','启用 Web API 按 IP 限流','bool',None,'接口访问控制'),
+ ('web_rate_limit_per_minute','Web API 每个 IP 每分钟最大请求数',1,100000,'接口访问控制'),
+ ('web_key_required','Web API 与频道详情必须使用访问密钥','bool',None,'接口访问控制'),
+ ('public_stale_hours','首页多久未成功抓取视为过期（小时）',1,8760,'网页与后台'),
+ ('public_coverage_gap_minutes','首页全天覆盖允许的最大空档（分钟）',0,180,'网页与后台'),
+ ('auto_disable_empty_channels','连续 5 天确认无节目后关闭“是否有节目表”','bool',None,'节目与导出'),
  ('access_log_enabled','记录网页访问日志','bool',None,'网页访问日志'),
  ('access_log_retention_days','访问日志保留天数',1,365,'网页访问日志'),
  ('access_log_max_rows','访问日志保留条数',1000,200000,'网页访问日志'),
@@ -167,6 +179,11 @@ class SettingsForm(RuntimeConfigForm):
             field.initial='\n'.join(self.opts[key]) if kind=='lines' else self.opts[key]
             self.fields[key]=field
         self.fields['recrawl_days'].help_text='配合“每轮重抓”或原重新抓取模式使用；不超过抓取天数。'
+        self.fields['auto_disable_empty_channels'].help_text='默认关闭。开启后积累正常抓取的当天空节目证据；连续 5 个已结束自然日均确认无节目，且当天及未来也没有已存节目时，自动设为否。网络、认证、配置错误和未来日期不累计；手动重新开启后从零积累，后台任务保留记录。'
+        for prefix in ('diyp','web'):
+            self.fields[prefix+'_rate_limit_enabled'].help_text='按直接连接 IP 计数，同一接口跨进程共享；超过限制返回 429 和 Retry-After。反向代理后的用户可能共享同一 IP，不信任客户端转发头。'
+            self.fields[prefix+'_key_required'].help_text='在侧栏“接口访问密钥”创建密钥，可分别授权 DIYP / Web API。支持 X-API-Key、Bearer 或 key 参数。网页详情首次用 key 打开后，签名 Cookie 有效 24 小时；停用或重置密钥立即失效。'
+        self.fields['public_coverage_gap_minutes'].help_text='筛选“全天覆盖不完整”时使用；按已保存的真实节目区间检查，不使用“精彩继续”补全掩盖缺口。'
         self.fields['daily_first_full_refresh'].help_text='默认关闭。开启后，每天首轮整批抓取刷新所有启用频道在抓取天数范围内的已有节目；仅该轮独立覆盖总重抓开关和频道当天重抓开关。停用频道不抓取。轮次完成后当天不再全量触发，重启不重置；手动选中频道和预览不计入首轮。'
         self.fields['daily_first_full_refresh'].help_text+=f' 最近完成日期：{self.instance.last_daily_full_refresh or "尚未执行"}。'
         self.fields['enable_recrawl'].help_text='常规抓取必须与频道自己的开关同时开启；总开关不会覆盖关闭的频道。关闭时常规整批任务只补缺失日期。每日首次全量重抓是独立开关；手动“抓取选中频道”仍可执行。'
@@ -248,6 +265,7 @@ class SettingsForm(RuntimeConfigForm):
         for key,_,kind,_,_ in SPECS:
             new_option=key.startswith('catalog_') or key in ('xmltv_with_epg','xmltv_with_catalog')
             preserve_new=(new_option and not modern) or (key.startswith('public_') and not public_modern) or (key in CUSTOM_OPTIONS and self.data.get('_settings_version') not in ('4','5','6','7','8')) or (key in ('diyp_enabled','web_api_enabled') and self.data.get('_settings_version') not in ('5','6','7','8')) or (key=='diyp_regex_enabled' and self.data.get('_settings_version') not in ('6','7','8')) or (key.startswith('diyp_normalize_') and self.data.get('_settings_version') not in ('7','8')) or (key in ('access_log_enabled','diyp_pretty_json','diyp_info_url') and self.data.get('_settings_version')!='8')
+            preserve_new = preserve_new or (key in ACCESS_OPTIONS and key not in self.data and self.data.get('_access_settings_version') != '1')
             if key not in self.data and (not full or kind not in ('bool','categories','lines','sources') or preserve_new):
                 data[key]=self.opts[key]
             if isinstance(kind,int) and data.get(key) is None:
@@ -295,12 +313,23 @@ class SettingsForm(RuntimeConfigForm):
             self.add_error('diyp_normalize_replacements', exc)
         if len(data.get('diyp_normalize_remove_terms', []))>100:
             self.add_error('diyp_normalize_remove_terms','最多填写 100 个清理词。')
+        from .models import ApiAccessKey
+        for prefix, permission in (('diyp','allow_diyp'),('web','allow_web')):
+            if data.get(prefix+'_key_required') and not ApiAccessKey.objects.filter(enabled=True, **{permission:True}).exists():
+                self.add_error(prefix+'_key_required','请先在“接口访问密钥”创建并启用一个允许此接口的密钥。')
         return data
 
     def save(self,commit=True):
         instance=super().save(commit=False)
+        reset_empty = not self.opts['auto_disable_empty_channels'] and self.cleaned_data['auto_disable_empty_channels']
         instance.options={key:self.cleaned_data[key] for key,*_ in SPECS}
-        if commit: instance.save()
+        if commit:
+            from django.db import transaction
+            with transaction.atomic():
+                instance.save()
+                if reset_empty:
+                    from .models import ChannelEmptyDay
+                    ChannelEmptyDay.objects.all().delete()
         return instance
 
     def sections(self):

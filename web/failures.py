@@ -52,7 +52,10 @@ def run(task):
         try:
             today=timezone.localdate()
             result=get_epg(row.channel,row.program_date,earliest_date=today)
-            if not result.get('epgs'):raise ValueError(result.get('msg') or '所有来源均未返回节目。')
+            if not result.get('epgs'):
+                from .empty_channels import record
+                record(row.channel,row.program_date,result)
+                raise ValueError(result.get('msg') or '所有来源均未返回节目。')
             save_programmes(row.channel,result,date_range=(row.program_date,row.program_date))
             passed+=1
         except Exception as exc:failed(row.channel,row.program_date,exc)

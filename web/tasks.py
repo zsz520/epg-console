@@ -126,11 +126,16 @@ def worker():
             completed(task, interrupted_at)
         from .catalog import queue_new_source_catalogs
         queue_new_source_catalogs()
+        last_empty_check = 0
         while not stopping[0]:
             heartbeat()
             close_old_connections()
             try:
                 tick()
+                if time.monotonic() - last_empty_check >= 60:
+                    from .empty_channels import evaluate
+                    evaluate()
+                    last_empty_check = time.monotonic()
                 with open(DATA / 'crawl.lock', 'w') as lock:
                     try:
                         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
