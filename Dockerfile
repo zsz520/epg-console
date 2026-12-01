@@ -4,7 +4,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
     DJANGO_SETTINGS_MODULE=epg.docker_settings TZ=Asia/Shanghai
 WORKDIR /app
 COPY docker/requirements.lock /tmp/requirements.txt
-RUN python -m pip install --no-cache-dir --disable-pip-version-check -r /tmp/requirements.txt \
+RUN grep -vi '^Django==' /tmp/requirements.txt > /tmp/requirements-base.txt \
+    && python -m pip install --no-cache-dir --disable-pip-version-check -r /tmp/requirements-base.txt \
+    && python -m pip install --no-cache-dir --disable-pip-version-check 'Django>=5.2,<5.3' \
+    && python -c "import django; assert django.VERSION[:2] == (5, 2), django.get_version(); print('Django', django.get_version())" \
     && groupadd -g 10001 epg && useradd -u 10001 -g epg -m epg \
     && mkdir -p /data /app/download && chown -R epg:epg /data /app
 COPY --chown=epg:epg . /app
