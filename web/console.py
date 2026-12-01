@@ -30,7 +30,8 @@ class ConsoleSite(AdminSite):
         for app in apps:
             if app['app_label'] == 'web' and request.user.has_perm('web.view_task'):
                 from django.urls import reverse
-                position = next((i + 1 for i, model in enumerate(app['models']) if model['object_name'] == 'Task'), 0)
+                position = next((i for i, model in enumerate(app['models']) if model['object_name'] == 'Task'), 0)
+                app['models'] = [model for model in app['models'] if model['object_name'] != 'Task']
                 app['models'].insert(position, {'name': '任务中心', 'object_name': 'TaskWorkspace',
                     'perms': {'view': True}, 'admin_url': reverse('admin:operations'),
                     'add_url': None, 'view_only': True})

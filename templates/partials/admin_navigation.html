@@ -1,0 +1,19 @@
+{% if available_apps %}
+<button type="button" class="epg-navigation-backdrop" tabindex="-1" aria-label="关闭管理菜单" hidden></button>
+<aside id="epg-navigation" class="epg-navigation" aria-label="EPG 管理">
+  <div class="epg-navigation-heading"><strong id="epg-navigation-title">EPG 管理</strong><button type="button" class="epg-navigation-close" aria-label="关闭管理菜单" hidden>×</button></div>
+  <input type="search" class="epg-navigation-search" placeholder="搜索管理页面…" aria-label="搜索管理页面">
+  <nav aria-label="后台管理导航">
+    <a class="epg-navigation-home" href="{% url 'admin:index' %}"{% if request.path == '/admin/' %} aria-current="page"{% endif %}><span>控制台总览</span><span aria-hidden="true">⌂</span></a>
+    {% for app in available_apps %}
+    <section class="epg-navigation-group">
+      <h2>{{ app.name }}</h2>
+      {% for model in app.models %}{% if model.admin_url %}
+      <a href="{{ model.admin_url }}"{% if request.path == model.admin_url %} aria-current="page"{% endif %}>{{ model.name }}</a>
+      {% endif %}{% endfor %}
+    </section>
+    {% endfor %}
+  </nav>
+  <p class="epg-navigation-empty" role="status" hidden>没有匹配的页面</p>
+</aside>
+{% endif %}

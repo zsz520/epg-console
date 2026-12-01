@@ -13,3 +13,4 @@ data
 docker/inspect_seed.py
 docker/export_seed.py
 static/admin
+staticfiles
