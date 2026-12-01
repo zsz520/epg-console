@@ -1,10 +1,10 @@
-FROM python:3.12-slim
+FROM python:3.14-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
     DJANGO_SETTINGS_MODULE=epg.docker_settings TZ=Asia/Shanghai
 WORKDIR /app
 COPY docker/requirements.lock /tmp/requirements.txt
-RUN pip install --no-cache-dir -r /tmp/requirements.txt \
+RUN python -m pip install --no-cache-dir --disable-pip-version-check -r /tmp/requirements.txt \
     && groupadd -g 10001 epg && useradd -u 10001 -g epg -m epg \
     && mkdir -p /data /app/download && chown -R epg:epg /data /app
 COPY --chown=epg:epg . /app

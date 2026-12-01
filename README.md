@@ -8,6 +8,8 @@ XMLTV 来源编辑页可开启 GitHub 加速重试：填写多个加速地址或
 
 使用 [compose.yaml](compose.yaml) 启动，支持 Linux amd64、arm64、arm/v7、386、ppc64le、riscv64、s390x。
 
+运行环境为 Python 3.14 与 Django 5.2。镜像已内置常见来源依赖：Requests、curl_cffi、BeautifulSoup、lxml、PyYAML、aiohttp、httpx、WebSocket、Pillow 和 openpyxl。
+
 ```sh
 docker compose pull
 docker compose up -d
