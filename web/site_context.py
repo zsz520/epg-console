@@ -26,6 +26,7 @@ def site_settings(request):
     base = base or request.build_absolute_uri('/').rstrip('/')
     diyp = base + reverse('diyp')
     return {'public_site_name':opts['site_name'],
+        'public_show_help':bool(opts['public_show_help'] and opts['diyp_enabled']),
         'public_ui':{key.removeprefix('public_'):value for key,value in opts.items() if key.startswith('public_')},
         'diyp_default_channel':opts['diyp_default_channel'],
         'diyp_enabled':opts['diyp_enabled'], 'web_api_enabled':opts['web_api_enabled'],

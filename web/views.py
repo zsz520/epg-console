@@ -48,7 +48,7 @@ def index(request, category=''):
     channels = list(channels)
     from django.db.models import Count, Max
     stats = {row['channel_id']:row for row in Epg.objects.filter(channel_id__in=[str(ch.pk) for ch in channels])
-             .values('channel_id').annotate(total=Count('pk'),latest=Max('program_date'))}
+             .values('channel_id').annotate(total=Count('pk', filter=Q(program_date=today)),latest=Max('program_date'))}
     for channel in channels:
         channel.public_programme_count = stats.get(str(channel.pk),{}).get('total',0)
         channel.public_last_date = stats.get(str(channel.pk),{}).get('latest')
