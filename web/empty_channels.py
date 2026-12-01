@@ -45,7 +45,7 @@ def evaluate(today=None):
                 from .models import Task
                 Task.objects.create(kind='epg', status='success', finished_at=timezone.now(),
                     summary=f'{channel.name}（ID {pk}）连续 5 个完整自然日确认无节目，已自动将“是否有节目表”设为否。',
-                    params={'auto_disabled_channel':pk})
+                    params={'auto_disabled_channel':pk, 'channel_ids':[pk]})
                 ChannelEmptyDay.objects.filter(channel_id=pk).delete()
                 count += 1
     ChannelEmptyDay.objects.filter(day__lt=today-datetime.timedelta(days=30)).delete()

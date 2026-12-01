@@ -276,6 +276,8 @@ def refresh_feed(pk):
                             raise InvalidCandidate('响应没有有效频道与节目') from None
                         if '根节点必须为 tv' in str(exc):
                             raise InvalidCandidate('响应的 XML 根节点不是 tv') from None
+                        if '频道名称或 ID 无效' in str(exc) or '频道 ID 过长' in str(exc):
+                            raise InvalidCandidate('响应包含无效的 XMLTV 频道名称或 ID') from None
                         raise
                 download(feed.url, work / 'source.download',
                          accelerators=feed.github_accelerators if feed.github_acceleration_enabled else '',

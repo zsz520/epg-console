@@ -67,6 +67,7 @@ def authorized_key(request, scope):
     row = ApiAccessKey.objects.filter(digest=digest, enabled=True, **{
         'allow_diyp' if scope == 'diyp' else 'allow_web': True}).first()
     if row:
+        request._epg_issue_credential = bool(provided)
         ApiAccessKey.objects.filter(pk=row.pk).filter(
             last_used_at__isnull=True).update(last_used_at=timezone.now())
         ApiAccessKey.objects.filter(pk=row.pk, last_used_at__lt=timezone.now()-timedelta(minutes=1)).update(last_used_at=timezone.now())
@@ -83,7 +84,7 @@ class ApiAccessMiddleware:
             response['Cache-Control'] = 'private, no-store'
             response['Referrer-Policy'] = 'no-referrer'
             patch_vary_headers(response, ['Authorization', 'X-API-Key', 'Cookie'])
-            if getattr(request, '_epg_access_key', None):
+            if getattr(request, '_epg_access_key', None) and getattr(request, '_epg_issue_credential', False):
                 response.set_cookie(COOKIE, signing.dumps(request._epg_access_key.digest, salt=SALT),
                                     max_age=86400, httponly=True, secure=request.is_secure(), samesite='Lax')
         return response

@@ -35,7 +35,6 @@ def queue_due(now=None):
 def run(task):
     from crawl.crawl import get_epg,gen_xml
     from .ingest import save_programmes
-    import gzip,os,shutil
     from utils.general import xmlinfo
     from .options import options
     from django.db.models import F
@@ -60,9 +59,9 @@ def run(task):
             passed+=1
         except Exception as exc:failed(row.channel,row.program_date,exc)
     if passed:
+        from .xml_output import compress_xml
         for group in xmlinfo:
             _,filename=gen_xml(group)
-            with open(filename,'rb') as inp,gzip.open(filename+'.gz.tmp','wb') as dest:shutil.copyfileobj(inp,dest)
-            os.replace(filename+'.gz.tmp',filename+'.gz')
+            compress_xml(filename)
     Task.objects.filter(pk=task.pk).update(status='success' if passed==len(ids) else ('partial' if passed else 'failed'),
         summary=f'失败项补抓 {passed}/{len(ids)} 成功；已过期或停用频道自动跳过，失败保留旧节目。')

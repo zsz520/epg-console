@@ -17,6 +17,16 @@ _original_send=requests.Session.send
 
 
 @contextmanager
+def without_source_proxy():
+    """Keep non-provider downloads independent of an in-flight source scope."""
+    token = _busy.set(True)
+    try:
+        yield
+    finally:
+        _busy.reset(token)
+
+
+@contextmanager
 def only_proxy(index):
     """Keep an entire streamed download on one proxy; its caller retries the file."""
     token=_proxy_index.set(index)

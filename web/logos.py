@@ -120,8 +120,9 @@ def store(url, base, channel_name='', channel_pk=None):
             raise ValueError('本地台标文件不存在，请先选择有效的原始台标地址。')
     validate_url(url)
     deadline = time.monotonic() + 20
+    from crawl.proxy_transport import without_source_proxy
     try:
-        with requests.Session() as session:
+        with without_source_proxy(), requests.Session() as session:
             session.trust_env = False
             for _ in range(6):
                 validate_url(url)

@@ -71,7 +71,8 @@ def initial_run(plan, now, first, kind):
         return next_daily(now, plan['times'], include_minute=True)
     if first:
         # Preserve the legacy automatic EPG completion anchor on upgrade.
-        latest = next((task for task in Task.objects.filter(kind=kind, source='', requested_by__isnull=True).order_by('-created_at')
+        latest = next((task for task in Task.objects.filter(kind=kind, source='', requested_by__isnull=True)
+                       .exclude(params__has_key='auto_disabled_channel').order_by('-created_at')
                        if not task.params.get({'xmltv':'feed_ids','catalog':'sources'}.get(kind,'channel_ids'))), None)
         if latest:
             return (latest.finished_at or latest.created_at) + datetime.timedelta(seconds=plan['seconds'])

@@ -231,15 +231,22 @@ class Channel(models.Model):
         return next(iter(self.category_names),'')
 
     def save(self, *args, **kwargs):
-        reset_empty = bool(self.pk and self.has_epg == 1 and
-                           type(self).objects.filter(pk=self.pk, has_epg=0).exists())
+        previous = (type(self).objects.filter(pk=self.pk)
+                    .values('source','channel_id','has_epg','ineed').first()) if self.pk else None
         if not self.pk and not self.sort_order:
             from django.db.models import Max
             self.sort_order = (Channel.objects.aggregate(value=Max('sort_order'))['value'] or 0) + 10
         self.clean()
-        super().save(*args, **kwargs)
-        if reset_empty:
-            ChannelEmptyDay.objects.filter(channel=self).delete()
+        updated = kwargs.get('update_fields')
+        def changed(key):
+            return previous and (updated is None or key in updated) and previous[key] != getattr(self,key)
+        reset_empty = (changed('source') or changed('channel_id') or
+                       (changed('has_epg') and self.has_epg == 1) or
+                       (changed('ineed') and self.ineed == 1))
+        with transaction.atomic():
+            super().save(*args, **kwargs)
+            if reset_empty:
+                ChannelEmptyDay.objects.filter(channel=self).delete()
 
 
 class XmltvFeed(models.Model):

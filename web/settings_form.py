@@ -315,7 +315,11 @@ class SettingsForm(RuntimeConfigForm):
             self.add_error('diyp_normalize_remove_terms','最多填写 100 个清理词。')
         from .models import ApiAccessKey
         for prefix, permission in (('diyp','allow_diyp'),('web','allow_web')):
-            if data.get(prefix+'_key_required') and not ApiAccessKey.objects.filter(enabled=True, **{permission:True}).exists():
+            enabled_key = 'diyp_enabled' if prefix == 'diyp' else 'web_api_enabled'
+            activating = (not self.opts[prefix+'_key_required'] or
+                          (not self.opts[enabled_key] and data.get(enabled_key)))
+            if (activating and data.get(enabled_key) and data.get(prefix+'_key_required')
+                    and not ApiAccessKey.objects.filter(enabled=True, **{permission:True}).exists()):
                 self.add_error(prefix+'_key_required','请先在“接口访问密钥”创建并启用一个允许此接口的密钥。')
         return data
 
