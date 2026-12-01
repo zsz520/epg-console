@@ -6,7 +6,7 @@ XMLTV 来源编辑页可开启 GitHub 加速重试：填写多个加速地址或
 
 ## 部署
 
-使用 [compose.yaml](compose.yaml) 启动，发布 Linux amd64、arm64、arm/v7。
+使用 [compose.yaml](compose.yaml) 启动，发布 Linux amd64、arm64。
 
 运行环境为 Python 3.14 与 Django 5.2.x。每次构建自动安装当前 Django 5.2 最新补丁版，并检查版本仍位于 5.2 分支。镜像已内置 Requests、curl_cffi、BeautifulSoup、lxml、PyYAML、aiohttp、httpx、WebSocket、Pillow 和 openpyxl。
 
