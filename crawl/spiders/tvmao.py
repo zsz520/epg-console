@@ -1,7 +1,7 @@
 # -*- coding:utf-8 -*-
 from crawl.source_utils import source_http as requests, programme_result, catalogue_result
 import time, datetime, re
-from urllib.parse import quote
+from urllib.parse import quote, urljoin
 from bs4 import BeautifulSoup as bs
 
 headers = {
@@ -12,6 +12,98 @@ headers = {
 # JSON 接口被限流后暂停 10 分钟，避免每个频道都去撞一次。
 _JSON_BLOCKED_UNTIL = [0.0]
 _NO_DATA_MSG = "网页没有该日期的节目"
+_DETAIL_CACHE = {}
+_DETAIL_CACHE_TTL = 24 * 60 * 60
+_DETAIL_CACHE_MAX = 2048
+_DETAIL_MIN_INTERVAL = 0.15
+_DETAIL_LAST_REQUEST = [0.0]
+
+
+def _clean_description(value):
+    return re.sub(r"\s+", " ", str(value or "")).strip()[:8000]
+
+
+def _description_from_page(text):
+    soup = bs(text, "html.parser")
+    content = soup.select_one("div.object-module-content")
+    if content:
+        description = _clean_description(content.get_text(" ", strip=True))
+        if description:
+            return description
+    meta = soup.select_one('meta[name="description"]')
+    if meta:
+        description = _clean_description(meta.get("content"))
+        description = re.sub(
+            r"^(?:电视剧|节目|栏目|纪录片).{0,80}?(?:剧情|栏目)?介绍[:：]\s*",
+            "",
+            description,
+        )
+        return description
+    return ""
+
+
+def _detail_description(url):
+    """Fetch one synopsis; repeated URLs reuse the same 24-hour cache entry."""
+    now = time.monotonic()
+    cached = _DETAIL_CACHE.get(url)
+    if cached and now - cached[0] < _DETAIL_CACHE_TTL:
+        return cached[1]
+    if len(_DETAIL_CACHE) >= _DETAIL_CACHE_MAX:
+        _DETAIL_CACHE.clear()
+    wait = _DETAIL_MIN_INTERVAL - (now - _DETAIL_LAST_REQUEST[0])
+    if wait > 0:
+        time.sleep(wait)
+    try:
+        response = requests.get(url, headers=headers, timeout=(5, 10))
+        description = _description_from_page(response.text)
+    except Exception:
+        description = ""
+    _DETAIL_LAST_REQUEST[0] = time.monotonic()
+    _DETAIL_CACHE[url] = (now, description)
+    return description
+
+
+def _attach_descriptions(epgs, max_pages=40):
+    """Attach synopses while bounding requests from one unusually long page."""
+    call_cache = {}
+    fetched = set()
+    for epg in epgs:
+        url = epg.pop("_detail_url", "")
+        if not url:
+            continue
+        if url in call_cache:
+            epg["desc"] = call_cache[url]
+            continue
+        cached = _DETAIL_CACHE.get(url)
+        if cached and time.monotonic() - cached[0] < _DETAIL_CACHE_TTL:
+            description = cached[1]
+        elif len(fetched) < max_pages:
+            fetched.add(url)
+            description = _detail_description(url)
+        else:
+            continue
+        call_cache[url] = description
+        epg["desc"] = description
+    return epgs
+
+
+def _description_map_by_title(epgs):
+    """Carry descriptions across the three fallback programme representations."""
+    descriptions = {}
+    for epg in epgs:
+        title = re.sub(r"[（(]\d+[）)]\s*$", "", str(epg.get("title") or "")).strip()
+        if title and epg.get("desc"):
+            descriptions.setdefault(title, epg["desc"])
+    return descriptions
+
+
+def _attach_descriptions_from(epgs, descriptions):
+    """Copy a known synopsis without making a second detail request."""
+    for epg in epgs:
+        title = re.sub(r"[（(]\d+[）)]\s*$", "", str(epg.get("title") or "")).strip()
+        if title in descriptions:
+            epg["desc"] = descriptions[title]
+    return epgs
 
 
 def get_morning_lis(
@@ -87,6 +179,7 @@ def _get_epgs_tvmao_html(channel, channel_id, dt, func_arg):
             starttime = datetime.datetime.combine(
                 dt, datetime.time(int(starttime_str[:2]), int(starttime_str[-2:]))
             )
+        link = li.select_one("a[href]")
         epg = {
             "channel_id": channel.id,
             "starttime": starttime,
@@ -94,6 +187,7 @@ def _get_epgs_tvmao_html(channel, channel_id, dt, func_arg):
             "title": title,
             "desc": "",
             "program_date": dt,
+            "_detail_url": urljoin("https://www.tvmao.com", link["href"]) if link else "",
         }
         epgs.append(epg)
     try:
@@ -163,6 +257,7 @@ def _get_epgs_tvmao_html(channel, channel_id, dt, func_arg):
                 starttime = datetime.datetime.combine(
                     dt, datetime.time(int(starttime_str[:2]), int(starttime_str[-2:]))
                 )
+                link = tr1.select_one("a[href]")
                 epg = {
                     "channel_id": channel.id,
                     "starttime": starttime,
@@ -170,11 +265,13 @@ def _get_epgs_tvmao_html(channel, channel_id, dt, func_arg):
                     "title": title,
                     "desc": "",
                     "program_date": dt,
+                    "_detail_url": urljoin("https://www.tvmao.com", link["href"]) if link else "",
                 }
                 epgs.append(epg)
     except Exception as e:
         success = 0
         msg = "spider-tvmao-%s" % e
+    _attach_descriptions(epgs)
     ret = {
         "success": success,
         "epgs": epgs,
@@ -346,6 +443,7 @@ def _get_epgs_tvmao_desktop(channel, channel_id, dt, func_arg):
             starttime = datetime.datetime.combine(
                 need_date, datetime.time(hour, minute)
             )
+            link = title_node.select_one("a[href]")
             epgs.append({
                 "channel_id": channel.id,
                 "starttime": starttime,
@@ -353,6 +451,7 @@ def _get_epgs_tvmao_desktop(channel, channel_id, dt, func_arg):
                 "title": title,
                 "desc": "",
                 "program_date": need_date,
+                "_detail_url": urljoin("https://www.tvmao.com", link["href"]) if link else "",
             })
         if not epgs:
             success = 0
@@ -360,6 +459,7 @@ def _get_epgs_tvmao_desktop(channel, channel_id, dt, func_arg):
     except Exception as e:
         success = 0
         msg = "spider-tvmao-desktop-%s" % e
+    _attach_descriptions(epgs)
     return {
         "success": success,
         "epgs": epgs,
@@ -378,11 +478,20 @@ def get_epgs_tvmao(channel, channel_id, dt, func_arg):
         return desktop_ret
     json_ret = _get_epgs_tvmao_json(channel, channel_id, dt, func_arg)
     if json_ret.get("epgs"):
+        _attach_descriptions_from(
+            json_ret["epgs"], _description_map_by_title(desktop_ret.get("epgs", []))
+        )
         return json_ret
     html_ret = None
     if desktop_ret.get("msg") != _NO_DATA_MSG:
         html_ret = _get_epgs_tvmao_html(channel, channel_id, dt, func_arg)
         if html_ret.get("epgs"):
+            _attach_descriptions_from(
+                html_ret["epgs"],
+                _description_map_by_title(
+                    [*desktop_ret.get("epgs", []), *json_ret.get("epgs", [])]
+                ),
+            )
             return html_ret
     if desktop_ret.get("ban") or (html_ret and html_ret.get("ban")):
         return desktop_ret if desktop_ret.get("ban") else html_ret
