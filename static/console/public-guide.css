@@ -11,17 +11,24 @@
 .public-category-grid>a:hover{border-color:var(--epg-blue);background:var(--epg-blue-soft)}
 .epg-public .public-category-grid>a.active{background:var(--epg-blue);color:#fff;border-color:var(--epg-blue)}
 .epg-public .public-category-grid>a.active span{color:#fff}
+.epg-public .public-category-grid>a.active{box-shadow:0 8px 18px rgb(49 91 232 / 18%)}
 .epg-public .table-scroll-hint{display:none}
 .epg-public .main-panel table{font-size:14px}
 .epg-public .main-panel :is(td,th){font-size:inherit;line-height:1.5}
 .epg-public .main-panel td :is(.channel-name,code,.category-badge){font-family:inherit;font-size:inherit;line-height:inherit}
 .epg-public .main-panel td :is(.channel-name,code){font-weight:500}
 .epg-public .main-panel td :is(.channel-name,code){display:block;min-width:110px;max-width:260px;white-space:normal;overflow-wrap:anywhere}
+.epg-public .main-panel td .category-badge{font-family:inherit;font-size:11px}
 .epg-public .channel-logo{width:var(--list-logo-width,56px);height:calc(var(--list-logo-width,56px) * .65);object-fit:contain}
 .epg-public :is(.channel-logo,.channel-emblem img,.sibling-list img){object-position:center;display:block}
 .epg-public .channel-logo-cell{vertical-align:middle}
 .epg-public .channel-logo-cell img{margin-inline:auto}
 .epg-public .channel-name{gap:14px;min-height:36px}
+.epg-public .main-panel tbody td{padding-top:11px;padding-bottom:11px}
+.epg-public .main-panel tbody tr{transition:background-color .14s}
+.epg-public .public-downloads h2{letter-spacing:-.25px}
+.epg-public .channel-overview{box-shadow:var(--epg-shadow)}
+.epg-public .channel-timeline{box-shadow:var(--epg-shadow)}
 .channel-breadcrumb{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;font-size:12px;color:var(--epg-muted)}
 .channel-overview{display:flex;align-items:center;gap:30px;min-height:156px;padding:24px 32px;border:1px solid var(--epg-border);border-radius:12px;background:var(--epg-surface)}
 .channel-emblem{display:grid;place-items:center;flex:0 0 var(--detail-logo-width,88px)}

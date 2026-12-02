@@ -16,7 +16,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   const setOpen = (value, focus = true) => {
     opened = compact.matches && value;
-    document.body.classList.toggle('epg-navigation-open', opened);
+    document.documentElement.classList.toggle('epg-navigation-open', opened);
     trigger.setAttribute('aria-expanded', String(opened));
     backdrop.hidden = !opened;
     nav.inert = compact.matches && !opened;

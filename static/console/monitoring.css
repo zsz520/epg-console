@@ -21,3 +21,7 @@
 .epg-app .monitor-pagination{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 0;font-size:12px;color:var(--epg-muted)}
 .monitor-pagination a{display:inline-flex;align-items:center;min-height:36px;padding:6px 12px;border:1px solid var(--epg-border);border-radius:8px;background:var(--epg-soft)}
 @media(max-width:600px){.epg-app .monitor-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.monitor-summary>div{padding:14px}.monitor-summary strong{font-size:21px}.monitor-filter>div:first-child{width:100%}.monitor-filter input[type=search],.monitor-filter input[type=text]{width:100%}}
+@media(max-width:1100px){
+  .epg-app .monitor-table{min-width:980px}
+  .epg-app .monitor-table :is(.monitor-path,.monitor-reason){min-width:170px}
+}

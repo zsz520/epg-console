@@ -76,6 +76,29 @@ class ChannelAdmin(admin.ModelAdmin):
     )
     actions = ('change_groups', 'crawl_selected', 'enable_selected', 'disable_selected')
 
+    def changelist_view(self, request, extra_context=None):
+        extra_context = {
+            **(extra_context or {}),
+            'title': '频道列表',
+            'subtitle': '集中维护频道名称、来源、分组和节目状态。',
+        }
+        response = super().changelist_view(request, extra_context)
+        if hasattr(response, 'context_data') and 'cl' in response.context_data:
+            from .channel_order import token
+            cl = response.context_data['cl']
+            offset = 0 if cl.show_all else (cl.page_num - 1) * cl.list_per_page
+            for number, obj in enumerate(cl.result_list, offset + 1):
+                obj._list_number = number
+            ids = [c.pk for c in cl.result_list]
+            response.context_data['channel_order'] = {'ids': ids, 'token': token(request.user, ids), 'offset': offset}
+            response.context_data['can_reorder'] = self.has_change_permission(request) and not request.GET.get('o')
+            response.context_data['enabled_count'] = self.model.objects.filter(ineed=1, has_epg=1).count()
+            response.context_data['channel_count'] = self.model.objects.count()
+            params = request.GET.copy()
+            params.pop('o', None)
+            response.context_data['manual_order_url'] = '?' + params.urlencode()
+        return response
+
     @admin.action(description='批量修改分组', permissions=['change'])
     def change_groups(self, request, queryset):
         from django.core import signing
@@ -131,22 +154,6 @@ class ChannelAdmin(admin.ModelAdmin):
     @admin.display(description='拖动')
     def drag_handle(self, obj):
         return format_html('<button type="button" class="channel-drag-handle" data-channel-id="{}" data-group="{}" aria-label="拖动排序：{}" title="按住拖动调整组内顺序，也可用上下方向键">⠿</button>', obj.pk, obj.primary_category, obj.name)
-
-    def changelist_view(self, request, extra_context=None):
-        response = super().changelist_view(request, extra_context)
-        if hasattr(response, 'context_data') and 'cl' in response.context_data:
-            from .channel_order import token
-            cl = response.context_data['cl']
-            offset = 0 if cl.show_all else (cl.page_num - 1) * cl.list_per_page
-            for number, obj in enumerate(cl.result_list, offset + 1):
-                obj._list_number = number
-            ids = [c.pk for c in cl.result_list]
-            response.context_data['channel_order'] = {'ids': ids, 'token': token(request.user, ids), 'offset': offset}
-            response.context_data['can_reorder'] = self.has_change_permission(request) and not request.GET.get('o')
-            params = request.GET.copy()
-            params.pop('o', None)
-            response.context_data['manual_order_url'] = '?' + params.urlencode()
-        return response
 
     @admin.display(description='快捷操作')
     def quick_edit(self, obj):

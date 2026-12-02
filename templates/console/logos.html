@@ -1,4 +1,4 @@
-{% extends 'admin/base_site.html' %}{% load static %}{% block content %}
+{% extends 'admin/base_site.html' %}{% load static %}{% block content_title %}{% endblock %}{% block content %}
 <section class="hero compact"><div><h1>LOGO 管理</h1><p>本地共 {{ total }} 个台标 · 使用中 {{ used_count }} · 未引用 {{ unused_count }}</p></div><a class="button secondary" href="{% url 'admin:logo-bulk' %}">转存全部频道台标</a></section>
 {% if error %}<p class="errornote" role="alert">{{ error }}</p>{% endif %}
 <section class="panel"><form method="get" class="logo-filter"><input type="search" name="q" value="{{ query }}" placeholder="搜索文件名或频道名" aria-label="搜索台标"><select name="usage" aria-label="使用状态"><option value="">全部状态</option><option value="used"{% if usage == 'used' %} selected{% endif %}>使用中</option><option value="unused"{% if usage == 'unused' %} selected{% endif %}>未引用</option></select><button type="submit" class="secondary">筛选</button></form>
