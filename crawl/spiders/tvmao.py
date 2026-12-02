@@ -14,27 +14,6 @@ _JSON_BLOCKED_UNTIL = [0.0]
 _NO_DATA_MSG = "网页没有该日期的节目"
 
 
-# 先直接请求获取上半天节目http://m.tvmao.com/program/NANFANG-NANFANG2-w2.html，然后再获取加密相关信息，再生成下半天地址https://m.tvmao.com/api/pg?p=......获取下半天节目
-#####非当天时，先使用 “｜＋q"运算得到后半部分，再使用 ”id + | + a"使用此函数运行得到前半部分
-def get_desc(url_part):  # 获取节目介绍,总是出问题，暂不使用
-    return ""
-    try:
-        url = "https://m.tvmao.com" + url_part
-        res = requests.get(url, headers=headers, timeout=5)
-        res.encoding = "utf-8"
-        soup = bs(res.text, "html.parser")
-        if soup.select("div.section"):
-            desc = soup.select("div.section")[0].text
-        else:
-            desc = (
-                soup.select("div.d_s_info")[0].text
-                + soup.select("div.desc_col")[0].text
-            )
-    except Exception:
-        desc = ""
-    return desc.replace("\r", "\n").replace("\n\n", "\n").replace("\n\n", "\n")
-
-
 def get_morning_lis(
     url, today
 ):  # 获取当天上午的lis，如果不是当天，另外处理,today参数为是否当天
@@ -108,15 +87,12 @@ def _get_epgs_tvmao_html(channel, channel_id, dt, func_arg):
             starttime = datetime.datetime.combine(
                 dt, datetime.time(int(starttime_str[:2]), int(starttime_str[-2:]))
             )
-        href = li.a["href"] if "href" in str(li.a) else ""
-        desc = get_desc(href)
-        url = "https://www.tvmao.com" + href.replace("tvcolumn", "drama")
         epg = {
             "channel_id": channel.id,
             "starttime": starttime,
             "endtime": None,
             "title": title,
-            "desc": desc,
+            "desc": "",
             "program_date": dt,
         }
         epgs.append(epg)
@@ -187,14 +163,12 @@ def _get_epgs_tvmao_html(channel, channel_id, dt, func_arg):
                 starttime = datetime.datetime.combine(
                     dt, datetime.time(int(starttime_str[:2]), int(starttime_str[-2:]))
                 )
-                href = tr1.a["href"] if "href" in str(tr1.a) else ""
-                desc = get_desc(href)
                 epg = {
                     "channel_id": channel.id,
                     "starttime": starttime,
                     "endtime": None,
                     "title": title,
-                    "desc": desc,
+                    "desc": "",
                     "program_date": dt,
                 }
                 epgs.append(epg)

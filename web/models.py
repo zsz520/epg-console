@@ -189,10 +189,6 @@ class Channel(models.Model):
         channels = ordered_channels(channels)
         return [channels, channels.values_list("id")]
 
-    def get_match_channels(self):
-        channels = self.objects.filter(ineed=1, has_epg=1)
-        return channels
-
     def clean(self):
         from .channel_categories import serialize
         self.sort=serialize(self.sort)
@@ -362,8 +358,6 @@ class Epg(models.Model):
             query |= Q(starttime__lt=midnight,endtime__gt=midnight)
             query |= Q(program_date=first-datetime.timedelta(days=1))
         return self.objects.filter(channel_id__in=channel_ids).filter(query).order_by('channel_id','starttime','pk')
-    def test(self):
-        return self.objects.filter(source="smg")
 
     def get_single_epg(self, channel, need_date):
         from .runtime_config import get_config
@@ -390,10 +384,8 @@ class Epg(models.Model):
         success = 1
         msg = ""
         querylist = []
-        n = 0
         for epg in ret["epgs"]:
             try:
-                n += 1
                 descr = epg.get("desc") or epg.get("descr") or ""
                 querye = Epg(
                     channel_id=epg["channel_id"],

@@ -5,7 +5,6 @@ from crawl.source_registry import registry,invoke
 _sources, SOURCE_ERRORS = registry()
 epg_funcs={key:partial(invoke,source,'epg') for key,source in _sources.items()}
 epg_source={key:partial(invoke,source,'channels') for key,source in _sources.items() if source.channels}
-func_args={key:source.argument for key,source in _sources.items()}
 
 
 def epg_func(channel,id,dt,func_arg=0,source=0):

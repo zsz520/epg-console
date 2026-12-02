@@ -14,32 +14,28 @@ django.setup()
 
 def crawl():
     for source in epg_source:
-        if True == True:
-            channels = []
-            # if source in ['zhongshu']:
-            n = 0
-            try:
-                channels = epg_source[source]()
-                for channel in channels:  # 转简体
-                    channel["name"] = cht_to_chs(channel["name"])
-                save_ret = Channel_list.save_to_db(Channel_list, channels)
-                msg = "频道整理--来源:%s,频道数量:%s,%s" % (
-                    source,
-                    len(channels),
-                    save_ret["msg"],
-                )
-            except Exception as e:
-                msg = "频道整理--来源:%s,获取错误:%s" % (source, e)
-            log(msg)
-            for r in channels:
-                n += 1
-                print(
-                    n,
-                    r["name"],
-                    ",".join(r["id"]),
-                    r["sort"],
-                    r["source"],
-                    r["url"],
-                    r["logo"],
-                    r["desc"],
-                )
+        channels = []
+        try:
+            channels = epg_source[source]()
+            for channel in channels:  # 转简体
+                channel["name"] = cht_to_chs(channel["name"])
+            save_ret = Channel_list.save_to_db(Channel_list, channels)
+            msg = "频道整理--来源:%s,频道数量:%s,%s" % (
+                source,
+                len(channels),
+                save_ret["msg"],
+            )
+        except Exception as e:
+            msg = "频道整理--来源:%s,获取错误:%s" % (source, e)
+        log(msg)
+        for number, channel in enumerate(channels, 1):
+            print(
+                number,
+                channel["name"],
+                ",".join(channel["id"]),
+                channel["sort"],
+                channel["source"],
+                channel["url"],
+                channel["logo"],
+                channel["desc"],
+            )

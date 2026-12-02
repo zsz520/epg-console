@@ -171,17 +171,3 @@ def channel_logos_chuanliu():
     except (ValueError,TypeError,KeyError,requests.exceptions.RequestException):
         print('川流 TV：台标配置暂不可用，保留频道目录和已有台标。')
         return {}
-
-
-def get_sorts_type():
-    url = "http://epg.iqy.sc96655.com/v1/getChannelType?partner=2&terminal="
-    res = requests.get(url, headers=authorization_headers(), timeout=10)
-    ret_data = read_payload(res)["ret_data"]
-    n = 0
-    for j in ret_data:
-        if n == 0:
-            n += 1
-            continue
-        key = j["pramKey"]
-        sortname = j["pramValue"]
-        print(key, sortname)

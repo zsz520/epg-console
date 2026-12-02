@@ -2,7 +2,7 @@
 from .zhtools.langconv import *
 import datetime
 from pathlib import Path
-import re, os
+import os
 
 add_info_desc = ""  # 在节目表的标题里面添加信息
 add_info_title = ""  # 在节目表的描述里面添加信息
@@ -21,8 +21,6 @@ dirs = {
     "share": "%s" % root_dir,
     "testm3u_dir": "%s/test.m3u" % root_dir,  # 生成用于测试的m3u的目录
 }
-# 川流TV来源，需要的节目表
-chuanliu_Authorization = os.getenv("CHUANLIU_AUTHORIZATION", "")
 headers = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
     " AppleWebKit/537.36 (KHTML, like Gecko)"
@@ -52,16 +50,6 @@ def cht_to_chs(line):
     line = Converter("zh-hans").convert(line)
     line.encode("utf-8")
     return line
-
-
-# 将多个频道ID解析为单个ID 解析为 {'tvmao':'cctv1','cctv':'cctv1'....}
-def channel_ids_to_dict(channel_id):
-    channel_list = {}
-    rs = re.findall(r"<(\w+):(.+?)>", channel_id)
-    for r in rs:
-        c = {r[0]: r[1]}
-        channel_list.update(c)
-    return channel_list
 
 
 def argvs_get(
@@ -98,27 +86,6 @@ def argvs_get(
     if "-n" in argv and "-s" not in argv:
         save_to_db = 0
     return [recrawl, cname, dt, save_to_db]
-
-
-def noepgjson(name, id, need_date):
-    title = "精彩节目-暂未提供节目预告信息"
-    epgjsons = []
-    for x in range(24):
-        start = datetime.datetime.combine(need_date, datetime.time(x, 0, 0)).strftime(
-            "%H:%M"
-        )
-        end = datetime.datetime.combine(need_date, datetime.time(x, 59, 59)).strftime(
-            "%H:%M"
-        )
-        epgjsons.append(
-            {
-                "starttime": start,
-                "endtime": end,
-                "title": "%s%s" % (title, add_info_title),
-                "descr": add_info_desc,
-            }
-        )
-    return epgjsons
 
 
 def noepg(name, id, need_date):

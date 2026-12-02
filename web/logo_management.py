@@ -36,7 +36,7 @@ def references():
             continue
         try:
             with (gzip.open(path,'rb') if path.name.endswith('.gz') else path.open('rb')) as stream:
-                for event, node in ET.iterparse(stream,events=('end',)):
+                for _, node in ET.iterparse(stream,events=('end',)):
                     if node.tag.split('}')[-1] == 'icon':
                         name = local_name(node.get('src',''))
                         if name:

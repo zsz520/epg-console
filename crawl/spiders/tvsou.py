@@ -137,11 +137,6 @@ def parse_programmes(soup, channel, day):
     return epgs, message
 
 
-def get_desc_tvsou(url):
-    # 沿用原行为：不额外逐节目请求详情，避免大量请求和频率限制。
-    return ''
-
-
 @programme_result('搜视')
 def get_epgs_tvsou(channel, channel_id_, dt, func_arg=0):
     if isinstance(dt, datetime.datetime):
