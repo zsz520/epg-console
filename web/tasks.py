@@ -1,6 +1,7 @@
 """Persistent tasks executed by the locked background worker process."""
 import os
 from pathlib import Path
+from contextlib import contextmanager
 import signal
 import subprocess
 import sys
@@ -12,19 +13,38 @@ from .models import Task
 from .runtime_config import get_config
 
 DATA = Path(os.getenv('EPG_DATA_DIR', '/data'))
+HEARTBEAT_INTERVAL = 10
+SCHEDULE_INTERVAL = 5
+
+
+@contextmanager
+def enqueue_lock():
+    """Serialize task deduplication across web threads and worker processes."""
+    DATA.mkdir(parents=True, exist_ok=True)
+    with (DATA / 'enqueue.lock').open('a+') as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(stream, fcntl.LOCK_UN)
 
 
 def enqueue(kind, source='', user=None, params=None):
-    selection_key = {'xmltv':'feed_ids', 'catalog':'sources'}.get(kind, 'channel_ids')
-    explicit_all = kind == 'catalog' and (params or {}).get('all_sources')
-    if kind in ('epg', 'catalog', 'xmltv') and not source and not (params or {}).get(selection_key) and not explicit_all:
-        for candidate in Task.objects.filter(kind=kind, source='', status__in=['queued', 'running']).order_by('pk'):
-            if not candidate.params.get(selection_key):
-                return candidate, False
-    existing = Task.objects.filter(kind=kind, source=source, params=params or {}, status__in=['queued', 'running']).first()
-    if existing:
-        return existing, False
-    return Task.objects.create(kind=kind, source=source, requested_by=user, params=params or {}), True
+    with enqueue_lock():
+        # A web thread can hold an idle SQLite connection from an earlier
+        # request. Refresh it after acquiring the cross-process lock so every
+        # caller evaluates deduplication against the latest committed state.
+        close_old_connections()
+        selection_key = {'xmltv':'feed_ids', 'catalog':'sources'}.get(kind, 'channel_ids')
+        explicit_all = kind == 'catalog' and (params or {}).get('all_sources')
+        if kind in ('epg', 'catalog', 'xmltv') and not source and not (params or {}).get(selection_key) and not explicit_all:
+            for candidate in Task.objects.filter(kind=kind, source='', status__in=['queued', 'running']).order_by('pk'):
+                if not candidate.params.get(selection_key):
+                    return candidate, False
+        existing = Task.objects.filter(kind=kind, source=source, params=params or {}, status__in=['queued', 'running']).first()
+        if existing:
+            return existing, False
+        return Task.objects.create(kind=kind, source=source, requested_by=user, params=params or {}), True
 
 
 def heartbeat():
@@ -74,14 +94,20 @@ def _run_job(task, stopping):
         try:
             deadline = time.monotonic() + timeout
             reason = ''
+            last_heartbeat = last_schedule = 0.0
             while child.poll() is None:
-                heartbeat()
-                close_old_connections()
-                from .scheduling import tick
-                try:
-                    tick()
-                except Exception as exc:
-                    print(f'Scheduler error: {exc}', flush=True)
+                current = time.monotonic()
+                if current - last_heartbeat >= HEARTBEAT_INTERVAL:
+                    heartbeat()
+                    last_heartbeat = current
+                if current - last_schedule >= SCHEDULE_INTERVAL:
+                    close_old_connections()
+                    from .scheduling import tick
+                    try:
+                        tick()
+                    except Exception as exc:
+                        print(f'Scheduler error: {exc}', flush=True)
+                    last_schedule = current
                 cancelled = Task.objects.filter(pk=task.pk, cancel_requested=True).exists()
                 if cancelled or stopping[0] or time.monotonic() > deadline:
                     reason = '已取消' if cancelled else ('工作进程停止，任务中断，可重新执行' if stopping[0] else f'任务超过 {timeout} 秒')
@@ -125,11 +151,17 @@ def worker():
         from .catalog import queue_new_source_catalogs
         queue_new_source_catalogs()
         last_empty_check = 0
+        last_heartbeat = last_schedule = 0.0
         while not stopping[0]:
-            heartbeat()
-            close_old_connections()
             try:
-                tick()
+                current = time.monotonic()
+                if current - last_heartbeat >= HEARTBEAT_INTERVAL:
+                    heartbeat()
+                    last_heartbeat = current
+                if current - last_schedule >= SCHEDULE_INTERVAL:
+                    close_old_connections()
+                    tick()
+                    last_schedule = current
                 if time.monotonic() - last_empty_check >= 60:
                     from .empty_channels import evaluate
                     evaluate()
