@@ -49,23 +49,29 @@ def apply(source_id):
 
 def _apply(source_id):
     global _active,_last_keys
+    prefix=source_id.upper()
     for key in _last_keys:
         if _baseline.get(key) is None:os.environ.pop(key,None)
         else:os.environ[key]=_baseline[key]
     row=read(source_id)
     values=dict(row.extra_env) if row else {}
+    try:
+        workers=max(1,min(8,int(row.workers))) if row else 1
+    except (TypeError,ValueError):
+        workers=1
     proxies=row.proxies.splitlines() if row and row.proxies else []
+    values.setdefault(prefix+'_WORKERS',str(workers))
+    values.setdefault('SOURCE_WORKERS',str(workers))
     if proxies:
         joined=','.join(proxies)
-        prefix=source_id.upper()
         values.update({prefix+'_PROXIES':joined,prefix+'_PROXY':proxies[0],
                        'HTTP_PROXY':proxies[0],'HTTPS_PROXY':proxies[0],'ALL_PROXY':proxies[0]})
     for key,value in values.items():
         if key not in _baseline:_baseline[key]=os.environ.get(key)
         os.environ[key]=str(value)
     _last_keys=set(values)
-    version=hashlib.sha256(json.dumps([values,proxies],sort_keys=True).encode()).hexdigest()
-    _active={'source_id':source_id,'env':values,'proxies':proxies,'version':version}
+    version=hashlib.sha256(json.dumps([values,proxies,workers],sort_keys=True).encode()).hexdigest()
+    _active={'source_id':source_id,'env':values,'proxies':proxies,'workers':workers,'version':version}
     from .proxy_transport import install
     install()
     return _active

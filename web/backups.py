@@ -16,7 +16,7 @@ import zipfile
 
 MAX_BYTES=2*1024**3
 MAX_FILES=10000
-DIRECTORIES=('sources','xmltv','download','logo')
+DIRECTORIES=('sources','xmltv','download','logo','cache')
 FILES=('epg.sqlite3','secret-key','admin-password.txt')
 
 
@@ -67,6 +67,19 @@ def check_db(path,current=None,current_schema=None):
                 'programmes':db.execute('SELECT count(*) FROM web_epg').fetchone()[0]}
 
 
+def cache_items(root):
+    root=Path(root).resolve()
+    for p in (root/'cache').rglob('*'):
+        try:
+            relative=p.resolve().relative_to(root)
+        except (OSError,ValueError):
+            continue
+        if (p.is_file() and not p.is_symlink() and p.name.endswith('.json')
+                and not any(part.startswith('.') for part in relative.parts)
+                and not p.name.endswith(('.tmp','-wal','-shm'))):
+            yield relative.as_posix(),p
+
+
 def create(root=None,db_path=None):
     if root is None:
         from django.conf import settings
@@ -85,10 +98,11 @@ def create(root=None,db_path=None):
             for filename in FILES[1:]:
                 p=root/filename
                 if p.is_file() and not p.is_symlink():items.append((filename,p))
-            for directory_name in DIRECTORIES:
+            for directory_name in ('sources','xmltv','download','logo'):
                 for p in (root/directory_name).rglob('*'):
                     if p.is_file() and not p.is_symlink() and not any(part.startswith('.') for part in p.relative_to(root).parts) and not p.name.endswith(('.tmp','-wal','-shm')):
                         p.resolve().relative_to(root.resolve());items.append((p.relative_to(root).as_posix(),p))
+            items.extend(cache_items(root))
             if len(items)>MAX_FILES:raise ValueError('备份文件数量超过上限。')
             with zipfile.ZipFile(temp,'w',compression=zipfile.ZIP_DEFLATED) as z:
                 for relative,p in items:
@@ -218,7 +232,7 @@ def _apply_pending(root):
     # Full rollback archive is created only after all old services stopped.
     rollback=create(root)
     if os.getuid()==0:os.chown(root/'backups'/rollback,10001,10001)
-    destinations=[name for name in FILES if name in files]+list(DIRECTORIES)
+    destinations=[name for name in FILES if name in files]+[name for name in DIRECTORIES if any(relative==name or relative.startswith(name+'/') for relative in files)]
     if journal.exists():raise ValueError('存在未完成的恢复事务，请保留数据并检查恢复日志。')
     old=root/('restore-old-'+nonce);old.mkdir(exist_ok=False)
     record={'nonce':nonce,'backup':rollback,'destinations':destinations,'originals':[name for name in destinations if (root/name).exists()]}

@@ -184,6 +184,27 @@ def main():
         log(f'{run_date} 每日首次全量重抓轮次已完成；今日后续任务恢复常规抓取规则。',level=2)
 
 
+def crawl_channel(channel_id, run_date, target_date):
+    """Fetch one channel/day in an isolated process and return JSON."""
+    from django.utils import timezone
+    from web.options import apply_legacy
+    from web.runtime_config import get_config
+    channel=Channel.objects.filter(pk=channel_id,ineed=1,has_epg=1).first()
+    if not channel:
+        return {'success':0,'epgs':[],'msg':'频道已停用、删除或不再抓取。','ban':0,'source':''}
+    config=get_config()
+    legacy=apply_legacy(config)
+    earliest_date=run_date if (
+        legacy['daily_first_full_refresh']
+        and config.last_daily_full_refresh!=run_date
+        and not os.getenv('EPG_SOURCE_ONLY')
+    ) else None
+    try:
+        return get_epg(channel,target_date,earliest_date=earliest_date)
+    except Exception as exc:
+        return {'success':0,'epgs':[],'msg':str(exc),'ban':0,'source':channel.source}
+
+
 # 获取节目表的核心程序，包含重试，换源
 def get_epg(channel, dt, func_arg=0, earliest_date=None):
     from .spiders import epg_funcs

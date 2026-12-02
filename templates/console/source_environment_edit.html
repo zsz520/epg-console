@@ -2,6 +2,7 @@
 <section class="hero compact"><div><h1>{{ source.name }} · 环境变量</h1><p><code>{{ source.id }}</code> · 后台配置优先；清空代理列表后恢复容器代理。仅管理员可访问此页面，编辑框包含原始配置。</p></div><a href="{% url 'admin:source-environments' %}">返回环境变量 →</a></section>
 <section class="panel"><h2>容器代理</h2>{% for proxy in inherited %}<p><code>{{ proxy }}</code></p>{% empty %}<p>未配置，使用来源自身默认行为。</p>{% endfor %}<small>{{ inherited_variable }}</small></section>
 <form method="post" class="source-environment-form">{% csrf_token %}{{ form.revision }}{{ form.non_field_errors }}
+<section class="panel"><h2>并发抓取</h2>{{ form.workers.errors }}{{ form.workers.label_tag }}{{ form.workers }}<p class="hint">1–8，默认 1。节目单按频道的主来源分组，每个来源最多同时抓取此数量的频道；频道目录任务也可按来源并行。并发请求在独立子进程中运行，不同来源的代理、环境变量和模块缓存不会互相覆盖。来源调高并发前请确认上游允许。</p></section>
 <section class="panel"><h2>代理优先级</h2>{{ form.proxies.errors }}{{ form.proxies }}<p class="hint">一行一个，支持 socks5h / socks5 / http / https；省略协议默认 socks5h。自动去重，严格按顺序尝试；后台配置代理时不会回落直连。账号密码中的特殊字符使用百分号编码。留空沿用原容器设置。</p></section>
 <section class="panel"><h2>其他环境变量</h2>{{ form.extra_env.errors }}{{ form.extra_env }}<p class="hint">每行 KEY=value，例如 HNYST_TEMPLATES=0731,0734。仅覆盖填写的键；系统、数据库、Python 路径等保留键禁止修改。</p></section>
 <section class="panel source-environment-tests" data-test-url="{% url 'admin:source-environment-test' source.id %}"><h2>连接测试</h2><p>测试已保存配置，修改后请先保存。只请求此来源的固定健康地址，禁止跳转。结果只在当前页面显示，不记录明文代理。</p>

@@ -1,6 +1,10 @@
 # -*- coding:utf-8 -*-
 from crawl.source_utils import source_http as requests, programme_result, catalogue_result
+import hashlib
+import json
+import os
 import time, datetime, re
+from pathlib import Path
 from urllib.parse import quote, urljoin
 from bs4 import BeautifulSoup as bs
 
@@ -42,14 +46,73 @@ def _description_from_page(text):
     return ""
 
 
-def _detail_description(url):
-    """Fetch one synopsis; repeated URLs reuse the same 24-hour cache entry."""
+def _detail_cache_directory():
+    directory = Path(os.getenv("EPG_DATA_DIR", "/data")) / "cache" / "tvmao-details"
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return directory
+
+
+def _detail_cache_file(url):
+    name = hashlib.sha256(url.encode("utf-8")).hexdigest() + ".json"
+    return _detail_cache_directory() / name
+
+
+def _detail_disk_get(url):
+    path = _detail_cache_file(url)
+    try:
+        if time.time() - path.stat().st_mtime >= _DETAIL_CACHE_TTL:
+            path.unlink(missing_ok=True)
+            return ""
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if payload.get("url") == url:
+            return _clean_description(payload.get("description"))
+    except (OSError, ValueError, TypeError):
+        path.unlink(missing_ok=True)
+    return ""
+
+
+def _prune_detail_disk_cache(directory):
+    files = []
+    cutoff = time.time() - _DETAIL_CACHE_TTL
+    for path in directory.glob("*.json"):
+        try:
+            modified = path.stat().st_mtime
+            if modified < cutoff:
+                path.unlink(missing_ok=True)
+            else:
+                files.append((modified, path))
+        except OSError:
+            continue
+    for _, path in sorted(files, reverse=True)[_DETAIL_CACHE_MAX:]:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def _detail_disk_set(url, description):
+    if not description:
+        return
+    path = _detail_cache_file(url)
+    temporary = path.with_name(f"{path.name}.{os.getpid()}.{time.time_ns()}.tmp")
+    try:
+        temporary.write_text(
+            json.dumps({"url": url, "description": description}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        temporary.chmod(0o600)
+        os.replace(temporary, path)
+        try:
+            path.with_name(path.stem + ".lock").unlink(missing_ok=True)
+        except OSError:
+            pass
+        _prune_detail_disk_cache(path.parent)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _fetch_detail_description(url):
     now = time.monotonic()
-    cached = _DETAIL_CACHE.get(url)
-    if cached and now - cached[0] < _DETAIL_CACHE_TTL:
-        return cached[1]
-    if len(_DETAIL_CACHE) >= _DETAIL_CACHE_MAX:
-        _DETAIL_CACHE.clear()
     wait = _DETAIL_MIN_INTERVAL - (now - _DETAIL_LAST_REQUEST[0])
     if wait > 0:
         time.sleep(wait)
@@ -59,9 +122,51 @@ def _detail_description(url):
     except Exception:
         description = ""
     _DETAIL_LAST_REQUEST[0] = time.monotonic()
-    # Do not poison the 24-hour cache when a detail page is temporarily down.
+    return description
+
+
+def _remember_detail_description(url, description):
+    if not description:
+        return
+    _DETAIL_CACHE[url] = (time.monotonic(), description)
+    if len(_DETAIL_CACHE) > _DETAIL_CACHE_MAX:
+        _DETAIL_CACHE.clear()
+        _DETAIL_CACHE[url] = (time.monotonic(), description)
+
+
+def _cached_detail_description(url):
+    """Return a valid memory or disk entry without making a network request."""
+    cached = _DETAIL_CACHE.get(url)
+    if cached and time.monotonic() - cached[0] < _DETAIL_CACHE_TTL:
+        return cached[1]
+    _DETAIL_CACHE.pop(url, None)
+    try:
+        description = _detail_disk_get(url)
+    except OSError:
+        return ""
+    _remember_detail_description(url, description)
+    return description
+
+
+def _detail_description(url):
+    """Share successful synopses across channels, processes and restarts."""
+    description = _cached_detail_description(url)
     if description:
-        _DETAIL_CACHE[url] = (_DETAIL_LAST_REQUEST[0], description)
+        return description
+    try:
+        import fcntl
+        directory = _detail_cache_directory()
+        lock_path = directory / (hashlib.sha256(url.encode("utf-8")).hexdigest() + ".lock")
+        with lock_path.open("a+") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            description = _detail_disk_get(url)
+            if not description:
+                description = _fetch_detail_description(url)
+                _detail_disk_set(url, description)
+    except OSError:
+        # Cache storage is optional; programme data must remain usable without it.
+        description = _fetch_detail_description(url)
+    _remember_detail_description(url, description)
     return description
 
 
@@ -76,13 +181,13 @@ def _attach_descriptions(epgs, max_pages=40):
         if url in call_cache:
             epg["desc"] = call_cache[url]
             continue
-        cached = _DETAIL_CACHE.get(url)
-        if cached and time.monotonic() - cached[0] < _DETAIL_CACHE_TTL:
-            description = cached[1]
-        elif len(fetched) < max_pages:
+        if not url.startswith("https://www.tvmao.com/"):
+            continue
+        description = _cached_detail_description(url)
+        if not description and len(fetched) < max_pages:
             fetched.add(url)
             description = _detail_description(url)
-        else:
+        elif not description:
             continue
         call_cache[url] = description
         epg["desc"] = description

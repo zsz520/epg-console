@@ -23,7 +23,7 @@ if role in ('web','all') and ((data/'restore-pending.json').exists() or (data/'r
 
 if role in ('all', 'web', 'scheduler', 'crawl') and os.getuid() == 0:
     from docker.permissions import prepare_data_permissions
-    for directory in (data, data / 'sources', data / 'download', data / 'logo'):
+    for directory in (data, data / 'sources', data / 'download', data / 'logo', data / 'cache'):
         directory.mkdir(exist_ok=True)
     prepare_data_permissions(data)
     os.setgroups([])

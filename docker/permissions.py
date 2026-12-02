@@ -79,7 +79,8 @@ def check_data_access(root):
     required = [(root, os.R_OK | os.W_OK | os.X_OK),
                 (root / 'sources', os.R_OK | os.X_OK),
                 (root / 'download', os.R_OK | os.W_OK | os.X_OK),
-                (root / 'logo', os.R_OK | os.W_OK | os.X_OK)]
+                (root / 'logo', os.R_OK | os.W_OK | os.X_OK),
+                (root / 'cache', os.R_OK | os.W_OK | os.X_OK)]
     if not os.environ.get('DJANGO_SECRET_KEY'):
         required.append((root / 'secret-key', os.R_OK))
     required.append((root / 'epg.sqlite3', os.R_OK | os.W_OK))

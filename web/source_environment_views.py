@@ -23,6 +23,7 @@ class EnvironmentForm(forms.Form):
         widget=forms.Textarea(attrs={'rows':6,'spellcheck':'false','autocomplete':'off'}))
     extra_env=forms.CharField(label='其他环境变量（KEY=value）',required=False,max_length=16000,strip=False,
         widget=forms.Textarea(attrs={'rows':6,'spellcheck':'false','autocomplete':'off'}))
+    workers=forms.IntegerField(label='并发数',min_value=1,max_value=8)
     revision=forms.CharField(required=False,widget=forms.HiddenInput)
 
     def clean_proxies(self):
@@ -90,6 +91,7 @@ def center(site,request,source_id=None):
             rows.append({'id':key,'name':source.name,
                 'proxies':[mask_proxy(p) for p in configured or inherited],
                 'origin':'后台' if configured else ('容器 · '+variable if inherited else '未配置'),
+                'workers':row.workers if row else 1,
                 'updated_at':row.updated_at if row else None,
                 'updated_by':row.updated_by if row else None,
                 'extra_origin':'后台' if row and row.extra_env else '容器 / 来源默认值'})
@@ -99,6 +101,7 @@ def center(site,request,source_id=None):
     saved=SourceEnvironment.objects.filter(source_id=source_id).first()
     initial={'proxies':saved.proxies if saved else '',
              'extra_env':'\n'.join(k+'='+v for k,v in saved.extra_env.items()) if saved else '',
+             'workers':saved.workers if saved else 1,
              'revision':saved.updated_at.isoformat() if saved else ''}
     if request.method not in ('GET','POST'):return HttpResponseNotAllowed(['GET','POST'])
     if request.method=='POST' and limited(source_id,'save'):
@@ -113,6 +116,7 @@ def center(site,request,source_id=None):
             else:
                 SourceEnvironment.objects.update_or_create(source_id=source_id,defaults={
                     'proxies':form.cleaned_data['proxies'],'extra_env':form.cleaned_data['extra_env'],
+                    'workers':form.cleaned_data['workers'],
                     'updated_by':request.user})
         if not form.errors:
             if request.POST.get('action')=='crawl':

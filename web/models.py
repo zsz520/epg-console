@@ -50,6 +50,7 @@ class SourceEnvironment(models.Model):
     source_id=models.CharField('来源 ID',max_length=20,unique=True)
     proxies=models.TextField('代理列表',blank=True,default='')
     extra_env=models.JSONField('其他环境变量',default=dict,blank=True)
+    workers=models.PositiveSmallIntegerField('并发数',default=1)
     updated_at=models.DateTimeField('更新时间',auto_now=True)
     updated_by=models.ForeignKey('auth.User',null=True,blank=True,on_delete=models.SET_NULL,related_name='+')
 

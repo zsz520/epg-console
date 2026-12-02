@@ -24,6 +24,8 @@ def candidates(now=None):
     cutoff=(now-datetime.timedelta(days=opts['cleanup_cache_days'])).timestamp()
     for p in (root/'source-previews').glob('*.json'):
         if re.fullmatch(r'[a-f0-9]{64}\.json',p.name) and not p.is_symlink() and p.stat().st_mtime<cutoff:add(p)
+    for p in (root/'cache'/'tvmao-details').glob('*.json'):
+        if re.fullmatch(r'[a-f0-9]{64}\.json',p.name) and not p.is_symlink() and p.stat().st_mtime<cutoff:add(p)
     for pattern in ('epg-full-*.zip','epg-before-upgrade-*.sqlite3'):
         files=sorted((p for p in (root/'backups').glob(pattern) if p.is_file() and not p.is_symlink()),key=lambda p:p.stat().st_mtime,reverse=True)
         for p in files[opts['backup_keep']:]:add(p)

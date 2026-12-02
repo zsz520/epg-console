@@ -1,5 +1,7 @@
 import json
+import datetime
 import os
+from collections import deque
 from pathlib import Path
 import subprocess
 import sys
@@ -8,6 +10,7 @@ import django
 django.setup()
 from .models import Task
 from .catalog import SOURCE_NAMES
+from .runtime_config import get_config
 
 
 def main(pk):
@@ -37,7 +40,6 @@ def main(pk):
         if task.kind=='cleanup':
             from .maintenance import execute,candidates
             from django.utils import timezone
-            import datetime
             from .options import options
             plan=candidates() if task.params.get('automatic') else task.params.get('plan',[])
             cutoff=task.params.get('cutoff') or (timezone.now()-datetime.timedelta(days=options()['cleanup_log_days'])).isoformat()
@@ -70,7 +72,6 @@ def main(pk):
             queue_environment_epg(task)
         return
     if task.kind == 'catalog':
-        from .runtime_config import get_config
         source_timeout = get_config().source_timeout_seconds
         results = []
         if task.source:
@@ -87,48 +88,75 @@ def main(pk):
         if not sources:
             Task.objects.filter(pk=pk).update(status='failed', summary='当前自动刷新范围没有已加载来源，请检查来源范围或启用来源文件。')
             return
+        catalog_results={}
+        jobs=[]
         for source in sources:
-            if source == 'xmltv':
-                feeds = refresh_feeds_for_task(task)
-                failed = any(row['status'] != 'success' for row in feeds)
-                results.append({'source': source, 'status': 'failed' if failed else 'success', 'feeds': feeds})
+            if source=='xmltv' or source not in SOURCE_NAMES:
                 continue
-            if source not in SOURCE_NAMES:
-                results.append({'source': source, 'status': 'failed', 'error': '来源未注册或已停用，请检查来源文件。'})
-                continue
-            print(f'正在抓取 {SOURCE_NAMES[source]} ({source})…', flush=True)
-            Task.objects.filter(pk=pk).update(summary=f'正在抓取 {SOURCE_NAMES[source]}；已处理 {len(results)}/{len(sources)} 个来源')
-            for attempt in range(1, opts['catalog_retries'] + 1):
-                result_file = Path(os.getenv('EPG_DATA_DIR', '/data')) / 'tasks' / f'{pk}-{source}.json'
+            result_file=Path(os.getenv('EPG_DATA_DIR','/data'))/'tasks'/f'{pk}-{source}.json'
+            def operation(source=source,result_file=result_file):
+                last_error=None
+                for attempt in range(1,opts['catalog_retries']+1):
+                    try:
+                        from .source_concurrency import catalog_job
+                        payload=catalog_job(source,result_file,source_timeout)()
+                        return payload
+                    except Exception as exc:
+                        from crawl.source_utils import error_message
+                        from .observability import observe
+                        error=(f'单个来源目录抓取超过 {source_timeout} 秒，已保留原目录；可在设置中心调整超时。'
+                               if isinstance(exc,subprocess.TimeoutExpired) else error_message(exc))
+                        last_error={'source':source,'status':'failed','error':error,'attempts':attempt}
+                        observe(source,'catalog',False,error,
+                                elapsed=source_timeout if isinstance(exc,subprocess.TimeoutExpired) else 0,
+                                error=exc)
+                        print(f'{source} 第 {attempt}/{opts["catalog_retries"]} 次获取失败：{exc}',flush=True)
+                        if attempt<opts['catalog_retries']:
+                            import time
+                            time.sleep(opts['catalog_retry_delay_seconds'])
+                return last_error
+            jobs.append((source,SOURCE_NAMES[source],operation))
+        def complete(index,label,result,error,elapsed):
+            source=jobs[index][0]
+            if result is None:
+                from crawl.source_utils import error_message
+                result={'source':source,'status':'failed','error':error_message(error)}
+            else:
                 try:
-                    result_file.unlink(missing_ok=True)
-                    child = subprocess.run([sys.executable, '-m', 'web.catalog_runner', source, str(result_file)],
-                                           timeout=source_timeout)
-                    if not result_file.exists():
-                        raise ValueError(f'来源执行失败（退出码 {child.returncode}），详情见运行日志。')
-                    payload=json.loads(result_file.read_text(encoding='utf-8'))
-                    if not isinstance(payload,dict):raise ValueError('来源执行结果格式异常。')
-                    if child.returncode or payload.get('status')=='failed':
-                        raise ValueError(payload.get('error') or f'来源执行失败（退出码 {child.returncode}），详情见运行日志。')
-                    result = {**payload, 'status': 'success', 'attempts': attempt}
-                    break
+                    from .catalog import refresh_catalog
+                    from .observability import observe
+                    rows=result.pop('rows',[])
+                    refreshed=refresh_catalog(source,rows)
+                    observe(source,'catalog',True,f'获取 {refreshed["total"]} 个频道。',
+                            elapsed=result.get('elapsed',0))
+                    result={**result,**refreshed,'status':'success'}
                 except Exception as exc:
                     from crawl.source_utils import error_message
-                    error=f'单个来源目录抓取超过 {source_timeout} 秒，已保留原目录；可在设置中心调整超时。' if isinstance(exc,subprocess.TimeoutExpired) else error_message(exc)
-                    if isinstance(exc,subprocess.TimeoutExpired) or not result_file.exists():
-                        from .observability import observe
-                        observe(source,'catalog',False,error,elapsed=source_timeout if isinstance(exc,subprocess.TimeoutExpired) else 0,
-                                category='unknown' if isinstance(exc,subprocess.TimeoutExpired) else 'program')
-                    result = {'source': source, 'status': 'failed', 'error': error, 'attempts': attempt}
-                    print(f'{source} 第 {attempt}/{opts["catalog_retries"]} 次获取失败：{exc}', flush=True)
-                    if attempt < opts['catalog_retries']:
-                        import time
-                        time.sleep(opts['catalog_retry_delay_seconds'])
-                finally:
-                    result_file.unlink(missing_ok=True)
+                    from .observability import observe
+                    message=error_message(exc)
+                    observe(source,'catalog',False,message,elapsed=result.get('elapsed',0),error=exc)
+                    result={'source':source,'status':'failed','error':message}
             result['name']=SOURCE_NAMES[source]
+            catalog_results[source]=result
+            done=len(catalog_results)
+            Task.objects.filter(pk=pk).update(
+                details=[catalog_results[key] for key in sources if key in catalog_results],
+                summary=f'已处理 {done}/{len(sources)} 个来源')
+        if jobs:
+            from .source_concurrency import run_jobs
+            run_jobs(jobs,source_timeout,complete)
+        for source in sources:
+            if source=='xmltv':
+                feeds=refresh_feeds_for_task(task)
+                failed=any(row['status']!='success' for row in feeds)
+                result={'source':source,'status':'failed' if failed else 'success','feeds':feeds,'name':'XMLTV'}
+            elif source not in SOURCE_NAMES:
+                result={'source':source,'status':'failed','error':'来源未注册或已停用，请检查来源文件。','name':source}
+            elif source in catalog_results:
+                result=catalog_results[source]
+            else:
+                result={'source':source,'status':'failed','error':'来源任务未返回结果。','name':source}
             results.append(result)
-            Task.objects.filter(pk=pk).update(details=results, summary=f'已处理 {len(results)}/{len(sources)} 个来源')
         passed = sum(r['status'] == 'success' for r in results)
         Task.objects.filter(pk=pk).update(
             status='success' if passed == len(results) else ('partial' if passed else 'failed'),
@@ -136,20 +164,103 @@ def main(pk):
         if task.params.get('environment_crawl'):
             queue_environment_epg(task)
     else:
-        if task.source and task.params.get('environment_crawl'):
-            os.environ['EPG_SOURCE_ONLY']=task.source
-        if task.params.get('channel_ids'):
-            os.environ['EPG_CHANNEL_IDS'] = ','.join(map(str, task.params['channel_ids']))
-        from crawl.crawl import main as crawl_main, gen_xml
+        from crawl.crawl import gen_xml
         if task.kind == 'epg':
-            crawl_main()
             from django.utils import timezone
-            from .models import Channel, Epg
-            channels = Channel.objects.filter(ineed=1, has_epg=1)
+            from .models import Channel, Epg, RuntimeConfig
+            from .options import apply_legacy
+            from .source_concurrency import run_jobs,channel_job
+            run_date=timezone.localdate()
+            config=get_config()
+            daily_full=bool(opts['daily_first_full_refresh'] and not task.params.get('channel_ids')
+                and not os.getenv('EPG_CHANNEL_IDS') and config.last_daily_full_refresh!=run_date)
+            channels=Channel.objects.filter(ineed=1,has_epg=1)
             if task.params.get('channel_ids'):
-                channels = channels.filter(pk__in=task.params['channel_ids'])
-            ids = [str(pk) for pk in channels.values_list('pk', flat=True)]
-            covered = Epg.objects.filter(channel_id__in=ids, program_date=timezone.localdate()).values('channel_id').distinct().count()
+                channels=channels.filter(pk__in=task.params['channel_ids'])
+            if task.params.get('environment_crawl') and task.source:
+                from .catalog import parse_mapping_entries
+                source=task.source
+                channels=channels.filter(pk__in=[
+                    channel.pk for channel in channels
+                    if any(key==source for key,_ in parse_mapping_entries(channel.channel_id))
+                ])
+            channels=list(channels)
+            jobs=deque()
+            job_keys=[]
+            from datetime import timedelta
+            target_dates=[run_date+timedelta(days=day) for day in range(opts['crawl_days'])]
+            output_dir=Path(os.getenv('EPG_DATA_DIR','/data'))/'tasks'
+            for target_date in target_dates:
+                day= (target_date-run_date).days
+                for channel in channels:
+                    if daily_full:
+                        selected=True
+                    else:
+                        recrawl1=1 if (task.params.get('environment_crawl') and day<opts['recrawl_days']) else 0
+                        selected=Channel.get_crawl_channels(Channel,target_date,recrawl=recrawl1).filter(pk=channel.pk).exists()
+                        if opts['enable_recrawl'] and opts['refresh_existing'] and day<opts['recrawl_days']:
+                            selected=True
+                    if selected:
+                        output=output_dir/f'{pk}-{channel.pk}-{target_date.isoformat()}.json'
+                        env=os.environ.copy()
+                        if task.params.get('environment_crawl') and task.source:
+                            env['EPG_SOURCE_ONLY']=task.source
+                        if task.params.get('channel_ids'):
+                            env['EPG_CHANNEL_IDS']=','.join(map(str,task.params['channel_ids']))
+                        job_source=task.source if task.params.get('environment_crawl') and task.source else channel.source
+                        jobs.append((job_source,f'{channel.name} · {target_date}',
+                            channel_job(channel.pk,run_date,target_date,output,opts['catalog_task_timeout_seconds'],env)))
+                        job_keys.append((channel.pk,target_date))
+            def save_result(index,label,result,error,elapsed):
+                if index>=len(job_keys):
+                    return
+                channel_id,target_date=job_keys[index]
+                channel=Channel.objects.get(pk=channel_id)
+                if not isinstance(result,dict):
+                    from .failures import failed
+                    failed(channel,target_date,error or '频道抓取进程未返回有效结果。')
+                    return
+                if result.get('ban')==1:
+                    from .failures import failed
+                    failed(channel,target_date,result.get('msg') or '来源持续拒绝请求。')
+                    return
+                if result.get('worker_error'):
+                    from .failures import failed
+                    failed(channel,target_date,result.get('msg') or '频道抓取进程执行异常。')
+                    return
+                if result.get('epgs'):
+                    try:
+                        if not isinstance(result.get('last_program_date'),datetime.date):
+                            result['last_program_date']=target_date
+                        from .ingest import save_programmes
+                        from .empty_channels import record
+                        record(channel,target_date,result)
+                        saved=save_programmes(channel,result,
+                            date_range=(run_date,target_dates[-1])) if daily_full else save_programmes(channel,result)
+                        print(f'{label} 来源 {result.get("source")}：已保存 {saved} 条节目。',flush=True)
+                    except Exception as exc:
+                        from .failures import failed
+                        failed(channel,target_date,exc)
+                        print(f'{label} 保存失败，已保留原数据：{exc}',flush=True)
+                else:
+                    from .failures import failed
+                    failed(channel,target_date,result.get('msg') or '所有来源均未返回节目。')
+            if jobs:
+                Task.objects.filter(pk=pk).update(summary=f'正在抓取 {len(jobs)} 个频道/日期，来源并发数按环境变量页配置')
+                run_jobs(list(jobs),opts['catalog_task_timeout_seconds'],save_result)
+            if daily_full:
+                RuntimeConfig.objects.filter(pk=config.pk).update(last_daily_full_refresh=run_date)
+                print(f'{run_date} 每日首次全量重抓轮次已完成。',flush=True)
+            if opts['enable_retention']:
+                cutoff=run_date-timedelta(days=opts['retain_days'])
+                Epg.objects.filter(program_date__lt=cutoff).delete()
+            from utils.general import xmlinfo
+            for sort in xmlinfo:
+                _,filename=gen_xml(sort)
+                from .xml_output import compress_xml
+                compress_xml(filename)
+            ids=[str(channel.pk) for channel in channels]
+            covered=Epg.objects.filter(channel_id__in=ids,program_date=run_date).values('channel_id').distinct().count()
             xmltv_failed = sum(row['status'] != 'success' for row in xmltv_results)
             from .models import CrawlFailure
             failures=CrawlFailure.objects.filter(channel_id__in=ids,resolved=False,
