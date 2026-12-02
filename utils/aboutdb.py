@@ -1,5 +1,6 @@
 # -*- coding:utf-8 -*-
-import time, re, os, unicodedata
+import os
+import time
 import django
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "epg.settings")

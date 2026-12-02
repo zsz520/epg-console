@@ -1,7 +1,6 @@
 # -*- coding:utf-8 -*-
 from crawl.source_utils import source_http as requests, programme_result, catalogue_result, SHANGHAI
 import re, datetime, json, os
-from utils.general import headers
 
 # urllib3 2.x uses the platform TLS defaults and no longer exposes DEFAULT_CIPHERS.
 headers = {
@@ -48,7 +47,6 @@ def get_epgs_nowtv(channel, channel_id, dt, func_arg):
                 "ids" == ch or ch != channel_id[4:]
             ):  # 一个记录，记录显示的所有ID；只有ID和需要获取的ID相同才处理。
                 continue
-            nowtvid = "%s-%s" % (channel_id[:3], ch.strip())  # 拼出nowtv的id
             for channelepg in chs[ch]:
                 starttime = datetime.datetime.fromtimestamp(channelepg["start"] / 1000, SHANGHAI)
                 endtime = datetime.datetime.fromtimestamp(channelepg["end"] / 1000, SHANGHAI)

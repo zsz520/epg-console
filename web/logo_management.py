@@ -12,7 +12,6 @@ from django.core.paginator import Paginator
 from django.http import FileResponse
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
-from django.urls import reverse
 from .logos import directory, local_name, LOCAL_NAME, address, file_lock
 from .models import Channel, Channel_list
 

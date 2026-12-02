@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-from crawl.source_utils import programme_result, catalogue_result, SHANGHAI
+from crawl.source_utils import programme_result, catalogue_result
 """搜视目录和节目表；重试、跨日与缺失补全由公共流程处理。"""
 import datetime
 import re

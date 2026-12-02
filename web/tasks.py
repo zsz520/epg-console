@@ -1,6 +1,4 @@
 """Persistent tasks executed by the locked background worker process."""
-import datetime
-import json
 import os
 from pathlib import Path
 import signal

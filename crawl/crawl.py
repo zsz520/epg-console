@@ -1,5 +1,9 @@
 # -*- coding:utf-8 -*-
-import os, django, sys, datetime, platform
+import datetime
+import os
+import sys
+
+import django
 from django.utils import timezone
 from utils.general import argvs_get, in_exclude_channel
 from utils.aboutdb import log
@@ -13,8 +17,6 @@ from utils.general import (
     crawl_info,
     xmlinfo,
     dirs,
-    add_info_title,
-    add_info_desc,
     noepg,
 )
 
@@ -137,8 +139,6 @@ def main():
                 failed_channels.append(f'{channel.id} {channel.name}')
                 if save_to_db and not cname:
                     record_failure(channel,dt,ret.get('msg') or '所有来源均未返回节目。')
-            if not cname:  # 单独获取某一频道信息时，不剔除。
-                channels = channels.exclude(id=channel.id)  # 将本条记录从记录列表中剔除
         if (
             cname
         ):  # 如果测试则只获取需要测试的那天数据,并不再做下面的生成xml及html等工作

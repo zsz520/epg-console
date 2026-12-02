@@ -3,7 +3,6 @@ from django.db import models, transaction
 from django.conf import settings
 from django.db.models import Q
 from dateutil import tz
-from utils.general import cht_to_chs, add_info_desc, add_info_title
 import datetime
 from django.utils import timezone
 

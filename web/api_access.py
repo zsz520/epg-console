@@ -6,7 +6,7 @@ import time
 from datetime import timedelta
 from django.core import signing
 from django.db import DatabaseError
-from django.db.models import F
+from django.db.models import F, Q
 from django.http import JsonResponse, HttpResponseRedirect
 from django.utils import timezone
 from django.utils.cache import patch_vary_headers
@@ -68,9 +68,10 @@ def authorized_key(request, scope):
         'allow_diyp' if scope == 'diyp' else 'allow_web': True}).first()
     if row:
         request._epg_issue_credential = bool(provided)
+        now = timezone.now()
         ApiAccessKey.objects.filter(pk=row.pk).filter(
-            last_used_at__isnull=True).update(last_used_at=timezone.now())
-        ApiAccessKey.objects.filter(pk=row.pk, last_used_at__lt=timezone.now()-timedelta(minutes=1)).update(last_used_at=timezone.now())
+            Q(last_used_at__isnull=True) | Q(last_used_at__lt=now-timedelta(minutes=1))
+        ).update(last_used_at=now)
     return row
 
 

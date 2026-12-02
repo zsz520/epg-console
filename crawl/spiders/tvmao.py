@@ -1,8 +1,7 @@
 # -*- coding:utf-8 -*-
-from crawl.source_utils import source_http as requests, programme_result, catalogue_result, SHANGHAI
+from crawl.source_utils import source_http as requests, programme_result, catalogue_result
 import time, datetime, re
 from urllib.parse import quote
-from utils.general import headers
 from bs4 import BeautifulSoup as bs
 
 headers = {
@@ -31,7 +30,7 @@ def get_desc(url_part):  # 获取节目介绍,总是出问题，暂不使用
                 soup.select("div.d_s_info")[0].text
                 + soup.select("div.desc_col")[0].text
             )
-    except Exception as e:
+    except Exception:
         desc = ""
     return desc.replace("\r", "\n").replace("\n\n", "\n").replace("\n\n", "\n")
 
@@ -189,9 +188,6 @@ def _get_epgs_tvmao_html(channel, channel_id, dt, func_arg):
                     dt, datetime.time(int(starttime_str[:2]), int(starttime_str[-2:]))
                 )
                 href = tr1.a["href"] if "href" in str(tr1.a) else ""
-                program_url = "https://www.tvmao.com" + href.replace(
-                    "tvcolumn", "drama"
-                )
                 desc = get_desc(href)
                 epg = {
                     "channel_id": channel.id,

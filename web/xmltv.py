@@ -21,6 +21,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from .catalog import name_key
+from .catalog_identifiers import searchable_identifier
 from .models import Channel_list, XmltvFeed
 
 MAX_DOWNLOAD = 100 * 1024 * 1024
@@ -295,12 +296,44 @@ def refresh_feed(pk):
                         if (current.url != feed.url or current.github_accelerators != feed.github_accelerators
                                 or current.github_acceleration_enabled != feed.github_acceleration_enabled or not current.enabled):
                             raise ValueError('来源配置已变更，请重新更新。')
-                        Channel_list.objects.filter(source='xmltv', out_channel_id__startswith=f'{pk}:').update(is_alive=False)
+                        existing = {
+                            row.out_channel_id: row
+                            for row in Channel_list.objects.select_for_update().filter(
+                                source='xmltv', out_channel_id__startswith=f'{pk}:'
+                            )
+                        }
+                        create_rows, update_rows, seen = [], [], set()
                         for channel_id, name, logo, category in db.execute('SELECT * FROM channels'):
                             key = identifier(pk, channel_id)
-                            Channel_list.objects.update_or_create(source='xmltv', out_channel_id=key,
-                                defaults={'out_name': name, 'normalized_name': name_key(name), 'logo': logo,
-                                    'category': category, 'is_alive': True, 'update_date': timezone.localdate()})
+                            seen.add(key)
+                            values = {
+                                'out_name': name,
+                                'normalized_name': name_key(name),
+                                'logo': logo,
+                                'category': category,
+                                'is_alive': True,
+                                'update_date': timezone.localdate(),
+                                'search_identifier': searchable_identifier('xmltv', key),
+                            }
+                            row = existing.get(key)
+                            if row is None:
+                                create_rows.append(Channel_list(
+                                    source='xmltv', out_channel_id=key, **values
+                                ))
+                            else:
+                                for field, value in values.items():
+                                    setattr(row, field, value)
+                                update_rows.append(row)
+                        Channel_list.objects.filter(
+                            pk__in=[row.pk for key, row in existing.items() if key not in seen]
+                        ).update(is_alive=False)
+                        Channel_list.objects.bulk_create(create_rows, batch_size=500)
+                        Channel_list.objects.bulk_update(
+                            update_rows,
+                            ('out_name', 'normalized_name', 'logo', 'category',
+                             'is_alive', 'update_date', 'search_identifier'),
+                            batch_size=500,
+                        )
                         current.snapshot = generation
                         current.last_updated = timezone.now()
                         current.last_error = ''

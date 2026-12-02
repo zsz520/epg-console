@@ -1,6 +1,6 @@
 from urllib.parse import urljoin
 # -*- coding:utf-8 -*-
-from crawl.source_utils import source_http as requests, programme_result, catalogue_result, SHANGHAI
+from crawl.source_utils import source_http as requests, programme_result, catalogue_result
 import datetime, time, re, os
 from utils.general import headers
 from bs4 import BeautifulSoup as bs
@@ -19,7 +19,6 @@ def get_epgs_tbc(channel, channel_id, dt, func_arg):
         soup = bs(res.text, "html.parser")
         uls = soup.select("ul.list_program2")
         for ul in uls:
-            n1 = 0  # 记录当天的节目数
             lis = ul.select("li")
             for li in lis:
                 title = li.p.text

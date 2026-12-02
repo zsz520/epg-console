@@ -1,17 +1,16 @@
-import datetime
 import json
 from pathlib import Path
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.admin import AdminSite
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import Count, Q
+from django.db.models import Q
 from django.http import JsonResponse, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
 from django.urls import path
 from django.utils import timezone
-from .catalog import SOURCE_NAMES, import_catalog, name_key
+from .catalog import SOURCE_NAMES, import_catalog
 from crawl.source_registry import registry as source_registry
 from .models import Channel, Channel_list, Epg, Task
 from .tasks import enqueue

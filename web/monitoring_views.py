@@ -5,7 +5,6 @@ from django.core.paginator import Paginator
 from django.db.models import Avg, Count, Q
 from django.http import HttpResponseNotAllowed
 from django.template.response import TemplateResponse
-from django.urls import reverse
 from django.utils import timezone
 
 from .models import WebAccessLog, SourceHealth, XmltvFeed

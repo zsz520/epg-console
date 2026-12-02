@@ -162,6 +162,7 @@ def combine(mapping, rows):
 def refresh_catalog(source, items):
     """Validate the full snapshot before changing any existing catalogue rows."""
     from .models import Channel_list
+    from .catalog_identifiers import searchable_identifier
     if source not in SOURCE_NAMES or not items:
         raise ValueError('来源返回空列表，原有目录保持不变。')
     valid = {}
@@ -178,19 +179,43 @@ def refresh_catalog(source, items):
             'category': str(item.get('sort', ''))[:100],
             'regions': [str(value)[:80] for value in item.get('regions',[])][:100],
             'update_date': datetime.date.today(),
+            'search_identifier': searchable_identifier(source, identifier),
         }
         # 可选台标接口失败/未提供时，不清空此前成功抓到的台标。
         if item.get('logo'):
             valid[identifier]['logo']=str(item['logo'])[:500]
     with transaction.atomic():
-        new = updated = 0
+        existing = {
+            row.out_channel_id: row
+            for row in Channel_list.objects.select_for_update().filter(source=source)
+        }
+        create_rows, update_rows = [], []
         for identifier, fields in valid.items():
-            _, created = Channel_list.objects.update_or_create(
-                source=source, out_channel_id=identifier, defaults=fields)
-            new += int(created)
-            updated += int(not created)
-        inactive = Channel_list.objects.filter(source=source).exclude(out_channel_id__in=valid).update(is_alive=False)
-    return {'source': source, 'new': new, 'updated': updated, 'inactive': inactive, 'total': len(valid)}
+            row = existing.get(identifier)
+            if row is None:
+                create_rows.append(Channel_list(source=source, out_channel_id=identifier, **fields))
+                continue
+            for key, value in fields.items():
+                setattr(row, key, value)
+            update_rows.append(row)
+        inactive_ids = existing.keys() - valid.keys()
+        inactive = Channel_list.objects.filter(
+            source=source, out_channel_id__in=inactive_ids
+        ).update(is_alive=False)
+        Channel_list.objects.bulk_create(create_rows, batch_size=500)
+        Channel_list.objects.bulk_update(
+            update_rows,
+            ('out_name', 'normalized_name', 'is_alive', 'category', 'regions',
+             'update_date', 'search_identifier', 'logo'),
+            batch_size=500,
+        )
+    return {
+        'source': source,
+        'new': len(create_rows),
+        'updated': len(update_rows),
+        'inactive': inactive,
+        'total': len(valid),
+    }
 
 
 def import_catalog(ids, target_id=None):

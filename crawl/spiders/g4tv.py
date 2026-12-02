@@ -1,5 +1,5 @@
 # -*- coding:utf-8 -*-
-from crawl.source_utils import source_http as requests, programme_result, catalogue_result, SHANGHAI
+from crawl.source_utils import source_http as requests, programme_result, catalogue_result
 import datetime, os
 from utils.general import headers
 
@@ -9,6 +9,7 @@ def get_epgs_4gtv(channel, channel_id, dt, func_arg):
     epgs = []
     msg = ""
     success = 1
+    last_program_date = dt
     try:
         # New live-route IDs share their EPG with the official channel-number
         # equivalent. Resolve only exact name + channel-number matches.
@@ -44,7 +45,7 @@ def get_epgs_4gtv(channel, channel_id, dt, func_arg):
                 "program_date": starttime.date(),
             }
             epgs.append(epg)
-        epglen = len(epgs)
+            last_program_date = starttime.date()
     except Exception as e:
         success = 0
         spidername = os.path.basename(__file__).split(".")[0]
@@ -53,7 +54,7 @@ def get_epgs_4gtv(channel, channel_id, dt, func_arg):
         "success": success,
         "epgs": epgs,
         "msg": msg,
-        "last_program_date": starttime.date() if "starttime" in dir() else dt,
+        "last_program_date": last_program_date,
         "ban": 0,
     }
     return ret
@@ -84,13 +85,10 @@ def get_channels_4gtv():
     channels = []
     groups = {}
     for j in js:
-        id = str(j["fnID"])
-        type = j["fsTYPE"]
         name = j["fsNAME"]
         gtvid = j["fs4GTV_ID"]
         logo = j["fsLOGO_MOBILE"]
         desc = j["fsDESCRIPTION"] if "fsDESCRIPTION" in j else ""
-        all = [name, gtvid, logo]
 
         channel = {
             "name": name,

@@ -1,12 +1,12 @@
 from django.shortcuts import render
 from django.http import HttpResponse, FileResponse, Http404, JsonResponse
 from web.models import Channel, Epg
-from utils.general import noepgjson, crawl_info, root_dir
+from utils.general import crawl_info, root_dir
 from utils.aboutdb import get_html_info
 import datetime, re, json, os
 from dateutil import tz
 import xml.etree.ElementTree as ET
-from urllib.parse import parse_qsl, unquote_plus, urlencode, parse_qs
+from urllib.parse import parse_qs
 
 tz_sh = tz.gettz("Asia/Shanghai")
 

@@ -1,5 +1,5 @@
 # -*- coding:utf-8 -*-
-from crawl.source_utils import source_http as requests, programme_result, catalogue_result, SHANGHAI
+from crawl.source_utils import source_http as requests, programme_result, catalogue_result
 import re, datetime, os
 from utils.general import headers
 from bs4 import BeautifulSoup as bs

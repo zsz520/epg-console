@@ -1,7 +1,9 @@
 # -*- coding:utf-8 -*-
-from crawl.source_utils import source_http as requests, programme_result, catalogue_result, SHANGHAI
+from crawl.source_utils import source_http as requests, programme_result, catalogue_result
 # CCTV官方
-import re, datetime, json, os
+import datetime
+import json
+import re
 from utils.general import headers
 from bs4 import BeautifulSoup as bs
 

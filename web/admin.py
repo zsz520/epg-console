@@ -1,5 +1,4 @@
 from django.contrib import admin, messages
-from django.db.models import Count
 from django.urls import reverse
 from django.utils.html import format_html
 from .models import Channel, Epg, Crawl_log, Channel_list, Task, XmltvFeed
