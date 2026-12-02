@@ -59,7 +59,9 @@ def _detail_description(url):
     except Exception:
         description = ""
     _DETAIL_LAST_REQUEST[0] = time.monotonic()
-    _DETAIL_CACHE[url] = (now, description)
+    # Do not poison the 24-hour cache when a detail page is temporarily down.
+    if description:
+        _DETAIL_CACHE[url] = (_DETAIL_LAST_REQUEST[0], description)
     return description
 
 
