@@ -20,9 +20,9 @@ from .source_environment import parse_proxies,parse_extra,mask_proxy,source_targ
 
 class EnvironmentForm(forms.Form):
     proxies=forms.CharField(label='代理列表（按行排序）',required=False,max_length=16000,strip=False,
-        widget=forms.Textarea(attrs={'rows':6,'spellcheck':'false','autocomplete':'off'}))
+        widget=forms.Textarea(attrs={'rows':6,'spellcheck':'false','autocomplete':'off','placeholder':'socks5h://127.0.0.1:1080\nhttp://user:password@127.0.0.1:8080'}))
     extra_env=forms.CharField(label='其他环境变量（KEY=value）',required=False,max_length=16000,strip=False,
-        widget=forms.Textarea(attrs={'rows':6,'spellcheck':'false','autocomplete':'off'}))
+        widget=forms.Textarea(attrs={'rows':6,'spellcheck':'false','autocomplete':'off','placeholder':'HNYST_TEMPLATES=0731,0734'}))
     workers=forms.IntegerField(label='并发数',min_value=1,max_value=8)
     revision=forms.CharField(required=False,widget=forms.HiddenInput)
 

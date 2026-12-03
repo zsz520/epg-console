@@ -3,6 +3,7 @@ import concurrent.futures
 import datetime
 import json
 from pathlib import Path
+from contextlib import ExitStack
 import subprocess
 import sys
 import time
@@ -24,10 +25,10 @@ def _command(command,timeout,env=None):
 
 
 def run_jobs(jobs,timeout,on_result=None):
-    """jobs: [(source,label,callable)]; returns results in input order.
+    """jobs: [(source,label,callable)]; delivers results as they finish.
 
     A callable receives no arguments. A source with workers=1 is executed
-    inline. Multiple sources use separate pools so one source can never consume
+    serially. Multiple sources use separate pools so one source can never consume
     another source's configured slots.
     """
     def execute(index,label,operation):
@@ -38,32 +39,33 @@ def run_jobs(jobs,timeout,on_result=None):
         except Exception as exc:
             output=(None,exc)
         return index,label,output[0],output[1],time.monotonic()-started
-    def source_group(source,rows,workers):
-        if workers==1:
-            return [execute(index,label,operation) for index,label,operation,_ in rows]
-        with concurrent.futures.ThreadPoolExecutor(max_workers=workers,thread_name_prefix='epg-'+source) as pool:
-            futures=[pool.submit(execute,index,label,operation) for index,label,operation,_ in rows]
-            return [future.result() for future in futures]
     grouped={}
     for index,job in enumerate(jobs):
         source,label,operation=job[:3]
-        grouped.setdefault(source,[]).append((index,label,operation,0))
-    groups=list(grouped.items())
-    limits={source:source_workers(source) for source,_ in groups}
-    batches=[]
-    if len(groups)<=1:
-        for source,rows in groups:batches.extend(source_group(source,rows,limits[source]))
-    else:
-        # Each source owns its configured slots. One outer thread waits on each
-        # source pool, so a slow source cannot consume another source's slots.
-        with concurrent.futures.ThreadPoolExecutor(max_workers=len(groups),thread_name_prefix='epg-sources') as pool:
-            futures=[pool.submit(source_group,source,rows,limits[source]) for source,rows in groups]
-            for future in concurrent.futures.as_completed(futures):batches.extend(future.result())
-    batches.sort(key=lambda row:row[0])
-    for index,label,result,error,elapsed in batches:
-        if on_result:on_result(index,label,result,error,elapsed)
-        elif error:raise error
-    return [None]*len(jobs)
+        grouped.setdefault(source,[]).append((index,label,operation))
+    # Only keep one source-sized batch of results in memory. Callbacks execute
+    # in this caller's thread immediately, so partial success survives a timeout
+    # and SQLite ingestion is never performed by the network worker threads.
+    with ExitStack() as stack:
+        pending={}
+        for source,rows in grouped.items():
+            workers=source_workers(source)
+            pool=stack.enter_context(concurrent.futures.ThreadPoolExecutor(
+                max_workers=workers,thread_name_prefix='epg-'+str(source)))
+            iterator=iter(rows)
+            for _ in range(workers):
+                row=next(iterator,None)
+                if row is None:break
+                pending[pool.submit(execute,*row)]=(pool,iterator)
+        while pending:
+            done,_=concurrent.futures.wait(pending,return_when=concurrent.futures.FIRST_COMPLETED)
+            for future in done:
+                pool,iterator=pending.pop(future)
+                index,label,result,error,elapsed=future.result()
+                if on_result:on_result(index,label,result,error,elapsed)
+                elif error:raise error
+                row=next(iterator,None)
+                if row is not None:pending[pool.submit(execute,*row)]=(pool,iterator)
 
 
 def catalog_job(source,result_file,timeout,env=None):
@@ -77,6 +79,7 @@ def catalog_job(source,result_file,timeout,env=None):
             raise ValueError('来源执行结果格式异常。')
         if completed.returncode or payload.get('status')=='failed':
             raise ValueError(payload.get('error') or '来源执行失败。')
+        result_file.unlink(missing_ok=True)
         return payload
     return operation
 

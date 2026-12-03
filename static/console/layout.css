@@ -334,3 +334,20 @@ html[data-theme="dark"] .epg-admin #changelist #result_list tr.channel-dragging 
   .epg-admin #changelist #result_list :is(.field-drag_handle,.column-drag_handle) { position:sticky; right:100px; min-width:48px; width:48px; padding:7px; background:var(--epg-soft); }
   .epg-admin #changelist #result_list :is(.field-quick_edit,.column-quick_edit) { position:sticky; right:0; min-width:100px; width:100px; padding:7px; background:var(--epg-soft); box-shadow:-8px 0 14px rgb(23 32 51 / 4%); }
 }
+
+/* Source configuration: compact controls and contained long proxy addresses. */
+.epg-app .environment-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+.epg-app .environment-grid > .panel { margin:0; min-width:0; }
+.epg-app .environment-grid > :is(.environment-concurrency,.environment-wide,.settings-save,.errorlist) { grid-column:1/-1; }
+.epg-app .environment-concurrency label { display:inline-block; margin-right:12px; }
+.epg-app .environment-concurrency input[type=number] { width:100px; box-sizing:border-box; }
+.epg-app .source-environment-table { width:100%; min-width:780px; }
+.epg-app .source-environment-table td:nth-child(4) { max-width:330px; overflow-wrap:anywhere; }
+.epg-app .source-environment-table :is(th,td):last-child { position:sticky; right:0; background:var(--epg-surface); z-index:1; box-shadow:-6px 0 12px rgb(0 0 0 / 5%); }
+@media(max-width:767px) {
+ .epg-app .environment-grid { grid-template-columns:minmax(0,1fr); gap:14px; }
+ .epg-app .environment-grid .settings-save button { flex:1 1 100%; white-space:normal; }
+}
+
+.epg-app .environment-grid > .settings-save { position:static; margin:0; }
+.epg-app .source-environment-tests table { width:100%; }

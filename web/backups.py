@@ -232,7 +232,7 @@ def _apply_pending(root):
     # Full rollback archive is created only after all old services stopped.
     rollback=create(root)
     if os.getuid()==0:os.chown(root/'backups'/rollback,10001,10001)
-    destinations=[name for name in FILES if name in files]+[name for name in DIRECTORIES if any(relative==name or relative.startswith(name+'/') for relative in files)]
+    destinations=[name for name in FILES if name in files]+[name for name in DIRECTORIES if name!='cache' or any(relative.startswith('cache/') for relative in files)]
     if journal.exists():raise ValueError('存在未完成的恢复事务，请保留数据并检查恢复日志。')
     old=root/('restore-old-'+nonce);old.mkdir(exist_ok=False)
     record={'nonce':nonce,'backup':rollback,'destinations':destinations,'originals':[name for name in destinations if (root/name).exists()]}

@@ -64,7 +64,7 @@ def _detail_disk_get(url):
             path.unlink(missing_ok=True)
             return ""
         payload = json.loads(path.read_text(encoding="utf-8"))
-        if payload.get("url") == url:
+        if isinstance(payload, dict) and payload.get("url") == url:
             return _clean_description(payload.get("description"))
     except (OSError, ValueError, TypeError):
         path.unlink(missing_ok=True)
@@ -102,10 +102,6 @@ def _detail_disk_set(url, description):
         )
         temporary.chmod(0o600)
         os.replace(temporary, path)
-        try:
-            path.with_name(path.stem + ".lock").unlink(missing_ok=True)
-        except OSError:
-            pass
         _prune_detail_disk_cache(path.parent)
     finally:
         temporary.unlink(missing_ok=True)
@@ -156,7 +152,9 @@ def _detail_description(url):
     try:
         import fcntl
         directory = _detail_cache_directory()
-        lock_path = directory / (hashlib.sha256(url.encode("utf-8")).hexdigest() + ".lock")
+        # Stable bounded lock stripes: unlinking a held lock creates two lock
+        # inodes and lets a later process fetch the same URL concurrently.
+        lock_path = directory / ("detail-" + hashlib.sha256(url.encode("utf-8")).hexdigest()[:2] + ".lock")
         with lock_path.open("a+") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             description = _detail_disk_get(url)
