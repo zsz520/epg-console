@@ -273,8 +273,11 @@ html .epg-public :is(.programme-info,.on-air-label,.timeline-time>strong) { colo
 .epg-app .channel-list-stats>span { display:flex; align-items:baseline; gap:5px; padding:8px 11px; border-radius:999px; background:var(--epg-soft); color:var(--epg-muted); font-size:12px; white-space:nowrap; }
 .epg-app .channel-list-stats strong { color:var(--epg-text); font-size:14px; font-variant-numeric:tabular-nums; }
 .epg-admin #changelist { overflow:visible; }
-.epg-admin #changelist .changelist-form-container { overflow:auto; }
-.epg-admin #changelist .changelist-form-container { overflow:auto; overscroll-behavior:contain; }
+.epg-admin #changelist .changelist-form-container {
+  overflow:auto;
+  overscroll-behavior-x:contain;
+  overscroll-behavior-y:auto;
+}
 .epg-admin #changelist #result_list :is(.field-drag_handle,.column-drag_handle) {
   position:sticky; right:120px; z-index:4; box-sizing:border-box;
   min-width:64px; width:64px; padding:8px; background:var(--epg-surface);
