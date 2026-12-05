@@ -1,8 +1,9 @@
 """Replace one channel's returned programme dates as a single transaction."""
-from django.db import transaction
 from .models import Epg, Channel
+from .db_retry import retry_sqlite_busy, write_transaction
 
 
+@retry_sqlite_busy
 def save_programmes(channel, result, date_range=None):
     records = result.get('epgs') or []
     if not records or any(str(record.get('channel_id')) != str(channel.pk) for record in records):
@@ -20,7 +21,7 @@ def save_programmes(channel, result, date_range=None):
     if any(str(row.get('channel_id'))!=str(channel.pk) for row in context):
         raise ValueError('前一日衔接数据属于其他频道。')
     dates = {record['program_date'] for record in records}
-    with transaction.atomic():
+    with write_transaction():
         from .quality import check
         check(channel,records)
         Epg.objects.filter(channel_id=str(channel.pk), program_date__in=dates).delete()

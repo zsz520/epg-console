@@ -6,6 +6,7 @@ from django.db.models import Count
 from django.utils import timezone
 from .models import Channel, ChannelEmptyDay, Epg
 from .options import options
+from .db_retry import retry_sqlite_busy, write_transaction
 
 
 def is_empty_result(result):
@@ -20,11 +21,13 @@ def is_empty_result(result):
         r'暂无节目|没有节目|节目列表为空|节目单为空|没有可用节目|未返回节目|未提供请求日期|未返回请求日期', message))
 
 
+@retry_sqlite_busy
 def record(channel, day, result):
     if not options()['auto_disable_empty_channels'] or day != timezone.localdate():
         return
-    ChannelEmptyDay.objects.update_or_create(channel_id=channel.pk, day=day,
-        defaults={'confirmed_empty': bool(result.get('all_sources_empty'))})
+    with write_transaction():
+        ChannelEmptyDay.objects.update_or_create(channel_id=channel.pk, day=day,
+            defaults={'confirmed_empty': bool(result.get('all_sources_empty'))})
 
 
 def evaluate(today=None):

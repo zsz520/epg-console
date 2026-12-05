@@ -1,14 +1,15 @@
 import datetime
 import re
 from django.utils import timezone
-from django.db import transaction
 from .models import CrawlFailure,Task
+from .db_retry import retry_sqlite_busy, write_transaction
 
 
+@retry_sqlite_busy
 def failed(channel,day,reason):
     from .options import options
     reason=re.sub(r'https?://\S+','[来源接口]',str(reason))[:700]
-    with transaction.atomic():
+    with write_transaction():
         row,_=CrawlFailure.objects.get_or_create(channel=channel,program_date=day)
         if row.resolved:row.auto_attempts=0;row.attempts=0
         row.resolved=False;row.attempts+=1;row.reason=reason

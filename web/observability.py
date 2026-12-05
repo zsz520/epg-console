@@ -9,6 +9,7 @@ from django.core.exceptions import AppRegistryNotReady, ImproperlyConfigured
 from django.db import DatabaseError, transaction
 from django.db.models import F, Q
 from django.utils import timezone
+from .db_retry import write_transaction
 
 logger = logging.getLogger(__name__)
 CATEGORIES = {
@@ -62,7 +63,7 @@ def observe(source_id, kind, success, message='', *, elapsed=0, context='', erro
             values.update(last_failure_at=now, failure_count=F('failure_count') + 1,
                           category=category if isinstance(category,str) and category in CATEGORIES else classify(message, error), reason=reason,
                           context=clean_reason(context)[:180])
-        with transaction.atomic():
+        with write_transaction():
             row, _ = SourceHealth.objects.get_or_create(source_id=str(source_id)[:64], kind=kind)
             SourceHealth.objects.filter(pk=row.pk).update(**values)
     except (DatabaseError, AppRegistryNotReady, ImproperlyConfigured):

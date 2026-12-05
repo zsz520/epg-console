@@ -48,8 +48,6 @@ SPECS=[
  ('catalog_retries','单个来源目录最大尝试次数',1,5,'频道列表自动抓取'),
  ('catalog_retry_delay_seconds','目录失败重试等待（秒）',0,60,'频道列表自动抓取'),
  ('catalog_task_timeout_seconds','频道目录整批任务超时（秒）',10,86400,'频道列表自动抓取'),
- ('xmltv_with_epg','抓取节目单时同时更新 XMLTV','bool',None,'XMLTV 来源抓取'),
- ('xmltv_with_catalog','抓取频道目录时同时更新 XMLTV','bool',None,'XMLTV 来源抓取'),
  ('xmltv_task_timeout_seconds','XMLTV 整批更新任务超时（秒）',10,86400,'XMLTV 来源抓取'),
  ('xmltv_source_timeout_seconds','单个 XMLTV 文件更新超时（秒）',5,3600,'XMLTV 来源抓取'),
  ('auto_retry_failures','自动补抓失败项','bool',None,'失败补抓'),
@@ -211,11 +209,9 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['catalog_bootstrap_new_sources'].help_text='默认开启。重启后发现 data/sources 中没有目录的新来源，自动排队抓取；独立于定时总开关和来源范围，不会自动新增实际频道。'
         self.fields['catalog_retry_failed_on_restart'].help_text='配合新来源首次抓取；开启后，首次抓取失败的来源下次重启再尝试，已有目录的来源不重复抓取。'
         self.fields['catalog_refresh_on_restart'].help_text='需要开启自动抓取频道列表。每次重启刷新选定范围；已有目录抓取任务排队或执行时，不重复提交整批任务。'
-        self.fields['catalog_sources'].help_text='定时与每次重启刷新使用此范围；不选表示所有脚本来源。新来源首次抓取、手动指定来源不受此范围限制；XMLTV 由独立跟随开关控制。'
+        self.fields['catalog_sources'].help_text='定时与每次重启刷新使用此范围；不选表示所有脚本来源。新来源首次抓取、手动指定来源不受此范围限制；XMLTV 文件由独立更新任务和计划维护。'
         self.fields['catalog_retries'].help_text='含首次尝试；空目录、超时或执行失败时按此次数重试，失败保留原目录。'
         self.fields['source_timeout_seconds'].help_text='仅限制单个脚本来源每次目录抓取；XMLTV 使用独立超时。'
-        self.fields['xmltv_with_epg'].help_text='保留旧版默认行为。关闭后节目单任务读取已有 XMLTV 快照；请通过独立计划或手动更新保持快照最新。'
-        self.fields['xmltv_with_catalog'].help_text='只对整批频道目录任务生效；手动指定 XMLTV 更新仍可执行。'
         self.fields['xmltv_source_timeout_seconds'].help_text='含下载、解压和索引；与脚本来源目录超时分开。失败保留最近成功快照。'
         self.fields['public_base_url'].help_text='留空按当前访问的协议、域名和端口显示完整地址。反向代理需固定外网地址时填写 http(s)://域名:端口，不含路径。'
         self.fields['public_show_notice'].help_text='开启且公告内容非空时，在首页和频道详情页顶部显示。'
@@ -284,7 +280,7 @@ class SettingsForm(RuntimeConfigForm):
         if not full and 'fill_programme_gaps' not in self.data:
             data['fill_programme_gaps']=self.instance.fill_programme_gaps
         for key,_,kind,_,_ in SPECS:
-            new_option=key.startswith('catalog_') or key in ('xmltv_with_epg','xmltv_with_catalog')
+            new_option=key.startswith('catalog_')
             preserve_new=(new_option and not modern) or (key.startswith('public_') and not public_modern) or (key in CUSTOM_OPTIONS and self.data.get('_settings_version') not in ('4','5','6','7','8')) or (key in ('diyp_enabled','web_api_enabled') and self.data.get('_settings_version') not in ('5','6','7','8')) or (key=='diyp_regex_enabled' and self.data.get('_settings_version') not in ('6','7','8')) or (key.startswith('diyp_normalize_') and self.data.get('_settings_version') not in ('7','8')) or (key in ('access_log_enabled','diyp_pretty_json','diyp_info_url') and self.data.get('_settings_version')!='8')
             preserve_new = preserve_new or (key in ACCESS_OPTIONS and key not in self.data and self.data.get('_access_settings_version') != '1')
             preserve_new = preserve_new or (key in PUBLIC_CONTENT_OPTIONS and self.data.get('_public_content_version') != '1')

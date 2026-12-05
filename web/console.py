@@ -208,7 +208,7 @@ class ConsoleSite(AdminSite):
             'catalog_count': Channel_list.objects.filter(is_alive=True).count(),
             'programme_count': Epg.objects.filter(program_date__gte=today).count(),
             'tasks': Task.objects.order_by('-pk')[:6], 'worker_alive': worker_alive,
-            'sources': SOURCE_NAMES.items(),
+            'sources': [(key,label) for key,label in SOURCE_NAMES.items() if key != 'xmltv'],
         }
         return super().index(request, extra_context={**context, **(extra_context or {})})
 
@@ -226,7 +226,7 @@ class ConsoleSite(AdminSite):
                 return redirect('admin:operations')
         return TemplateResponse(request, 'console/operations.html', {
             **self.each_context(request), 'title': '任务中心', 'opts': Task._meta, 'tasks': Task.objects.order_by('-pk')[:100],
-            'sources': SOURCE_NAMES.items(),
+            'sources': [(key,label) for key,label in SOURCE_NAMES.items() if key != 'xmltv'],
             'settings_form': form,
             'source_errors': source_registry()[1],
         })
@@ -239,12 +239,14 @@ class ConsoleSite(AdminSite):
             return JsonResponse({'error': '无效的任务类型'}, status=400)
         self.require(request, 'web.add_task', 'web.change_xmltvfeed' if kind == 'xmltv' else ('web.change_channel_list' if kind == 'catalog' else 'web.change_channel'))
         source = request.POST.get('source', '') if kind == 'catalog' else ''
+        if source == 'xmltv':
+            return JsonResponse({'error': '请使用“更新 XMLTV 来源”独立任务。'}, status=400)
         if source and source not in SOURCE_NAMES:
             return JsonResponse({'error': '无效的来源'}, status=400)
         params = {}
         if kind == 'catalog' and (request.POST.get('source_picker') == '1' or 'sources' in request.POST):
             selected = request.POST.getlist('sources')
-            if len(selected) != len(set(selected)) or any(key not in SOURCE_NAMES for key in selected):
+            if len(selected) != len(set(selected)) or any(key not in SOURCE_NAMES or key == 'xmltv' for key in selected):
                 return JsonResponse({'error': '来源选择无效，请刷新页面后重试。'}, status=400)
             order = request.POST.get('source_order', '')
             if order:

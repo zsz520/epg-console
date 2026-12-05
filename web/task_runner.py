@@ -59,16 +59,11 @@ def main(pk):
             Task.objects.filter(pk=pk).update(status='success',summary=f'已删除 {count} 条节目；频道和来源配置保留。XML 更新任务 #{export.pk} 已排队。')
         return
     from .xmltv import refresh_feeds_for_task
-    xmltv_results = []
-    if task.kind == 'xmltv' or (task.kind == 'epg' and opts['xmltv_with_epg']
-            and (not task.params.get('environment_crawl') or task.source=='xmltv')):
-        xmltv_results = refresh_feeds_for_task(task)
     if task.kind == 'xmltv':
+        xmltv_results = refresh_feeds_for_task(task)
         passed = sum(row['status'] == 'success' for row in xmltv_results)
         Task.objects.filter(pk=pk).update(status='success' if passed == len(xmltv_results) else ('partial' if passed else 'failed'),
             summary=f'{passed}/{len(xmltv_results)} 个 XMLTV 来源更新成功；成功来源已同步目录，失败时保留原数据。节目入库请执行抓取节目单。')
-        if task.params.get('environment_crawl'):
-            queue_environment_epg(task)
         return
     if task.kind == 'catalog':
         source_timeout = get_config().source_timeout_seconds
@@ -78,12 +73,10 @@ def main(pk):
         elif task.params.get('sources'):
             sources = list(dict.fromkeys(task.params['sources']))
         elif task.params.get('all_sources'):
-            sources = list(SOURCE_NAMES)
+            sources = [key for key in SOURCE_NAMES if key != 'xmltv']
         else:
             selected = opts['catalog_sources']
             sources = [key for key in SOURCE_NAMES if key != 'xmltv' and (not selected or key in selected)]
-            if opts['xmltv_with_catalog']:
-                sources.append('xmltv')
         if not sources:
             Task.objects.filter(pk=pk).update(status='failed', summary='当前自动刷新范围没有已加载来源，请检查来源范围或启用来源文件。')
             return
@@ -146,9 +139,8 @@ def main(pk):
             run_jobs(jobs,source_timeout,complete)
         for source in sources:
             if source=='xmltv':
-                feeds=refresh_feeds_for_task(task)
-                failed=any(row['status']!='success' for row in feeds)
-                result={'source':source,'status':'failed' if failed else 'success','feeds':feeds,'name':'XMLTV'}
+                result={'source':source,'status':'failed','name':'XMLTV',
+                        'error':'XMLTV 已独立更新，请提交“更新 XMLTV 来源”任务。'}
             elif source not in SOURCE_NAMES:
                 result={'source':source,'status':'failed','error':'来源未注册或已停用，请检查来源文件。','name':source}
             elif source in catalog_results:
@@ -160,7 +152,7 @@ def main(pk):
         Task.objects.filter(pk=pk).update(
             status='success' if passed == len(results) else ('partial' if passed else 'failed'),
             summary=f'{passed}/{len(results)} 个来源更新成功；失败或空列表保留原有目录。',details=results)
-        if task.params.get('environment_crawl'):
+        if task.params.get('environment_crawl') and task.source != 'xmltv':
             queue_environment_epg(task)
     else:
         from crawl.crawl import gen_xml
@@ -248,9 +240,20 @@ def main(pk):
                 else:
                     from .failures import failed
                     failed(channel,target_date,result.get('msg') or '所有来源均未返回节目。')
+            write_errors=[]
+            def safe_save_result(index,label,result,error,elapsed):
+                from django.db import DatabaseError
+                try:
+                    save_result(index,label,result,error,elapsed)
+                except DatabaseError as exc:
+                    from .observability import clean_reason
+                    reason=clean_reason(exc)
+                    channel_id,target_date=job_keys[index]
+                    write_errors.append({'channel_id':channel_id,'date':target_date.isoformat(),'error':reason})
+                    print(f'{label} 数据库写入及失败记录均未完成，已保留原数据，继续其他频道：{reason}',flush=True)
             if jobs:
                 Task.objects.filter(pk=pk).update(summary=f'正在抓取 {len(jobs)} 个频道/日期，来源并发数按环境变量页配置')
-                run_jobs(jobs,config.task_timeout_seconds,save_result)
+                run_jobs(jobs,config.task_timeout_seconds,safe_save_result)
             if daily_full:
                 RuntimeConfig.objects.filter(pk=config.pk).update(last_daily_full_refresh=run_date)
                 print(f'{run_date} 每日首次全量重抓轮次已完成。',flush=True)
@@ -267,13 +270,12 @@ def main(pk):
             gen_test_m3u(Channel.get_need_channels(Channel,'all')[0],dirs['testm3u_dir'])
             ids=[str(channel.pk) for channel in channels]
             covered=Epg.objects.filter(channel_id__in=ids,program_date=run_date).values('channel_id').distinct().count()
-            xmltv_failed = sum(row['status'] != 'success' for row in xmltv_results)
             from .models import CrawlFailure
             failures=CrawlFailure.objects.filter(channel_id__in=ids,resolved=False,
-                last_failed__gte=task.started_at or task.created_at,program_date__gte=timezone.localdate()).count()
-            Task.objects.filter(pk=pk).update(status='success' if covered == len(ids) and not xmltv_failed else ('partial' if covered or not ids else 'failed'),
-                summary=f'已生成 XML；今日 {covered}/{len(ids)} 个启用频道有节目数据。本轮失败项 {failures} 个，可在维护中心补抓。XMLTV 更新失败 {xmltv_failed} 个，失败时保留原数据。')
-            if failures:Task.objects.filter(pk=pk).update(status='partial' if covered else 'failed')
+                last_failed__gte=task.started_at or task.created_at,program_date__gte=timezone.localdate()).count()+len(write_errors)
+            Task.objects.filter(pk=pk).update(status='success' if covered == len(ids) else ('partial' if covered or not ids else 'failed'),
+                summary=f'已生成 XML；今日 {covered}/{len(ids)} 个启用频道有节目数据。本轮失败项 {failures} 个，可在维护中心补抓。XMLTV 频道读取已有本地快照，文件更新请提交独立任务。')
+            if failures:Task.objects.filter(pk=pk).update(status='partial' if covered else 'failed',details=write_errors)
         else:
             from utils.general import xmlinfo
             for sort in xmlinfo:

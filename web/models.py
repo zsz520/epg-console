@@ -382,6 +382,7 @@ class Epg(models.Model):
             result.append(row)
         return result
     def save_to_dbs(self, ret):
+        from django.db import OperationalError
         success = 1
         msg = ""
         querylist = []
@@ -407,6 +408,8 @@ class Epg(models.Model):
                 continue
         try:
             ret = self.objects.bulk_create(querylist)
+        except OperationalError:
+            raise
         except Exception as e:
             success = 0
             msg = "web-models-Epg-save_to_dbs bulk_create2： %s" % (e)

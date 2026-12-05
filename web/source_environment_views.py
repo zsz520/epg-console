@@ -123,7 +123,9 @@ def center(site,request,source_id=None):
                 from .tasks import enqueue
                 kind='xmltv' if source_id=='xmltv' else 'catalog'
                 task,_=enqueue(kind,source=source_id,user=request.user,params={'environment_crawl':True})
-                messages.success(request,f'配置已保存，任务 #{task.pk} 已提交；目录完成后抓取已配置频道的节目。')
+                message=(f'配置已保存，XMLTV 更新任务 #{task.pk} 已提交；仅更新文件快照和来源目录，节目入库请另行抓取。'
+                         if source_id=='xmltv' else f'配置已保存，任务 #{task.pk} 已提交；目录完成后抓取已配置频道的节目。')
+                messages.success(request,message)
             else:messages.success(request,'配置已保存；下一次来源调用使用新配置，无需重启。')
             return redirect('admin:source-environment-edit',source_id=source_id)
     inherited,variable=container_proxies(source_id)

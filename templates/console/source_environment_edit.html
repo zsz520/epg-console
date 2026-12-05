@@ -10,5 +10,5 @@
 <button type="button" class="secondary environment-test" data-index="all">测试全部</button>
 <div class="table-scroll"><table><thead><tr><th>优先级</th><th>代理</th><th>操作</th><th>最近一次结果</th></tr></thead><tbody>{% for proxy in test_proxies %}<tr data-proxy-index="{{ proxy.index }}"><td>{{ forloop.counter }}</td><td><code>{{ proxy.label }}</code></td><td><button type="button" class="secondary environment-test" data-index="{{ proxy.index }}">测试</button></td><td class="environment-test-result">尚未测试</td></tr>{% empty %}<tr><td colspan="4">尚未配置代理，保存代理列表后即可测试。</td></tr>{% endfor %}</tbody></table></div>
 <p class="environment-test-status" role="status" aria-live="polite"></p></section>
-<div class="settings-save"><button type="submit" name="action" value="save" class="primary">保存配置</button><button type="submit" name="action" value="crawl" class="secondary">保存并立即抓取此来源</button></div>
+<div class="settings-save"><button type="submit" name="action" value="save" class="primary">保存配置</button><button type="submit" name="action" value="crawl" class="secondary">{% if source.id == "xmltv" %}保存并更新 XMLTV 文件{% else %}保存并立即抓取此来源{% endif %}</button></div>
 </form><script src="{% static 'console/source-environment.js' %}" defer></script>{% endblock %}

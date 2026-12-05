@@ -70,7 +70,7 @@
 .epg-admin div.breadcrumbs { padding:10px var(--epg-page-space); font-size:12px; }
 .epg-admin #main { align-items:flex-start; }
 .epg-admin #main>.content { min-width:0; max-width:100%; width:100%; }
-.epg-admin #content { padding:var(--epg-page-space); max-width:1500px; }
+.epg-admin #content { padding:var(--epg-page-space); max-width:none; margin-inline:0; }
 .epg-admin ul.messagelist { padding:0 var(--epg-page-space); }
 .epg-admin .epg-navigation {
   flex:0 0 228px; position:sticky; top:16px; margin:28px 0 28px 24px; padding:16px 10px;
