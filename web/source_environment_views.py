@@ -23,7 +23,7 @@ class EnvironmentForm(forms.Form):
         widget=forms.Textarea(attrs={'rows':6,'spellcheck':'false','autocomplete':'off','placeholder':'socks5h://127.0.0.1:1080\nhttp://user:password@127.0.0.1:8080'}))
     extra_env=forms.CharField(label='其他环境变量（KEY=value）',required=False,max_length=16000,strip=False,
         widget=forms.Textarea(attrs={'rows':6,'spellcheck':'false','autocomplete':'off','placeholder':'HNYST_TEMPLATES=0731,0734'}))
-    workers=forms.IntegerField(label='并发数',min_value=1,max_value=8)
+    workers=forms.IntegerField(label='来源内并发数',min_value=1,max_value=8)
     revision=forms.CharField(required=False,widget=forms.HiddenInput)
 
     def clean_proxies(self):
@@ -78,6 +78,8 @@ def response_private(response):
 def center(site,request,source_id=None):
     staff(request)
     sources,errors=discover()
+    from .options import options
+    source_limit=options()['source_concurrency']
     if source_id and source_id not in sources:
         return response_private(JsonResponse({'error':'来源未注册，请检查来源文件。'},status=404))
     if not source_id:
@@ -96,7 +98,7 @@ def center(site,request,source_id=None):
                 'updated_by':row.updated_by if row else None,
                 'extra_origin':'后台' if row and row.extra_env else '容器 / 来源默认值'})
         return response_private(TemplateResponse(request,'console/source_environments.html',{
-            **site.each_context(request),'title':'环境变量','rows':rows,'source_errors':errors}))
+            **site.each_context(request),'title':'环境变量','rows':rows,'source_errors':errors,'source_concurrency':source_limit}))
     source=sources[source_id]
     saved=SourceEnvironment.objects.filter(source_id=source_id).first()
     initial={'proxies':saved.proxies if saved else '',
@@ -130,7 +132,7 @@ def center(site,request,source_id=None):
             return redirect('admin:source-environment-edit',source_id=source_id)
     inherited,variable=container_proxies(source_id)
     return response_private(TemplateResponse(request,'console/source_environment_edit.html',{
-        **site.each_context(request),'title':'编辑环境变量','source':source,'form':form,
+        **site.each_context(request),'title':'编辑环境变量','source':source,'form':form,'source_concurrency':source_limit,
         'inherited':[mask_proxy(p) for p in inherited],'inherited_variable':variable,
         'health_targets':source_targets(source),
         'test_proxies':[{'index':i,'label':mask_proxy(p)} for i,p in enumerate((saved.proxies.splitlines() if saved and saved.proxies else inherited))]}))

@@ -24,12 +24,13 @@ def _command(command,timeout,env=None):
     return subprocess.run(command,timeout=timeout,env=env)
 
 
-def run_jobs(jobs,timeout,on_result=None):
+def run_jobs(jobs,timeout,on_result=None,*,source_limit=None):
     """jobs: [(source,label,callable)]; delivers results as they finish.
 
     A callable receives no arguments. A source with workers=1 is executed
     serially. Multiple sources use separate pools so one source can never consume
-    another source's configured slots.
+    another source's configured slots. At most source_limit source groups run
+    together; a group releases its slot after its last job completes.
     """
     def execute(index,label,operation):
         started=time.monotonic()
@@ -43,29 +44,52 @@ def run_jobs(jobs,timeout,on_result=None):
     for index,job in enumerate(jobs):
         source,label,operation=job[:3]
         grouped.setdefault(source,[]).append((index,label,operation))
+    if source_limit is None:
+        from .options import options
+        source_limit=options()['source_concurrency']
+    source_limit=max(1,min(MAX_WORKERS,int(source_limit)))
+    # Freeze both levels at task start; later settings edits affect the next task.
+    waiting=iter([(source,iter(rows),source_workers(source)) for source,rows in grouped.items()])
     # Only keep one source-sized batch of results in memory. Callbacks execute
     # in this caller's thread immediately, so partial success survives a timeout
     # and SQLite ingestion is never performed by the network worker threads.
     with ExitStack() as stack:
         pending={}
-        for source,rows in grouped.items():
-            workers=source_workers(source)
+        active={}
+        def activate_sources():
+            while len(active)<source_limit:
+                group=next(waiting,None)
+                if group is None:break
+                source,iterator,workers=group
+                start_source(source,iterator,workers)
+        def start_source(source,iterator,workers):
             pool=stack.enter_context(concurrent.futures.ThreadPoolExecutor(
                 max_workers=workers,thread_name_prefix='epg-'+str(source)))
-            iterator=iter(rows)
+            active[source]={'pool':pool,'iterator':iterator,'running':0}
             for _ in range(workers):
                 row=next(iterator,None)
                 if row is None:break
-                pending[pool.submit(execute,*row)]=(pool,iterator)
+                pending[pool.submit(execute,*row)]=source
+                active[source]['running']+=1
+        activate_sources()
         while pending:
             done,_=concurrent.futures.wait(pending,return_when=concurrent.futures.FIRST_COMPLETED)
             for future in done:
-                pool,iterator=pending.pop(future)
+                source=pending.pop(future)
+                state=active[source]
+                pool,iterator=state['pool'],state['iterator']
                 index,label,result,error,elapsed=future.result()
                 if on_result:on_result(index,label,result,error,elapsed)
                 elif error:raise error
                 row=next(iterator,None)
-                if row is not None:pending[pool.submit(execute,*row)]=(pool,iterator)
+                if row is not None:
+                    pending[pool.submit(execute,*row)]=source
+                else:
+                    state['running']-=1
+                    if state['running']==0:
+                        pool.shutdown(wait=True)
+                        del active[source]
+                        activate_sources()
 
 
 def catalog_job(source,result_file,timeout,env=None):

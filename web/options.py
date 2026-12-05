@@ -32,6 +32,7 @@ DEFAULTS = {
     'public_empty_text':'暂无匹配频道。可以切换分类或搜索其他名称。',
     'public_detail_note':'',
     'catalog_bootstrap_new_sources':True, 'catalog_refresh_on_restart':False,
+    'source_concurrency':3,
     'catalog_retry_failed_on_restart':True, 'catalog_sources':[],
     'catalog_retries':1, 'catalog_retry_delay_seconds':1, 'catalog_task_timeout_seconds':3600,
     'xmltv_source_timeout_seconds':120, 'xmltv_task_timeout_seconds':3600,

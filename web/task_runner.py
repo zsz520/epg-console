@@ -136,7 +136,7 @@ def main(pk):
                 summary=f'已处理 {done}/{len(sources)} 个来源')
         if jobs:
             from .source_concurrency import run_jobs
-            run_jobs(jobs,source_timeout,complete)
+            run_jobs(jobs,source_timeout,complete,source_limit=opts['source_concurrency'])
         for source in sources:
             if source=='xmltv':
                 result={'source':source,'status':'failed','name':'XMLTV',
@@ -252,8 +252,8 @@ def main(pk):
                     write_errors.append({'channel_id':channel_id,'date':target_date.isoformat(),'error':reason})
                     print(f'{label} 数据库写入及失败记录均未完成，已保留原数据，继续其他频道：{reason}',flush=True)
             if jobs:
-                Task.objects.filter(pk=pk).update(summary=f'正在抓取 {len(jobs)} 个频道/日期，来源并发数按环境变量页配置')
-                run_jobs(jobs,config.task_timeout_seconds,safe_save_result)
+                Task.objects.filter(pk=pk).update(summary=f'正在抓取 {len(jobs)} 个频道/日期；最多同时运行 {opts["source_concurrency"]} 个来源，来源内部并发按环境变量页配置')
+                run_jobs(jobs,config.task_timeout_seconds,safe_save_result,source_limit=opts['source_concurrency'])
             if daily_full:
                 RuntimeConfig.objects.filter(pk=config.pk).update(last_daily_full_refresh=run_date)
                 print(f'{run_date} 每日首次全量重抓轮次已完成。',flush=True)
