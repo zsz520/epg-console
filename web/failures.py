@@ -10,11 +10,14 @@ def failed(channel,day,reason):
     from .observability import clean_reason
     reason=clean_reason(reason)
     with write_transaction():
+        from .channel_state import is_current
+        if not is_current(channel):return False
         row,_=CrawlFailure.objects.get_or_create(channel=channel,program_date=day)
         if row.resolved:row.auto_attempts=0;row.attempts=0
         row.resolved=False;row.attempts+=1;row.reason=reason
         row.next_retry=timezone.now()+datetime.timedelta(minutes=options()['failure_retry_minutes'])
         row.save()
+    return True
 
 
 def eligible(now=None):
@@ -41,6 +44,7 @@ def run(task):
     from django.db.models import F
     from django.db import DatabaseError
     from .observability import clean_reason
+    from .channel_state import ChannelConfigurationChanged,require_current
     requested=task.params.get('failure_ids',[])
     if (not isinstance(requested,list) or len(requested)>10000
             or any(type(pk) is not int or pk<1 for pk in requested)):
@@ -70,15 +74,22 @@ def run(task):
                     continue
             today=timezone.localdate()
             result=get_epg(row.channel,row.program_date,earliest_date=today)
+            require_current(row.channel)
             if not result.get('epgs'):
                 from .empty_channels import record
-                record(row.channel,row.program_date,result)
+                if record(row.channel,row.program_date,result) is False:
+                    require_current(row.channel)
                 raise ValueError(result.get('msg') or '所有来源均未返回节目。')
             save_programmes(row.channel,result,date_range=(row.program_date,row.program_date))
             passed+=1
+        except ChannelConfigurationChanged:
+            skipped+=1
+            attempted-=1
         except Exception as exc:
             try:
-                failed(row.channel,row.program_date,exc)
+                if failed(row.channel,row.program_date,exc) is False:
+                    skipped+=1
+                    attempted-=1
             except DatabaseError as error:
                 reason=clean_reason(error)
                 write_errors.append({'channel_id':row.channel_id,'date':row.program_date.isoformat(),
@@ -91,4 +102,4 @@ def run(task):
             compress_xml(filename)
     Task.objects.filter(pk=task.pk).update(status='success' if passed==attempted else ('partial' if passed else 'failed'),
         details=write_errors,
-        summary=f'失败项补抓 {passed}/{attempted} 成功，跳过 {skipped} 项（已过期、停用或达到自动补抓上限）；失败保留旧节目。')
+        summary=f'失败项补抓 {passed}/{attempted} 成功，跳过 {skipped} 项（配置已变更、已过期、停用或达到自动补抓上限）；失败保留旧节目。')

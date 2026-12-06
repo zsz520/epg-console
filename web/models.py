@@ -243,6 +243,8 @@ class Channel(models.Model):
             super().save(*args, **kwargs)
             if reset_empty:
                 ChannelEmptyDay.objects.filter(channel=self).delete()
+                CrawlFailure.objects.filter(channel=self,resolved=False).update(
+                    auto_attempts=0,next_retry=timezone.now())
 
 
 class XmltvFeed(models.Model):

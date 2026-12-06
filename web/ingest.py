@@ -22,6 +22,8 @@ def save_programmes(channel, result, date_range=None):
         raise ValueError('前一日衔接数据属于其他频道。')
     dates = {record['program_date'] for record in records}
     with write_transaction():
+        from .channel_state import require_current
+        require_current(channel)
         from .quality import check
         check(channel,records)
         Epg.objects.filter(channel_id=str(channel.pk), program_date__in=dates).delete()

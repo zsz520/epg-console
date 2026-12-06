@@ -215,7 +215,8 @@ def get_epg(channel, dt, func_arg=0, earliest_date=None):
     from web.catalog import parse_mapping_entries
     from django.core.exceptions import ValidationError
     try:
-        mappings=[(source,identifier) for source,identifier in parse_mapping_entries(channel.channel_id) if source in epg_funcs]
+        configured=parse_mapping_entries(channel.channel_id)
+        mappings=[(source,identifier) for source,identifier in configured if source in epg_funcs]
     except ValidationError as exc:
         return {'success':0,'epgs':[],'msg':str(exc),'ban':0,'source':channel.source}
     primary=channel.source
@@ -226,6 +227,10 @@ def get_epg(channel, dt, func_arg=0, earliest_date=None):
     only=os.getenv('EPG_SOURCE_ONLY')
     if only:
         sources=[pair for pair in mappings if pair[0]==only]
+    requested=([pair for pair in configured if pair[0]==only] if only else configured
+               if opts['fallback'] else [pair for pair in configured if pair[0]==primary])
+    unavailable=list(dict.fromkeys(source for source,_ in requested if source not in epg_funcs))
+    missing_primary=not only and not any(source==primary for source,_ in configured)
     if not sources:
         return {'success':0,'epgs':[],'msg':'主来源未配置或未注册，且没有可用备用来源。','ban':0,'source':primary}
     ret={'success':0,'epgs':[],'msg':'没有可用节目。','ban':0,'source':primary}
@@ -262,7 +267,13 @@ def get_epg(channel, dt, func_arg=0, earliest_date=None):
             return ret
     if not ret.get('epgs'):
         ret = {**ret, 'success': 0}
-    return {**ret, 'all_sources_empty':not only and bool(empty_results) and all(empty_results)}
+        if unavailable or missing_primary:
+            problems=[]
+            if unavailable:problems.append('已配置来源未注册：'+', '.join(unavailable))
+            if missing_primary:problems.append('主来源缺少来源 ID：'+str(primary or '未配置'))
+            ret={**ret,'error_category':'config',
+                 'msg':'；'.join([str(ret.get('msg') or ''),*problems])}
+    return {**ret, 'all_sources_empty':not only and not unavailable and not missing_primary and bool(empty_results) and all(empty_results)}
 
 
 # 生成某个分类的XML(所有、央视及卫视、地方、海外）

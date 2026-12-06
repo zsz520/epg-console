@@ -175,6 +175,8 @@ def main(pk):
                     if any(key==source for key,_ in parse_mapping_entries(channel.channel_id))
                 ])
             channels=list(channels)
+            channel_snapshots={channel.pk:channel for channel in channels}
+            from .channel_state import ChannelConfigurationChanged,require_current
             jobs=[]
             job_keys=[]
             from datetime import timedelta
@@ -201,26 +203,28 @@ def main(pk):
                         jobs.append((job_source,f'{channel.name} · {target_date}',
                             channel_job(channel.pk,run_date,target_date,output,config.task_timeout_seconds,env)))
                         job_keys.append((channel.pk,target_date))
+            def fail_result(channel,target_date,reason):
+                from .failures import failed
+                if failed(channel,target_date,reason) is False:
+                    raise ChannelConfigurationChanged('频道抓取配置已变更，旧失败结果已跳过。')
             def save_result(index,label,result,error,elapsed):
                 if index>=len(job_keys):
                     return
                 channel_id,target_date=job_keys[index]
-                channel=Channel.objects.filter(pk=channel_id,ineed=1,has_epg=1).first()
-                if channel is None:return
+                channel=channel_snapshots[channel_id]
+                require_current(channel)
                 if not isinstance(result,dict):
-                    from .failures import failed
-                    failed(channel,target_date,error or '频道抓取进程未返回有效结果。')
+                    fail_result(channel,target_date,error or '频道抓取进程未返回有效结果。')
                     return
                 if result.get('ban')==1:
-                    from .failures import failed
-                    failed(channel,target_date,result.get('msg') or '来源持续拒绝请求。')
+                    fail_result(channel,target_date,result.get('msg') or '来源持续拒绝请求。')
                     return
                 if result.get('worker_error'):
-                    from .failures import failed
-                    failed(channel,target_date,result.get('msg') or '频道抓取进程执行异常。')
+                    fail_result(channel,target_date,result.get('msg') or '频道抓取进程执行异常。')
                     return
                 from .empty_channels import record
-                record(channel,target_date,result)
+                if record(channel,target_date,result) is False:
+                    raise ChannelConfigurationChanged('频道抓取配置已变更，旧结果已跳过。')
                 if result.get('epgs'):
                     try:
                         if not isinstance(result.get('last_program_date'),datetime.date):
@@ -232,18 +236,24 @@ def main(pk):
                         saved=(save_programmes(channel,result,date_range=(target_date,target_date))
                                if daily_full else save_programmes(channel,result))
                         print(f'{label} 来源 {result.get("source")}：已保存 {saved} 条节目。',flush=True)
+                    except ChannelConfigurationChanged:
+                        raise
                     except Exception as exc:
-                        from .failures import failed
-                        failed(channel,target_date,exc)
+                        fail_result(channel,target_date,exc)
                         print(f'{label} 保存失败，已保留原数据：{exc}',flush=True)
                 else:
-                    from .failures import failed
-                    failed(channel,target_date,result.get('msg') or '所有来源均未返回节目。')
+                    fail_result(channel,target_date,result.get('msg') or '所有来源均未返回节目。')
             write_errors=[]
+            skipped_results=[]
             def safe_save_result(index,label,result,error,elapsed):
                 from django.db import DatabaseError
                 try:
                     save_result(index,label,result,error,elapsed)
+                except ChannelConfigurationChanged as exc:
+                    channel_id,target_date=job_keys[index]
+                    skipped_results.append({'channel_id':channel_id,'date':target_date.isoformat(),
+                                            'status':'skipped','message':str(exc)})
+                    print(f'{label}：{exc}',flush=True)
                 except DatabaseError as exc:
                     from .observability import clean_reason
                     reason=clean_reason(exc)
@@ -272,9 +282,11 @@ def main(pk):
             from .models import CrawlFailure
             failures=CrawlFailure.objects.filter(channel_id__in=ids,resolved=False,
                 last_failed__gte=task.started_at or task.created_at,program_date__gte=timezone.localdate()).count()+len(write_errors)
-            Task.objects.filter(pk=pk).update(status='success' if covered == len(ids) else ('partial' if covered or not ids else 'failed'),
-                summary=f'已生成 XML；今日 {covered}/{len(ids)} 个启用频道有节目数据。本轮失败项 {failures} 个，可在维护中心补抓。XMLTV 频道读取已有本地快照，文件更新请提交独立任务。')
-            if failures:Task.objects.filter(pk=pk).update(status='partial' if covered else 'failed',details=write_errors)
+            status='success' if covered==len(ids) else ('partial' if covered or not ids else 'failed')
+            if skipped_results:status='partial'
+            if failures:status='partial' if covered or skipped_results else 'failed'
+            Task.objects.filter(pk=pk).update(status=status,details=write_errors+skipped_results,
+                summary=f'已生成 XML；今日 {covered}/{len(ids)} 个启用频道有节目数据。本轮失败项 {failures} 个，配置已变更跳过 {len(skipped_results)} 项。失败可在维护中心补抓，跳过项请按新配置重新抓取。XMLTV 频道读取已有本地快照，文件更新请提交独立任务。')
         else:
             from utils.general import xmlinfo
             for sort in xmlinfo:

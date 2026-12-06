@@ -26,8 +26,11 @@ def record(channel, day, result):
     if not options()['auto_disable_empty_channels'] or day != timezone.localdate():
         return
     with write_transaction():
+        from .channel_state import is_current
+        if not is_current(channel):return False
         ChannelEmptyDay.objects.update_or_create(channel_id=channel.pk, day=day,
             defaults={'confirmed_empty': bool(result.get('all_sources_empty'))})
+    return True
 
 
 def evaluate(today=None):
