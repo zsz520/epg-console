@@ -19,7 +19,7 @@ def candidates(now=None):
     old=now-datetime.timedelta(days=opts['cleanup_log_days'])
     finished=set(Task.objects.filter(finished_at__lt=old,status__in=['success','partial','failed','cancelled']).values_list('pk',flat=True))
     for p in (root/'tasks').glob('*'):
-        match=re.fullmatch(r'(\d+)(?:-[\w]+)?\.(?:log|json)',p.name)
+        match=re.fullmatch(r'(\d+)(?:-[\w-]+)?\.(?:log|json)',p.name)
         if match and int(match[1]) in finished:add(p)
     cutoff=(now-datetime.timedelta(days=opts['cleanup_cache_days'])).timestamp()
     for p in (root/'source-previews').glob('*.json'):

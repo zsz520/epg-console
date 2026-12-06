@@ -12,7 +12,6 @@ from crawl.spiders import epg_source
 if __name__ == '__main__':
     source = sys.argv[1]
     started = time.monotonic()
-    from .observability import observe
     print(f'正在获取来源：{source}', flush=True)
     try:
         rows = epg_source[source]()

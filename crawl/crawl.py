@@ -198,6 +198,7 @@ def crawl_channel(channel_id, run_date, target_date):
         legacy['daily_first_full_refresh']
         and config.last_daily_full_refresh!=run_date
         and not os.getenv('EPG_SOURCE_ONLY')
+        and not os.getenv('EPG_CHANNEL_IDS')
     ) else None
     try:
         return get_epg(channel,target_date,earliest_date=earliest_date)

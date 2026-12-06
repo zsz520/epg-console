@@ -159,7 +159,6 @@ def main(pk):
         if task.kind == 'epg':
             from django.utils import timezone
             from .models import Channel, Epg, RuntimeConfig
-            from .options import apply_legacy
             from .source_concurrency import run_jobs,channel_job
             run_date=timezone.localdate()
             config=get_config()

@@ -1,5 +1,4 @@
 import datetime
-import re
 from django.utils import timezone
 from .models import CrawlFailure,Task
 from .db_retry import retry_sqlite_busy, write_transaction
@@ -8,7 +7,8 @@ from .db_retry import retry_sqlite_busy, write_transaction
 @retry_sqlite_busy
 def failed(channel,day,reason):
     from .options import options
-    reason=re.sub(r'https?://\S+','[来源接口]',str(reason))[:700]
+    from .observability import clean_reason
+    reason=clean_reason(reason)
     with write_transaction():
         row,_=CrawlFailure.objects.get_or_create(channel=channel,program_date=day)
         if row.resolved:row.auto_attempts=0;row.attempts=0
@@ -39,17 +39,35 @@ def run(task):
     from utils.general import xmlinfo
     from .options import options
     from django.db.models import F
+    from django.db import DatabaseError
+    from .observability import clean_reason
     requested=task.params.get('failure_ids',[])
-    if not isinstance(requested,list) or len(requested)>10000:raise ValueError('补抓范围无效。')
-    ids=list(eligible().filter(pk__in=requested).values_list('pk',flat=True))
-    passed=0
+    if (not isinstance(requested,list) or len(requested)>10000
+            or any(type(pk) is not int or pk<1 for pk in requested)):
+        raise ValueError('补抓范围无效。')
+    requested=list(dict.fromkeys(requested))
+    opts=options()
+    rows=eligible().filter(pk__in=requested)
+    if task.params.get('automatic'):
+        rows=rows.filter(auto_attempts__lt=opts['failure_retry_rounds'])
+    ids=list(rows.order_by('pk').values_list('pk',flat=True))
+    passed=attempted=0
+    skipped=len(requested)-len(ids)
+    write_errors=[]
     for pk in ids:
         row=eligible().select_related('channel').filter(pk=pk).first()
-        if not row:continue
-        if task.params.get('automatic'):
-            if row.auto_attempts>=options()['failure_retry_rounds']:continue
-            CrawlFailure.objects.filter(pk=pk).update(auto_attempts=F('auto_attempts')+1)
+        if not row:
+            skipped+=1
+            continue
+        attempted+=1
         try:
+            if task.params.get('automatic'):
+                claimed=CrawlFailure.objects.filter(pk=pk,resolved=False,
+                    auto_attempts__lt=opts['failure_retry_rounds']).update(auto_attempts=F('auto_attempts')+1)
+                if not claimed:
+                    skipped+=1
+                    attempted-=1
+                    continue
             today=timezone.localdate()
             result=get_epg(row.channel,row.program_date,earliest_date=today)
             if not result.get('epgs'):
@@ -58,11 +76,19 @@ def run(task):
                 raise ValueError(result.get('msg') or '所有来源均未返回节目。')
             save_programmes(row.channel,result,date_range=(row.program_date,row.program_date))
             passed+=1
-        except Exception as exc:failed(row.channel,row.program_date,exc)
+        except Exception as exc:
+            try:
+                failed(row.channel,row.program_date,exc)
+            except DatabaseError as error:
+                reason=clean_reason(error)
+                write_errors.append({'channel_id':row.channel_id,'date':row.program_date.isoformat(),
+                                     'error':reason,'fetch_error':clean_reason(exc)})
+                print(f'频道 {row.channel_id} 补抓失败记录未能写入，继续其他频道：{reason}',flush=True)
     if passed:
         from .xml_output import compress_xml
         for group in xmlinfo:
             _,filename=gen_xml(group)
             compress_xml(filename)
-    Task.objects.filter(pk=task.pk).update(status='success' if passed==len(ids) else ('partial' if passed else 'failed'),
-        summary=f'失败项补抓 {passed}/{len(ids)} 成功；已过期或停用频道自动跳过，失败保留旧节目。')
+    Task.objects.filter(pk=task.pk).update(status='success' if passed==attempted else ('partial' if passed else 'failed'),
+        details=write_errors,
+        summary=f'失败项补抓 {passed}/{attempted} 成功，跳过 {skipped} 项（已过期、停用或达到自动补抓上限）；失败保留旧节目。')

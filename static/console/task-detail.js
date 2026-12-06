@@ -6,10 +6,11 @@
   const resultLine=result=>{
     const line=document.createElement('div');line.className='task-result-row';
     if(result.backup){line.textContent=`完整备份：${result.backup}，可到维护中心下载。`;return line;}
-    const name=result.name || result.source || (result.feed_id ? `XMLTV #${result.feed_id}` : '来源');
-    line.textContent=[name,labels[result.status] || result.status || '等待结果',
+    const name=result.name || result.source || (result.channel_id ? `频道 #${result.channel_id}` : result.feed_id ? `XMLTV #${result.feed_id}` : '来源');
+    line.textContent=[name,result.date || '',labels[result.status] || result.status || (result.error ? '失败' : '等待结果'),
       result.total!=null ? `${result.total} 个频道` : '',
-      result.attempts!=null ? `尝试 ${result.attempts} 次` : '',result.message || '',result.error || ''].filter(Boolean).join(' · ');
+      result.attempts!=null ? `尝试 ${result.attempts} 次` : '',result.message || '',result.error || '',
+      result.fetch_error ? `抓取原因：${result.fetch_error}` : ''].filter(Boolean).join(' · ');
     if(Array.isArray(result.feeds)){
       const list=document.createElement('div');list.className='task-feed-results';
       list.append(...result.feeds.map(resultLine));line.append(list);

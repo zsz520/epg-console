@@ -14,6 +14,11 @@ from django.conf import settings
 from django.utils import timezone
 
 
+def _valid_result(result):
+    return (isinstance(result,dict) and result.get('status') in ('success','empty','error','timeout')
+            and isinstance(result.get('programmes'),list))
+
+
 def run_preview(params, timeout=15):
     process = subprocess.Popen([sys.executable, '-m', 'web.preview_runner'], stdin=subprocess.PIPE,
         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
@@ -29,10 +34,10 @@ def run_preview(params, timeout=15):
         return {'status': 'error', 'count': 0, 'programmes': [], 'message': '来源预览未正常返回。'}
     try:
         result = json.loads(output)
-        if result.get('status') not in ('success', 'empty', 'error') or not isinstance(result.get('programmes'), list):
+        if not _valid_result(result):
             raise ValueError
         return result
-    except (ValueError, AttributeError):
+    except ValueError:
         return {'status': 'error', 'count': 0, 'programmes': [], 'message': '来源预览返回格式异常。'}
 
 
@@ -85,6 +90,7 @@ def preview(source, identifier, name, force=False, date=None):
     if not force:
         try:
             result = json.loads(filename.read_text())
+            if not _valid_result(result):raise ValueError('无效预览缓存')
             ttl = opts['preview_cache_seconds'] if result.get('status') == 'success' else opts['preview_error_cache_seconds']
             if 0 <= time.time() - filename.stat().st_mtime < ttl:
                 return {**result, 'cached': True}

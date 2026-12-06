@@ -2,7 +2,6 @@
 import concurrent.futures
 import datetime
 import json
-from pathlib import Path
 from contextlib import ExitStack
 import subprocess
 import sys
@@ -50,7 +49,7 @@ def run_jobs(jobs,timeout,on_result=None,*,source_limit=None):
     source_limit=max(1,min(MAX_WORKERS,int(source_limit)))
     # Freeze both levels at task start; later settings edits affect the next task.
     waiting=iter([(source,iter(rows),source_workers(source)) for source,rows in grouped.items()])
-    # Only keep one source-sized batch of results in memory. Callbacks execute
+    # Only keep active workers' results in memory. Callbacks execute
     # in this caller's thread immediately, so partial success survives a timeout
     # and SQLite ingestion is never performed by the network worker threads.
     with ExitStack() as stack:
@@ -95,16 +94,18 @@ def run_jobs(jobs,timeout,on_result=None,*,source_limit=None):
 def catalog_job(source,result_file,timeout,env=None):
     def operation():
         result_file.unlink(missing_ok=True)
-        completed=_command([sys.executable,'-m','web.catalog_runner',source,str(result_file)],timeout,env)
-        if not result_file.exists():
-            raise ValueError(f'来源执行失败（{source} 未返回结果，退出码 {completed.returncode}），详情见运行日志。')
-        payload=json.loads(result_file.read_text(encoding='utf-8'))
-        if not isinstance(payload,dict):
-            raise ValueError('来源执行结果格式异常。')
-        if completed.returncode or payload.get('status')=='failed':
-            raise ValueError(payload.get('error') or '来源执行失败。')
-        result_file.unlink(missing_ok=True)
-        return payload
+        try:
+            completed=_command([sys.executable,'-m','web.catalog_runner',source,str(result_file)],timeout,env)
+            if not result_file.exists():
+                raise ValueError(f'来源执行失败（{source} 未返回结果，退出码 {completed.returncode}），详情见运行日志。')
+            payload=json.loads(result_file.read_text(encoding='utf-8'))
+            if not isinstance(payload,dict):
+                raise ValueError('来源执行结果格式异常。')
+            if completed.returncode or payload.get('status')=='failed':
+                raise ValueError(payload.get('error') or '来源执行失败。')
+            return payload
+        finally:
+            result_file.unlink(missing_ok=True)
     return operation
 
 
@@ -112,14 +113,18 @@ def channel_job(channel_id,run_date,target_date,output,timeout,env=None):
     def operation():
         def run_once(path):
             path.unlink(missing_ok=True)
-            _command([sys.executable,'-m','crawl.channel_runner',str(channel_id),run_date.isoformat(),target_date.isoformat(),str(path)],timeout,env)
-            if not path.exists():
-                raise ValueError(f'频道 {channel_id} 抓取进程未返回结果。')
-            payload=json.loads(path.read_text(encoding='utf-8'))
-            if not isinstance(payload,dict) or not isinstance(payload.get('result'),dict):
-                raise ValueError(f'频道 {channel_id} 抓取结果格式异常。')
-            path.unlink(missing_ok=True)
-            return _restore_result(payload['result'])
+            try:
+                completed=_command([sys.executable,'-m','crawl.channel_runner',str(channel_id),run_date.isoformat(),target_date.isoformat(),str(path)],timeout,env)
+                if completed.returncode:
+                    raise ValueError(f'频道 {channel_id} 抓取进程异常退出（退出码 {completed.returncode}），详情见运行日志。')
+                if not path.exists():
+                    raise ValueError(f'频道 {channel_id} 抓取进程未返回结果。')
+                payload=json.loads(path.read_text(encoding='utf-8'))
+                if not isinstance(payload,dict) or not isinstance(payload.get('result'),dict):
+                    raise ValueError(f'频道 {channel_id} 抓取结果格式异常。')
+                return _restore_result(payload['result'])
+            finally:
+                path.unlink(missing_ok=True)
         result=run_once(output)
         if result.get('ban')==1:
             result=run_once(output.with_name(output.stem+'-retry'+output.suffix))
