@@ -85,6 +85,15 @@ def revision():
     return hashlib.sha256(json.dumps(rows,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
 
 
+def _integer(value,field):
+    try:
+        number=int(value)
+        if isinstance(value,float) and value!=number:raise ValueError
+    except (ValueError,TypeError,OverflowError):
+        raise ValueError(f'{field} 应为整数。') from None
+    return number
+
+
 def validate_rows(rows,mode):
     if mode not in ('merge','local'):raise ValueError('导入方式无效。')
     result=[];seen=set();targets=set()
@@ -95,7 +104,7 @@ def validate_rows(rows,mode):
             if not identity or identity in seen:raise ValueError('tvg-id 为空或在文件中重复。')
             seen.add(identity)
             if mode=='local':
-                pk=int(raw.get('id') or 0)
+                pk=_integer(raw.get('id') or 0,'id')
                 current=Channel.objects.filter(pk=pk).first()
                 if not current or raw.get('original_tvg_id')!=current.tvg_id:
                     raise ValueError('本机 ID 或 original_tvg_id 不匹配；迁移请使用按 tvg-id 合并。')
@@ -105,7 +114,7 @@ def validate_rows(rows,mode):
                 if key in raw:
                     value=raw[key]
                     if key in ('has_epg','ineed','recrawl','sort_order'):
-                        value=int(value)
+                        value=_integer(value,key)
                         if value<0 or (key!='sort_order' and value not in (0,1)):raise ValueError(f'{key} 数值无效。')
                     elif value is not None and not isinstance(value,str):raise ValueError(f'{key} 应为文本。')
                     setattr(channel,key,value)

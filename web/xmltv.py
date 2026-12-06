@@ -371,6 +371,8 @@ def get_programmes(channel, value, date):
         raise ValueError('请先更新 XMLTV 来源。')
     database = directory() / feed.snapshot / 'index.sqlite3'
     with closing(sqlite3.connect(f'file:{database}?mode=ro', uri=True)) as db:
+        if not db.execute('SELECT 1 FROM channels WHERE id=?', (external_id,)).fetchone():
+            raise ValueError('XMLTV 频道 ID 无效：当前快照未包含此频道，请检查来源目录。')
         records = list(db.execute('SELECT start,stop,title,description FROM programmes WHERE channel=? AND date=? ORDER BY start', (external_id, date.isoformat())))
         # Missing stops are inferred only when a later programme is actually present.
         next_day = db.execute('SELECT start FROM programmes WHERE channel=? AND date>? ORDER BY start LIMIT 1', (external_id,date.isoformat())).fetchone()
@@ -382,7 +384,10 @@ def get_programmes(channel, value, date):
         epgs.append({'channel_id': channel.pk, 'starttime': datetime.datetime.fromisoformat(start),
             'endtime': datetime.datetime.fromisoformat(stop) if stop else None,
             'title': title, 'desc': desc, 'program_date': date, 'inferred_end': bool(inferred and stop)})
-    return {'success': int(bool(epgs)), 'epgs': epgs, 'msg': 'XMLTV 本地快照', 'ban': 0,
+    message=('XMLTV 本地快照' if epgs else 'XMLTV 最近更新失败，旧快照未提供请求日期的节目。'
+             if feed.last_error else 'XMLTV 本地快照未提供请求日期的节目。')
+    return {'success': int(bool(epgs)), 'epgs': epgs, 'msg': message, 'ban': 0,
+        'empty_confirmed': not epgs and not feed.last_error,
         'origin_updated_at': feed.last_updated.isoformat() if feed.last_updated else '',
         'origin_name': feed.name, 'origin_stale': bool(feed.last_error)}
 
@@ -408,7 +413,9 @@ def refresh_feeds_for_task(task):
             if not output.exists():
                 raise RuntimeError(f'更新进程退出但未返回结果（退出码 {child.returncode}）')
             result = json.loads(output.read_text(encoding='utf-8'))
-            if result.get('status') not in ('success', 'failed') or (child.returncode and result['status'] != 'failed'):
+            if (not isinstance(result,dict) or result.get('status') not in ('success','failed')
+                    or (child.returncode and result['status']!='failed')
+                    or (result['status']=='failed' and not isinstance(result.get('error'),str))):
                 raise RuntimeError('更新进程返回格式异常')
         except subprocess.TimeoutExpired:
             result = {'feed_id': feed.pk, 'status': 'failed', 'error': f'文件更新超过任务中心设置的 {timeout} 秒；已保留原有数据。'}

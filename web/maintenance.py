@@ -11,11 +11,14 @@ from .models import Task,Crawl_log,AutoScheduleState
 def candidates(now=None):
     from .options import options
     now=now or timezone.now();opts=options();root=Path(settings.DATA_DIR).resolve();result=[]
-    def add(path):
-        if path.is_symlink() or not path.is_file():return
-        try:path.resolve().relative_to(root)
-        except ValueError:return
-        stat=path.stat();result.append({'path':str(path.relative_to(root)),'size':stat.st_size,'mtime':stat.st_mtime_ns})
+    def add(path,before=None):
+        try:
+            if path.is_symlink() or not path.is_file():return
+            path.resolve().relative_to(root)
+            stat=path.stat()
+            if before is not None and stat.st_mtime>=before:return
+            result.append({'path':str(path.relative_to(root)),'size':stat.st_size,'mtime':stat.st_mtime_ns})
+        except (FileNotFoundError,ValueError):return
     old=now-datetime.timedelta(days=opts['cleanup_log_days'])
     finished=set(Task.objects.filter(finished_at__lt=old,status__in=['success','partial','failed','cancelled']).values_list('pk',flat=True))
     for p in (root/'tasks').glob('*'):
@@ -23,9 +26,9 @@ def candidates(now=None):
         if match and int(match[1]) in finished:add(p)
     cutoff=(now-datetime.timedelta(days=opts['cleanup_cache_days'])).timestamp()
     for p in (root/'source-previews').glob('*.json'):
-        if re.fullmatch(r'[a-f0-9]{64}\.json',p.name) and not p.is_symlink() and p.stat().st_mtime<cutoff:add(p)
+        if re.fullmatch(r'[a-f0-9]{64}\.json',p.name):add(p,before=cutoff)
     for p in (root/'cache'/'tvmao-details').glob('*.json'):
-        if re.fullmatch(r'[a-f0-9]{64}\.json',p.name) and not p.is_symlink() and p.stat().st_mtime<cutoff:add(p)
+        if re.fullmatch(r'[a-f0-9]{64}\.json',p.name):add(p,before=cutoff)
     for pattern in ('epg-full-*.zip','epg-before-upgrade-*.sqlite3'):
         files=sorted((p for p in (root/'backups').glob(pattern) if p.is_file() and not p.is_symlink()),key=lambda p:p.stat().st_mtime,reverse=True)
         for p in files[opts['backup_keep']:]:add(p)
@@ -38,10 +41,12 @@ def execute(plan,cutoff):
     for item in plan:
         if allowed.get(item.get('path'))!=item:continue
         p=root/item['path']
-        if p.is_symlink():continue
-        stat=p.stat()
-        if stat.st_size==item['size'] and stat.st_mtime_ns==item['mtime']:
-            p.unlink();deleted+=1
+        try:
+            if p.is_symlink():continue
+            stat=p.stat()
+            if stat.st_size==item['size'] and stat.st_mtime_ns==item['mtime']:
+                p.unlink();deleted+=1
+        except FileNotFoundError:continue
     rows=Crawl_log.objects.filter(dt__lt=datetime.datetime.fromisoformat(cutoff)).delete()[0]
     return deleted,rows
 

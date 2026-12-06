@@ -25,7 +25,8 @@ def run_preview(params, timeout=15):
     try:
         output, _ = process.communicate(json.dumps(params), timeout=timeout)
     except subprocess.TimeoutExpired:
-        os.killpg(process.pid, signal.SIGKILL)
+        try:os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:pass
         process.communicate()
         from .observability import observe
         observe(params.get('source','unknown'),'epg',False,'来源预览进程超时，需核对网络响应或来源脚本。',elapsed=timeout,category='unknown')
@@ -85,7 +86,7 @@ def preview(source, identifier, name, force=False, date=None):
         try:
             stat=provider.path.stat();revision=[stat.st_mtime_ns,stat.st_size]
         except OSError: pass
-    key = hashlib.sha256(json.dumps(['validated-days-v4',source, identifier, date, version,revision,environment_revision,config.split_midnight,config.fill_programme_gaps,opts],sort_keys=True).encode()).hexdigest()
+    key = hashlib.sha256(json.dumps(['validated-days-v5',source, identifier, name, date, version,revision,environment_revision,config.split_midnight,config.fill_programme_gaps,opts],sort_keys=True).encode()).hexdigest()
     filename = directory / (key + '.json')
     if not force:
         try:
@@ -113,8 +114,14 @@ def preview(source, identifier, name, force=False, date=None):
         result = {**run_preview({'source': source, 'identifier': identifier, 'name': name, 'date': date},timeout=opts['preview_timeout']),
             'date': date, 'fetched_at': timezone.now().isoformat(), 'cached': False}
         temporary = filename.with_name(key + f'.{os.getpid()}.{time.time_ns()}.tmp')
-        temporary.write_text(json.dumps(result, ensure_ascii=False))
-        os.replace(temporary, filename)
+        try:
+            temporary.write_text(json.dumps(result, ensure_ascii=False))
+            os.replace(temporary, filename)
+        except OSError:
+            result['warning']=(result.get('warning','')+' 预览已完成，缓存暂不可写，本次结果未缓存。').strip()
+        finally:
+            try:temporary.unlink(missing_ok=True)
+            except OSError:pass
         return result
     finally:
         slot.close()

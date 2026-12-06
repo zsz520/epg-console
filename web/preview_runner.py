@@ -57,7 +57,9 @@ def main():
         programmes = normalize(result, date)
         message = str(result.get('msg') or '该来源未返回当天节目。')
         message = re.sub(r'https?://\S+', '[接口地址]', message)[:300]
-        response = {'status': 'success' if programmes else 'empty', 'count': len(programmes),
+        from .empty_channels import is_empty_result
+        status='success' if programmes else ('empty' if is_empty_result(result) else 'error')
+        response = {'status': status, 'count': len(programmes),
             'real_count':sum(not row['gap_filler'] for row in programmes),
             'filled_count':sum(row['gap_filler'] for row in programmes),
             'programmes': programmes[:opts['preview_rows']], 'truncated': len(programmes) > opts['preview_rows'], 'limit':opts['preview_rows'], 'warning':warning,

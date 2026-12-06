@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 import fcntl
-from django.db import close_old_connections
+from django.db import close_old_connections, connection
 from django.utils import timezone
 from .models import Task
 from .runtime_config import get_config
@@ -34,7 +34,10 @@ def enqueue(kind, source='', user=None, params=None):
         # A web thread can hold an idle SQLite connection from an earlier
         # request. Refresh it after acquiring the cross-process lock so every
         # caller evaluates deduplication against the latest committed state.
-        close_old_connections()
+        # Closing a caller-owned transaction marks it unusable on file-backed
+        # SQLite. Keep it alive so enqueue commits or rolls back with the caller.
+        if not connection.in_atomic_block:
+            close_old_connections()
         selection_key = {'xmltv':'feed_ids', 'catalog':'sources'}.get(kind, 'channel_ids')
         explicit_all = kind == 'catalog' and (params or {}).get('all_sources')
         if kind in ('epg', 'catalog', 'xmltv') and not source and not (params or {}).get(selection_key) and not explicit_all:

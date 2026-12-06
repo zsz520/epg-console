@@ -12,6 +12,7 @@ RUN grep -vi '^Django==' /tmp/requirements.txt > /tmp/requirements-base.txt \
     && mkdir -p /data /app/download && chown -R epg:epg /data /app
 COPY --chown=epg:epg . /app
 RUN DJANGO_SECRET_KEY=build-only-not-used-at-runtime EPG_DATABASE_PATH=:memory: python manage.py makemigrations --check --dry-run \
+    && DJANGO_SECRET_KEY=build-only-not-used-at-runtime EPG_DATABASE_PATH=:memory: python manage.py test web --noinput \
     && DJANGO_SECRET_KEY=build-only-not-used-at-runtime EPG_DATABASE_PATH=:memory: python manage.py collectstatic --noinput
 # Entrypoint initializes bind-mount directories and drops to UID/GID 10001.
 USER root
