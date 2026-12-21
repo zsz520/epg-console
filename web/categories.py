@@ -35,11 +35,17 @@ def navigation(request):
     public_names=set(counts)
     if show_empty:
         public_names.update(('央视','卫视','数字付费'))
+    ordered_names=sorted(public_names,key=lambda name:(GROUPS.index(name) if name in GROUPS else len(GROUPS),name))
     public_items=[{'label':name,'count':counts[name],'url':'/?'+urlencode({'sort':name}),
                    'active':selected_sort==name or any(key==selected_key and name in names for key,_,names in PRESETS)}
-                  for name in sorted(public_names,key=lambda name:(GROUPS.index(name) if name in GROUPS else len(GROUPS),name))]
+                  for name in ordered_names]
+    admin_items=[{'label':name,'count':counts[name],
+                  'url':reverse('admin:web_channel_changelist')+'?'+urlencode({'sort__exact':name}),
+                  'active':selected_sort==name or any(key==selected_key and name in names for key,_,names in PRESETS)}
+                 for name in ordered_names]
     return {'category_navigation': items, 'local_categories': local, 'category_all_active': not selected_key and not selected_sort,
-            'all_channel_count': len(values),'public_categories':public_items}
+            'all_channel_count': len(values),'public_categories':public_items,
+            'display_categories':public_items if public else admin_items}
 
 
 def filter_category(queryset, category='', sort=''):
