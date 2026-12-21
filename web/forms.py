@@ -1,7 +1,7 @@
 from django import forms
 from django.core.exceptions import ValidationError
 from .models import Channel, Channel_list, RuntimeConfig, XmltvFeed
-from .catalog import combine, parse_mapping_entries, mapping_text, mapping_choices, mapping_choice_key, SOURCE_NAMES
+from .catalog import combine, parse_mapping_entries, mapping_text, mapping_choices, mapping_choice_key, mapping_key, SOURCE_NAMES
 
 
 def configure_primary_source(form, mapping, explain=True):
@@ -314,6 +314,28 @@ class ChannelForm(forms.ModelForm):
         required=False, widget=CatalogPicker,
         help_text='可选择多个来源和不同 XMLTV 文件；按标签顺序抓取。相同脚本来源或同一 XMLTV 文件的不同频道 ID 需确认替换。')
 
+    def _catalog_rows_for_mapping(self, mapping, rows):
+        """Drop stale directory selections after a manual source-ID edit.
+
+        The picker submits hidden directory row IDs as well as the editable
+        mapping textarea. When the textarea is changed directly, old hidden
+        rows must not be merged back into the new mapping. The picker itself
+        keeps the textarea synchronized, so rows matching the new mapping are
+        still accepted and new directory selections continue to work.
+        """
+        if not self.is_bound:
+            return rows
+        posted = (self.data.get(self.add_prefix('channel_id'), '') or '').strip()
+        original = (self.instance.channel_id or '').strip()
+        if posted == original:
+            return rows
+        # mapping_key intentionally collapses script-source IDs for conflict
+        # detection. Here we need exact IDs so an old `<cctv:...>` row cannot
+        # survive after the user manually replaces it with a new ID.
+        allowed = set(mapping)
+        return [row for row in rows
+                if (row.source, row.out_channel_id) in allowed]
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         try:
@@ -321,7 +343,8 @@ class ChannelForm(forms.ModelForm):
             if self.is_bound:
                 key = self.add_prefix('catalog_entries')
                 ids = self.data.getlist(key) if hasattr(self.data, 'getlist') else self.data.get(key, [])
-                mapping = combine(mapping, Channel_list.objects.filter(pk__in=ids, is_alive=True))
+                rows = list(Channel_list.objects.filter(pk__in=ids, is_alive=True))
+                mapping = combine(mapping, self._catalog_rows_for_mapping(mapping, rows))
         except (ValidationError, ValueError, TypeError):
             mapping = []
         configure_primary_source(self, mapping)
@@ -350,7 +373,8 @@ class ChannelForm(forms.ModelForm):
         cleaned = super().clean()
         rows = list(cleaned.get('catalog_entries') or [])
         try:
-            mapping = combine(parse_mapping_entries(cleaned.get('channel_id', '')), rows)
+            mapping = parse_mapping_entries(cleaned.get('channel_id', ''))
+            mapping = combine(mapping, self._catalog_rows_for_mapping(mapping, rows))
             mapping, provider = select_primary(mapping, cleaned.get('source'))
             cleaned['channel_id'] = mapping_text(mapping)
             cleaned['source'] = provider
