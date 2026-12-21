@@ -44,6 +44,18 @@ DIYP、Web API 可分别关闭；后台预览不受这两个开关影响。右�
 
 外置来源放入 `data/sources/`，写法见 [新增来源模板说明](新增来源模板说明.md)。
 
+## 外观设计参考
+
+前台与后台的视觉布局参考了以下 GitHub 开源项目：
+
+| 项目 | 参考内容 | 许可证 |
+| --- | --- | --- |
+| [Tabler](https://github.com/tabler/tabler) | 后台整体布局、紧凑数据表格、统计卡片与状态标签 | MIT |
+| [shadcn-admin](https://github.com/satnaing/shadcn-admin) | 侧栏导航、表单层次、边框与浅色／深色主题一致性 | MIT |
+| [Flowbite Admin Dashboard](https://github.com/themesberg/flowbite-admin-dashboard) | 工具栏、筛选弹窗、设置分区及手机导航抽屉 | MIT |
+
+本项目根据 EPG 频道、节目、来源和任务管理需求重新组织界面，仅参考上述项目的视觉与交互思路；没有引入它们的 React、Tailwind 或 Bootstrap 框架，也没有复制其整套模板。实际页面继续使用 Django 模板及本地 CSS、JavaScript、SVG 资源，无外部 CDN 依赖。
+
 ## 升级
 
 备份 `data` 后执行上面的两条部署命令，浏览器强制刷新即可。已有账号、设置和来源文件保留。
