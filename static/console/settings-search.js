@@ -13,6 +13,8 @@ document.addEventListener('DOMContentLoaded',()=>{
         field.hidden=!show;if(show){count++;visible++;}
       });
       section.hidden=count===0;
+      const link=document.querySelector(`.settings-section-nav a[href="#${section.id}"]`);
+      if(link)link.hidden=count===0;
     });
     document.querySelector('.settings-search-status').textContent=`显示 ${visible} 项设置`;
   };

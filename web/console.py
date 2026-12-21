@@ -12,7 +12,7 @@ from django.urls import path
 from django.utils import timezone
 from .catalog import SOURCE_NAMES, import_catalog
 from crawl.source_registry import registry as source_registry
-from .models import Channel, Channel_list, Epg, Task
+from .models import Channel, Channel_list, Epg, Task, SourceHealth
 from .tasks import enqueue
 
 
@@ -202,7 +202,15 @@ class ConsoleSite(AdminSite):
         heartbeat = Path(settings.DATA_DIR) / 'worker-heartbeat'
         worker_alive = heartbeat.exists() and timezone.now().timestamp() - heartbeat.stat().st_mtime < 30
         today = timezone.localdate()
+        from .options import options
+        health = []
+        if request.user.has_perm('web.view_sourcehealth'):
+            for metric in SourceHealth.objects.order_by('-checked_at')[:5]:
+                health.append({'name': SOURCE_NAMES.get(metric.source_id, metric.source_id), 'metric': metric})
         context = {
+            'source_count': len([key for key in SOURCE_NAMES if key != 'xmltv']),
+            'source_concurrency': options()['source_concurrency'],
+            'recent_source_health': health,
             'channel_count': Channel.objects.count(),
             'enabled_count': Channel.objects.filter(ineed=1, has_epg=1).count(),
             'catalog_count': Channel_list.objects.filter(is_alive=True).count(),

@@ -1,7 +1,7 @@
 {% extends "admin/base.html" %}{% load static %}
 {% block title %}{{ title }} · {{ site_title }}{% endblock %}
 {% block dark-mode-vars %}<link rel="stylesheet" href="{% static 'admin/css/dark_mode.css' %}">{% include 'partials/theme_init.html' %}{% endblock %}
-{% block responsive %}{{ block.super }}<link rel="stylesheet" href="{% static 'console/components.css' %}"><link rel="stylesheet" href="{% static 'console/design.css' %}">{% include 'partials/theme_assets.html' %}<link rel="stylesheet" href="{% static 'console/layout.css' %}">{% endblock %}
+{% block responsive %}{{ block.super }}<link rel="stylesheet" href="{% static 'console/components.css' %}"><link rel="stylesheet" href="{% static 'console/design.css' %}">{% include 'partials/theme_assets.html' %}<link rel="stylesheet" href="{% static 'console/layout.css' %}"><link rel="stylesheet" href="{% static 'console/workbench.css' %}"><script src="{% static 'console/interface.js' %}" defer></script>{% endblock %}
 {% block bodyclass %}{{ block.super }} epg-app epg-admin{% endblock %}
 {% block branding %}<a class="brand" href="{% url 'admin:index' %}"><span class="brand-mark"><img src="{% static 'console/epg-icon.svg' %}" width="36" height="36" alt=""></span><span>{{ site_header }}<small>频道 · 来源 · 节目单</small></span></a>{% endblock %}
 {% block extrahead %}{{ block.super }}{% include 'partials/favicon.html' %}{% if user.is_staff or user.is_superuser %}<meta name="epg-csrf-url" content="{% url 'admin:csrf-token' %}"><script src="{% static 'console/csrf-refresh.js' %}" defer></script><script src="{% static 'console/navigation.js' %}" defer></script>{% endif %}{% endblock %}

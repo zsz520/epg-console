@@ -10,8 +10,8 @@ html[data-theme="dark"] .epg-theme-sun { display:block; }
 html[data-theme="dark"] .epg-theme-moon { display:none; }
 html[data-theme="dark"] {
   color-scheme:dark;
-  --epg-bg:#0c1322; --epg-surface:#141f31; --epg-text:#e9eef7; --epg-muted:#9eacc2;
-  --epg-border:#2a3a52; --epg-soft:#19263a; --epg-blue:#5878f1; --epg-blue-hover:#7892ff; --epg-blue-soft:#1d3155;
+  --epg-bg:#0d1422; --epg-surface:#151f30; --epg-text:#e6edf8; --epg-muted:#9baac0; --epg-hover:#1b2940;
+  --epg-border:#29374c; --epg-soft:#111b2b; --epg-blue:#7da1ff; --epg-blue-hover:#9db8ff; --epg-blue-soft:#202f50;
   --epg-danger:#ef6373; --epg-success:#56c8a9; --epg-warning:#e7b85f;
   --epg-shadow:0 1px 2px rgb(0 0 0 / 18%),0 12px 36px rgb(0 0 0 / 18%);
   --epg-shadow-hover:0 2px 5px rgb(0 0 0 / 24%),0 18px 48px rgb(0 0 0 / 28%);

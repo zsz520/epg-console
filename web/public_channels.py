@@ -89,6 +89,7 @@ def render_channel(request, channel, day, records, empty_message=''):
         'channel':channel,'selected_day':day,'date_tabs':date_tabs,'siblings':siblings,
         'sibling_group':group,'epgs':records,'programme_count':len(records),
         'source':SOURCE_NAMES.get(source,source),
+        'on_air_programme':next((row for row in records if row['on_air']), None),
         'empty_message':empty_message or '该日期暂无已采集节目，可切换其他日期。',
         'title':f'{channel.name} · {day.isoformat()}',
     })

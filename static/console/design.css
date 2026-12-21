@@ -1,11 +1,11 @@
 /* Shared visual system for Django admin, console screens, public pages and dialogs. */
 :root,html[data-theme="light"],html[data-theme="dark"] {
   color-scheme:light;
-  --epg-bg:#f4f6fa; --epg-surface:#fff; --epg-text:#172033; --epg-muted:#647084;
-  --epg-border:#e2e7ef; --epg-soft:#f7f9fc; --epg-blue:#315be8; --epg-blue-hover:#2549c7;
-  --epg-blue-soft:#edf2ff; --epg-danger:#d43c4c; --epg-success:#16856a; --epg-warning:#a66711;
-  --epg-radius:16px; --epg-radius-sm:10px;
-  --epg-shadow:0 1px 2px rgb(23 32 51 / 3%),0 10px 32px rgb(23 32 51 / 5%);
+  --epg-bg:#f5f7fb; --epg-surface:#fff; --epg-text:#19283d; --epg-muted:#63738a; --epg-hover:#f2f5fa;
+  --epg-border:#e2e8f0; --epg-soft:#f8fafc; --epg-blue:#3167e3; --epg-blue-hover:#2457cc;
+  --epg-blue-soft:#edf3ff; --epg-danger:#d43c4c; --epg-success:#16856a; --epg-warning:#a66711;
+  --epg-radius:12px; --epg-radius-sm:7px;
+  --epg-shadow:0 2px 5px rgb(31 53 83 / 2%),0 8px 24px rgb(31 53 83 / 2%);
   --epg-shadow-hover:0 2px 4px rgb(23 32 51 / 4%),0 16px 40px rgb(23 32 51 / 8%);
   --primary:var(--epg-blue); --secondary:var(--epg-text); --accent:var(--epg-blue-soft);
   --body-bg:var(--epg-bg); --body-fg:var(--epg-text); --body-quiet-color:var(--epg-muted);

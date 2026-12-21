@@ -1,0 +1,4 @@
+{% if public_ui.show_downloads %}<section class="side-card subscriptions" id="downloads"><div class="panel-head"><h2>{{ public_ui.download_title }}</h2>{% include 'partials/icon.html' with name='download' %}</div>{% if public_ui.download_note %}<p>{{ public_ui.download_note|linebreaksbr }}</p>{% endif %}
+{% include 'public/subscription_link.html' with label=public_ui.xml_label address=public_endpoints.xml %}
+{% include 'public/subscription_link.html' with label=public_ui.gzip_label address=public_endpoints.gzip %}
+{% if public_show_help %}{% include 'public/subscription_link.html' with label='DIYP 接口' address=public_endpoints.diyp %}{% endif %}<small>复制地址，在播放器中添加节目单订阅。</small></section>{% endif %}

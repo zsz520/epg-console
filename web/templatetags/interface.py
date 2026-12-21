@@ -1,0 +1,15 @@
+from django import template
+
+register = template.Library()
+
+
+@register.filter
+def navigation_icon(name):
+    return {
+        'Channel': 'tv', 'Channel_list': 'layers', 'Epg': 'list',
+        'TaskWorkspace': 'play', 'XmltvFeed': 'download',
+        'SourceEnvironmentWorkspace': 'code', 'SettingsWorkspace': 'settings',
+        'MaintenanceWorkspace': 'folder', 'LogoWorkspace': 'image',
+        'SourceHealthWorkspace': 'pulse', 'WebAccessWorkspace': 'shield',
+        'ApiAccessKey': 'shield', 'CrawlLog': 'list',
+    }.get(name, 'grid')
