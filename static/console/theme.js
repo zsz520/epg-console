@@ -3,7 +3,7 @@
   const root = document.documentElement;
   const modeKey = 'epg-theme', paletteKey = 'epg-palette';
   const modes = ['auto', 'light', 'dark'];
-  const palettes = {blue:'雾蓝', green:'青竹', purple:'暮紫', amber:'琥珀', slate:'石墨', rose:'蔷薇'};
+  const palettes = {blue:'靛蓝', green:'松绿', purple:'鸢紫', amber:'烟金', slate:'石墨', rose:'莓红'};
   const validMode = value => modes.includes(value);
   const validPalette = value => Object.hasOwn(palettes, value);
   const system = window.matchMedia('(prefers-color-scheme: dark)');

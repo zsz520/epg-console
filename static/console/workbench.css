@@ -204,3 +204,18 @@ html[data-theme="dark"] .epg-app :is(.category-nav,.public-category-grid)>a.acti
 .epg-public .public-summary { position:relative; padding-top:20px; }
 .epg-public .public-summary .public-summary-title { position:absolute; top:0; left:0; font-size:10px; color:var(--epg-muted); }
 .epg-public .site-masthead p.public-stats-note { font-size:11px; margin-top:6px; }
+
+/* Keep task fields readable in narrow panels. */
+.epg-app .task-table { min-width:680px; }
+.epg-app .task-table :is(th,td):nth-child(1) { min-width:120px; }
+.epg-app .task-table :is(th,td):nth-child(2) { min-width:115px; }
+.epg-app .task-table :is(th,td):nth-child(3) { white-space:nowrap; }
+.epg-app .task-table :is(th,td):nth-child(4) { min-width:200px; }
+.epg-app .task-table :is(th,td):nth-child(5) { min-width:105px; white-space:nowrap; }
+@media(max-width:700px) {
+ .epg-app .dashboard-stats .stat { display:block; padding:16px; }
+ .epg-app .dashboard-stats .stat-label { min-height:34px; font-size:12px; }
+ .epg-app .dashboard-stats .stat strong { display:block; margin:9px 0 5px; }
+ .epg-app .dashboard-stats .stat small { display:block; }
+}
+@media(max-width:600px) { .epg-app .work-actions { grid-template-columns:minmax(0,1fr); } }
