@@ -528,6 +528,7 @@ class NotificationTests(TestCase):
         user=get_user_model().objects.create_superuser('notify-admin',password='test')
         with self.captureOnCommitCallbacks(execute=True):queue_test(user)
         with self.assertRaises(ValidationError):queue_test(user)
+        AlertEvent.objects.filter(phase='test').update(next_attempt=self.now)
         self.config.options['notification_enabled']=False;self.config.save()
         with patch('web.tasks.enqueue') as queue:evaluate(self.now+datetime.timedelta(seconds=5));queue.assert_called_once()
 

@@ -7,6 +7,10 @@ import subprocess
 import sys
 
 
+MATCH_TIMEOUT_SECONDS = 5
+ANALYSIS_TIMEOUT_SECONDS = 10
+
+
 def validate_pattern(pattern):
     if not pattern:
         return
@@ -26,7 +30,7 @@ def match_ids(name, patterns):
     try:
         result = subprocess.run([sys.executable, '-I', str(Path(__file__).resolve()), '--match'],
             input=json.dumps([name, patterns]), text=True, encoding='utf-8',
-            capture_output=True, timeout=0.75, check=True)
+            capture_output=True, timeout=MATCH_TIMEOUT_SECONDS, check=True)
         return tuple(json.loads(result.stdout))
     except (subprocess.TimeoutExpired, subprocess.CalledProcessError, OSError, ValueError):
         raise RuntimeError('频道正则匹配超时或执行失败，请检查频道规则。') from None
@@ -43,7 +47,7 @@ def analyse_patterns(names, patterns):
     try:
         result = subprocess.run([sys.executable,'-I',str(Path(__file__).resolve()),'--analyse'],
                                 input=json.dumps([names,patterns]),text=True,encoding='utf-8',
-                                capture_output=True,timeout=3,check=True)
+                                capture_output=True,timeout=ANALYSIS_TIMEOUT_SECONDS,check=True)
         return json.loads(result.stdout)
     except (subprocess.SubprocessError,OSError,ValueError):
         raise RuntimeError('正则体检超时或执行失败。') from None
