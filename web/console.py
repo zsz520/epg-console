@@ -86,7 +86,7 @@ class ConsoleSite(AdminSite):
             path('catalog-changes/',self.admin_view(self.catalog_changes),name='catalog-changes'),
             path('notifications/',self.admin_view(self.notifications),name='notifications'),
             path('access-logs/',self.access_logs,name='access-logs'),
-            path('source-health/',self.source_health,name='source-health'),
+            path('source-health/',csrf_protect(self.source_health),name='source-health'),
             path('csrf-token/',refresh,name='csrf-token'),
             path('source-environments/',csrf_protect(self.source_environment),name='source-environments'),
             path('source-environments/<str:source_id>/',csrf_protect(self.source_environment),name='source-environment-edit'),
@@ -384,6 +384,7 @@ class ConsoleSite(AdminSite):
         import json
         from .catalog import parse_mapping_entries
         from .preview import preview, resolve_date
+        message = '请从已配置来源或来源目录中选择有效频道。'
         try:
             data = json.loads(request.body)
             if not isinstance(data, dict):
@@ -398,7 +399,10 @@ class ConsoleSite(AdminSite):
                 identifier = identifier.strip()
                 name = str(data.get('name') or '自定义频道')[:100]
             elif data.get('catalog_id'):
-                row = get_object_or_404(Channel_list, pk=int(data['catalog_id']), is_alive=True)
+                row = Channel_list.objects.filter(pk=int(data['catalog_id']), is_alive=True).first()
+                if not row:
+                    message = '该来源目录条目已下架，请刷新后从有效目录选择。'
+                    raise ValueError
                 source, identifier, name = row.source, row.out_channel_id, row.out_name
             else:
                 channel = get_object_or_404(Channel, pk=int(data['channel_id']))
@@ -409,9 +413,12 @@ class ConsoleSite(AdminSite):
                 if not identifier or identifier not in matches:
                     raise ValueError
             if source not in SOURCE_NAMES:
+                if source:
+                    message = (f'来源 {str(source)[:40]} 当前未加载，无法预览。'
+                               '请更新频道来源 ID；旧目录可在“来源健康状态”页清理。')
                 raise ValueError
         except (ValueError, TypeError, KeyError, ValidationError):
-            return JsonResponse({'error': '请从已配置来源或来源目录中选择有效频道。'}, status=400)
+            return JsonResponse({'error': message}, status=400)
         kwargs={'date':data['date']} if data.get('date') is not None else {}
         result = preview(source, identifier, name, force=data.get('force') is True, **kwargs)
         return JsonResponse({**result, 'source': source, 'source_name': SOURCE_NAMES[source], 'identifier': identifier})

@@ -1,9 +1,12 @@
 import datetime
 from django import forms
-from django.core.exceptions import PermissionDenied
+from django.contrib import messages
+from django.core import signing
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Avg, Count, Q
 from django.http import HttpResponseNotAllowed
+from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.utils import timezone
 
@@ -11,10 +14,10 @@ from .models import WebAccessLog, SourceHealth, XmltvFeed
 from .observability import CATEGORIES
 
 
-def gate(request, permission):
+def gate(request, permission, methods=('GET', 'HEAD')):
     if not request.user.is_active or not request.user.is_staff or not request.user.has_perm(permission):
         raise PermissionDenied
-    return request.method in ('GET', 'HEAD')
+    return request.method in methods
 
 
 class AccessFilter(forms.Form):
@@ -62,10 +65,40 @@ def access_logs(site, request):
 
 
 def source_health(site, request):
-    if not gate(request, 'web.view_sourcehealth'):
-        return HttpResponseNotAllowed(['GET','HEAD'])
-    from crawl.source_registry import registry
-    sources, errors = registry()
+    if not gate(request, 'web.view_sourcehealth', ('GET', 'HEAD', 'POST')):
+        return HttpResponseNotAllowed(['GET','HEAD','POST'])
+    from crawl.source_registry import discover
+    from .source_cleanup import snapshot, preview, apply
+    sources, errors = discover()
+    cleanup = snapshot(sources, errors)
+    cleanup_token = ''
+    preview_items = None
+    if request.method == 'POST':
+        site.require(request, 'web.delete_channel_list')
+        action = request.POST.get('action', '')
+        try:
+            if action == 'preview-cleanup':
+                preview_items, cleanup_token = preview(request.user, sources, errors)
+            elif action == 'confirm-cleanup':
+                if request.POST.get('confirmed') != 'on':
+                    raise ValidationError('请先勾选确认清理范围。')
+                result = apply(request.POST.get('token', ''), request.user,
+                               allow_errors=request.POST.get('confirmed_errors') == 'on')
+                text = (f"已清理 {result['sources']} 个未加载来源的 {result['catalog_rows']} 条目录记录"
+                        f"，并将 {result['pending_changes']} 条待处理目录变更标记为已忽略。")
+                if result['channel_count']:
+                    text += f"仍有 {result['channel_count']} 个频道引用旧来源 ID，请到频道体检中处理。"
+                messages.success(request, text)
+                return redirect('admin:source-health')
+            else:
+                raise ValidationError('清理操作无效。')
+        except (ValidationError, signing.BadSignature) as exc:
+            messages.error(request, '；'.join(exc.messages) if isinstance(exc, ValidationError)
+                           else '清理确认无效，请重新预览。')
+            cleanup_token = ''
+            preview_items = None
+    elif request.method not in ('GET', 'HEAD'):
+        return HttpResponseNotAllowed(['GET','HEAD','POST'])
     names = {key:value.name for key,value in sources.items()}
     names.update({f'xmltv:{pk}':'XMLTV · '+name for pk,name in XmltvFeed.objects.values_list('pk','name')})
     metrics = {}
@@ -93,6 +126,9 @@ def source_health(site, request):
         **site.each_context(request),'title':'来源健康状态','rows':rows,
         'query':query,'selected_status':status,'selected_category':category,
         'categories':CATEGORIES.items(),'errors':errors,'source_count':len(names),
+        'cleanup':cleanup,'cleanup_items':preview_items or cleanup['items'],
+        'cleanup_token':cleanup_token,'cleanup_errors':cleanup['errors'],
+        'can_cleanup_catalog':request.user.has_perm('web.delete_channel_list'),
     })
     response['Cache-Control']='private, no-store'
     return response

@@ -3,6 +3,36 @@
 {% block content_title %}{% endblock %}{% block content %}
 <section class="hero compact"><div><h1>来源健康状态</h1><p>共 {{ source_count }} 个来源条目（含 XMLTV 文件和历史记录）；汇总实际抓取、目录更新及节目预览结果。</p></div>{% if perms.web.view_task %}<a class="button secondary" href="{% url 'admin:operations' %}">任务中心</a>{% endif %}</section>
 {% if errors %}<section class="panel"><h2>来源加载问题</h2>{% for error in errors %}<p class="errornote">{{ error }}</p>{% endfor %}</section>{% endif %}
+{% if can_cleanup_catalog and cleanup_items %}
+<section class="panel workspace-panel cleanup-panel">
+  <div class="workspace-heading">
+    <div>
+      <h2>失效来源目录 <small>{{ cleanup.summary.source_count }} 个来源 · {{ cleanup.summary.catalog_count }} 条记录</small></h2>
+      <p class="hint">来源文件删除或更改 <code>SOURCE_ID</code> 后，旧来源已不在当前注册表，但频道来源整理表仍保留旧目录。清理只删除这些未加载来源的目录记录，不删除频道或节目。</p>
+    </div>
+    {% if not cleanup_token %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="preview-cleanup"><button type="submit" class="secondary">预览清理</button></form>
+    {% endif %}
+  </div>
+  {% if cleanup_token %}
+  <div class="workspace-confirm">
+    <p><strong>确认清理 {{ cleanup.summary.source_count }} 个未加载来源的 {{ cleanup.summary.catalog_count }} 条目录记录。</strong>清理后这些旧来源不会再出现在来源目录中；频道本身及其已抓取节目不会删除。</p>
+    {% if cleanup.summary.channel_count %}<p class="hint">仍有 {{ cleanup.summary.channel_count }} 个频道引用这些旧来源 ID。清理后请到 {% if perms.web.view_inspectionreport and perms.web.view_channel and perms.web.view_epg %}<a href="{% url 'admin:channel-inspection' %}?kind=source">频道体检</a>{% else %}频道体检{% endif %} 更新来源映射。</p>{% endif %}
+    {% if cleanup_errors %}<div class="errornote"><p>当前存在来源加载错误。如果来源文件只是暂时写坏或正在编辑，请不要清理；修复后再刷新本页。</p><label><input type="checkbox" name="confirmed_errors" required> 我已确认这些来源不是暂时加载失败</label></div>{% endif %}
+    <form method="post" class="workspace-toolbar">{% csrf_token %}
+      <input type="hidden" name="action" value="confirm-cleanup">
+      <input type="hidden" name="token" value="{{ cleanup_token }}">
+      <label><input type="checkbox" name="confirmed" required> 我已核对以上失效来源</label>
+      <button type="submit" class="danger">确认清理</button>
+      <a href="{% url 'admin:source-health' %}">取消</a>
+    </form>
+  </div>
+  {% endif %}
+  <div class="table-scroll"><table class="console-table monitor-table workspace-table cleanup-source-table"><thead><tr><th>未加载来源</th><th>目录记录</th><th>有效 / 已下架</th><th>频道引用</th><th>待处理目录变更</th></tr></thead><tbody>
+  {% for item in cleanup_items %}<tr><td class="workspace-name"><strong><code>{{ item.source }}</code></strong></td><td data-label="目录记录">{{ item.catalog_count }}</td><td data-label="有效 / 已下架">{{ item.alive_count }} / {{ item.inactive_count }}</td><td data-label="频道引用">{{ item.channel_count }}{% if item.channel_examples %}<small>{% for channel in item.channel_examples %}{{ channel.name }}{% if not forloop.last %}、{% endif %}{% endfor %}{% if item.channel_count > 5 %} 等{% endif %}</small>{% endif %}</td><td data-label="待处理目录变更">{{ item.pending_changes }}</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endif %}
 <section class="panel workspace-panel"><form method="get" class="monitor-filter">
 <div><label for="health-q">来源名称 / 脚本 ID</label><input id="health-q" type="search" name="q" value="{{ query }}" placeholder="例如 电视猫、4gtv"></div>
 <div><label for="health-status">最近请求</label><select id="health-status" name="status"><option value="">全部</option><option value="success"{% if selected_status == 'success' %} selected{% endif %}>成功</option><option value="failed"{% if selected_status == 'failed' %} selected{% endif %}>失败</option><option value="unknown"{% if selected_status == 'unknown' %} selected{% endif %}>暂无记录</option></select></div>

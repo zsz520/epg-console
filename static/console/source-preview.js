@@ -20,6 +20,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const closeAllButton=root.querySelector('.preview-close-all');
     const identity=target=>JSON.stringify([target.source,target.identifier]);
     const requestKey=(target,date,version)=>JSON.stringify([target.source,target.identifier,date,version]);
+    const unloadedMessage=source=>`来源 ${names.get(source)||source} 当前未加载，无法预览。请更新频道来源 ID；旧目录可在“来源健康状态”页清理。`;
     const updateClose=()=>{if(closeAllButton)closeAllButton.disabled=compared.size===0;};
     const el = (tag, text, className) => {
       const node = document.createElement(tag); if (text != null) node.textContent = text;
@@ -60,8 +61,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!identifier) return null;
       if (customTargets.has(source + ':' + identifier)) return customTargets.get(source + ':' + identifier);
       const chip = [...root.querySelectorAll('.catalog-chip')].find(c => c.dataset.source === source && c.dataset.identifier === identifier);
-      if (chip?.dataset.id) return {source, identifier, source_name:names.get(source) || source, catalog_id:chip.dataset.id};
-      if (root.dataset.channelPk && M.has(original,source,identifier))
+      if (chip?.dataset.id && names.has(source)) return {source, identifier, source_name:names.get(source) || source, catalog_id:chip.dataset.id};
+      if (root.dataset.channelPk && names.has(source) && M.has(original,source,identifier))
         return {source, identifier, source_name:names.get(source) || source, channel_id:root.dataset.channelPk};
       if (names.has(source)) return {source,identifier,source_name:names.get(source),custom_id:identifier};
       return null;
@@ -187,13 +188,19 @@ document.addEventListener('DOMContentLoaded', () => {
     root.querySelector('.preview-day-today').addEventListener('click',()=>{dateField.value=root.dataset.previewDate;changeDate();});
     updateDays();
     root.querySelector('.compare-selected').addEventListener('click', () => {
-      let count = 0; const missing = [];
+      let count = 0; const missing = [], unloaded = [];
       for (const [key,identifier] of parse(field.value)) {
         const source = M.source(key);
         const target = targetFor(source,identifier);
-        if (target) { schedule(target); count++; } else missing.push(names.get(source) || source);
+        if (target) { schedule(target); count++; }
+        else if (!names.has(source)) unloaded.push(names.get(source) || source);
+        else missing.push(names.get(source) || source);
       }
-      notice.textContent = count ? `正在对比 ${chosenDate} 的 ${count} 个来源（上海时间 UTC+8）。${missing.length ? '手动新增 ID 请先保存或从目录选择：'+missing.join('、') : ''}` : '请先从来源目录选择频道，或保存手动填写的来源 ID。';
+      const parts = [];
+      if (count) parts.push(`正在对比 ${chosenDate} 的 ${count} 个来源（上海时间 UTC+8）。`);
+      if (unloaded.length) parts.push(`来源 ${unloaded.join('、')} 当前未加载，无法预览。请更新频道来源 ID；旧目录可在“来源健康状态”页清理。`);
+      if (missing.length) parts.push(`手动新增 ID 请先保存或从目录选择：${missing.join('、')}`);
+      notice.textContent = parts.length ? parts.join(' ') : '请先从来源目录选择频道，或保存手动填写的来源 ID。';
     });
     root.querySelector('.custom-preview').addEventListener('click', () => {
       const source=root.querySelector('.custom-source').value;
@@ -218,7 +225,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const identifier = mapping.get(primary.value) || mapping.get(M.first(mapping,source));
       const target = targetFor(source,identifier);
       if (target) schedule(target);
-      else notice.textContent = '请先从来源目录补充该来源的频道 ID，再预览或保存。';
+      else notice.textContent = names.has(source) ? '请先从来源目录补充该来源的频道 ID，再预览或保存。' : unloadedMessage(source);
     });
   });
 });
