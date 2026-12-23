@@ -1,4 +1,6 @@
 from django.test import TestCase
+from django.contrib.auth import get_user_model
+from django.test import override_settings
 
 from web.forms import ChannelForm
 from web.models import Channel, Channel_list
@@ -47,3 +49,40 @@ class SourceMappingEditTests(TestCase):
         form = ChannelForm(self.data('<tvmao:old-id>', [self.old.pk, other.pk]), instance=self.channel)
         self.assertTrue(form.is_valid(), form.errors)
         self.assertEqual(form.cleaned_data['channel_id'], '<tvmao:old-id><chuanliu:other-id>')
+
+    @override_settings(STORAGES={'staticfiles': {
+        'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}})
+    def test_quick_save_reconciles_directory_hints_after_manual_id_change(self):
+        from web.quick_edit import revision
+        self.client.force_login(get_user_model().objects.create_superuser('editor'))
+        self.old.inner_channel_id = self.channel.pk
+        self.old.inner_name = self.channel.tvg_name
+        self.old.save()
+        data = self.data('<tvmao:new-id>', [self.old.pk])
+        data['_revision'] = revision(self.channel)
+        response = self.client.post(f'/admin/channels/{self.channel.pk}/quick/', data)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context['saved'])
+        self.channel.refresh_from_db()
+        self.old.refresh_from_db()
+        self.new.refresh_from_db()
+        self.assertEqual(self.channel.channel_id, '<tvmao:new-id>')
+        self.assertEqual((self.old.inner_channel_id, self.old.inner_name), (99999, ''))
+        self.assertEqual(self.new.inner_channel_id, self.channel.pk)
+        self.channel.delete()
+        self.new.refresh_from_db()
+        self.assertEqual((self.new.inner_channel_id, self.new.inner_name), (99999, ''))
+
+    def test_update_fields_source_persists_reordered_mapping_and_links(self):
+        tvmao = Channel_list.objects.create(
+            source='tvmao', out_channel_id='tvmao-one', out_name='电视猫频道',
+            normalized_name='电视猫频道', is_alive=True,
+        )
+        self.channel.channel_id = '<cctv:cctv1><tvmao:tvmao-one>'
+        self.channel.save()
+        self.channel.source = 'tvmao'
+        self.channel.save(update_fields=['source'])
+        self.channel.refresh_from_db()
+        tvmao.refresh_from_db()
+        self.assertEqual(self.channel.channel_id, '<tvmao:tvmao-one><cctv:cctv1>')
+        self.assertEqual(tvmao.inner_channel_id, self.channel.pk)

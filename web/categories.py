@@ -9,43 +9,51 @@ PRESETS = [('cctv', '央视', ['央视']), ('satellite', '卫视', ['卫视']),
            ('digital', '数字付费', ['数字付费']), ('overseas', '港澳台 / 海外', ['香港', '澳门', '台湾', '海外'])]
 
 
+def ordered_names(names, preferred=()):
+    """Order visible names without adding categories or changing channel order."""
+    from .ordering import GROUPS
+    preferred = preferred if isinstance(preferred, (list, tuple)) else ()
+    priority = {name: index for index, name in enumerate(dict.fromkeys(
+        name for name in preferred if isinstance(name, str)
+    ))}
+    defaults = {name: index for index, name in enumerate(GROUPS)}
+    return sorted(set(names), key=lambda name: (
+        (0, priority[name], name) if name in priority
+        else (1, defaults.get(name, len(GROUPS)), name)
+    ))
+
+
 def navigation(request):
     if not (request.path in ('/', '/api/web/') or request.path.startswith(('/category/', '/channel/', '/admin/'))):
         return {}
     public = not request.path.startswith('/admin/')
+    from .options import request_options
+    from .public_access import allowed_categories, filter_channels
+    opts = request_options(request)
+    allowed = allowed_categories(request, opts) if public else None
     query = Channel.objects.all()
     if public:
-        query = query.filter(ineed=1, has_epg=1)
-    values=list(query.values_list('sort', flat=True))
-    counts = Counter(name for value in values for name in category_names(value))
-    fixed = {x for _, _, names in PRESETS for x in names}
-    items = []
-    selected_key = (request.resolver_match.kwargs.get('category', '') if request.resolver_match else '') or request.GET.get('category', '')
-    selected_sort = request.GET.get('sort', request.GET.get('sort__exact', ''))
-    from .options import options
-    show_empty=not public or options()['public_show_empty_categories']
-    for key, label, names in PRESETS:
-        count=sum(bool(set(category_names(value)) & set(names)) for value in values)
-        if not show_empty and not count:continue
-        url = '/category/' + key + '/' if public else reverse('admin:web_channel_changelist') + '?' + urlencode({'category': key})
-        items.append({'key': key, 'label': label, 'count': count, 'url': url, 'active': key == selected_key})
-    local = [{'label': name, 'count': counts[name], 'active': selected_sort == name, 'url': ('/?' if public else reverse('admin:web_channel_changelist') + '?') + urlencode({'sort': name} if public else {'sort__exact': name})}
-             for name in sorted(counts) if name not in fixed]
-    from .ordering import GROUPS
-    public_names=set(counts)
-    if show_empty:
-        public_names.update(('央视','卫视','数字付费'))
-    ordered_names=sorted(public_names,key=lambda name:(GROUPS.index(name) if name in GROUPS else len(GROUPS),name))
-    public_items=[{'label':name,'count':counts[name],'url':'/?'+urlencode({'sort':name}),
-                   'active':selected_sort==name or any(key==selected_key and name in names for key,_,names in PRESETS)}
-                  for name in ordered_names]
-    admin_items=[{'label':name,'count':counts[name],
-                  'url':reverse('admin:web_channel_changelist')+'?'+urlencode({'sort__exact':name}),
-                  'active':selected_sort==name or any(key==selected_key and name in names for key,_,names in PRESETS)}
-                 for name in ordered_names]
-    return {'category_navigation': items, 'local_categories': local, 'category_all_active': not selected_key and not selected_sort,
-            'all_channel_count': len(values),'public_categories':public_items,
-            'display_categories':public_items if public else admin_items}
+        query = filter_channels(query.filter(ineed=1, has_epg=1), request, opts)
+    values = list(query.values_list('sort', flat=True))
+    counts = Counter(name for value in values for name in category_names(value)
+                     if allowed is None or name in allowed)
+    names = set(counts)
+    if not public or opts['public_show_empty_categories']:
+        names.update(('央视', '卫视', '数字付费'))
+    if allowed is not None:
+        names.intersection_update(allowed)
+    selected = (request.resolver_match.kwargs.get('category', '') if request.resolver_match else '') or request.GET.get('category', '')
+    active = set(next((groups for key, _, groups in PRESETS if key == selected), ()))
+    sort = request.GET.get('sort', request.GET.get('sort__exact', ''))
+    if sort:
+        active.add(sort)
+    base = '/' if public else reverse('admin:web_channel_changelist')
+    param = 'sort' if public else 'sort__exact'
+    items = [{'label': name, 'count': counts[name], 'active': name in active,
+              'url': base + '?' + urlencode({param: name})}
+             for name in ordered_names(names, opts['category_navigation_order'])]
+    return {'category_all_active': not selected and not sort, 'all_channel_count': len(values),
+            'public_categories': items if public else [], 'display_categories': items}
 
 
 def filter_category(queryset, category='', sort=''):

@@ -244,7 +244,9 @@ def run(task):
                 else:
                     url, _ = cached[row.logo]
                     url, downloaded = store(url, task.params['base'], row.name, row.pk)
-                changed = Channel.objects.filter(pk=pk, logo=row.logo).update(logo=url)
+                from .change_history import bulk_change
+                current = Channel.objects.filter(pk=pk, logo=row.logo)
+                changed = bulk_change(current, ['logo'], lambda: current.update(logo=url))
                 if changed:
                     done += 1
                 else:

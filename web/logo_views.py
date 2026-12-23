@@ -8,9 +8,9 @@ from .models import Channel
 
 
 def base_url(request):
-    from .options import options
+    from .options import request_options
     from .site_context import public_base
-    return public_base(options()['public_base_url']) or request.build_absolute_uri('/').rstrip('/')
+    return public_base(request_options(request)['public_base_url']) or request.build_absolute_uri('/').rstrip('/')
 
 
 @require_POST

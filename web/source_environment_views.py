@@ -84,7 +84,7 @@ def center(site,request,source_id=None):
         return response_private(JsonResponse({'error':'来源未注册，请检查来源文件。'},status=404))
     if not source_id:
         if request.method!='GET':return HttpResponseNotAllowed(['GET'])
-        saved={row.source_id:row for row in SourceEnvironment.objects.all()}
+        saved={row.source_id:row for row in SourceEnvironment.objects.select_related('updated_by')}
         rows=[]
         for key,source in sources.items():
             row=saved.get(key)

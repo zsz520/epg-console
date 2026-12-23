@@ -1,0 +1,4 @@
+<div class="column-editor" data-column-editor>
+  <ol class="column-editor-list" hidden>{% for col in column_choices %}<li data-column="{{ col.key }}"><label><input type="checkbox"{% if col.selected %} checked{% endif %}{% if col.key == 'name' %} disabled{% endif %}>{{ col.label }}</label><span><button type="button" class="secondary" data-move="-1" aria-label="上移{{ col.label }}">上移</button><button type="button" class="secondary" data-move="1" aria-label="下移{{ col.label }}">下移</button></span></li>{% endfor %}</ol>
+  <details open><summary>按行编辑列标识</summary>{% include 'django/forms/widgets/textarea.html' %}<small>number 序号；logo 台标；name 频道名称（必选）；tvg_name；tvg_id；categories 分类；programmes 当天节目数；latest 最新节目日期。</small></details>
+</div>

@@ -94,7 +94,7 @@ def project(records, split=None, date=None, strict=False, fill=None, channel_ids
                 stop=actual[0]['starttime'] if actual else min(carry['endtime'] or midnight,day_end)
                 if stop>midnight:
                     segments.append({**carry,'starttime':midnight,'endtime':stop,
-                        'program_date':day,'split_fragment':True,'inferred_end':True})
+                        'program_date':day,'split_fragment':True,'carry_in':True,'inferred_end':True})
             elif not split:
                 # Raw cross-day programmes remain intact; include only coverage
                 # here to decide which intervals really need placeholders.

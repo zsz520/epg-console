@@ -1,7 +1,7 @@
 from django.test import RequestFactory, TestCase
 
 from web.categories import navigation
-from web.models import Channel
+from web.models import Channel, RuntimeConfig
 
 
 class CategoryNavigationTests(TestCase):
@@ -29,3 +29,111 @@ class CategoryNavigationTests(TestCase):
             [item['label'] for item in public['display_categories']],
             [item['label'] for item in admin['display_categories']],
         )
+
+    def test_custom_order_is_shared_and_does_not_add_missing_groups(self):
+        RuntimeConfig.objects.update_or_create(pk=1, defaults={
+            'options': {'category_navigation_order': ['不存在', '广东', '卫视']},
+        })
+        for route in ('/', '/admin/web/channel/'):
+            context = navigation(RequestFactory().get(route))
+            self.assertEqual([item['label'] for item in context['display_categories']],
+                             ['广东', '卫视', '央视', '数字付费'])
+
+    def test_new_and_multi_category_groups_are_appended_without_hiding_channels(self):
+        RuntimeConfig.objects.update_or_create(pk=1, defaults={
+            'options': {'category_navigation_order': ['广东', '卫视']},
+        })
+        Channel.objects.create(name='新增分组频道', tvg_id='new-group', source='cctv',
+                               channel_id='<cctv:cctv1>', sort='重庆|湖南', ineed=1, has_epg=1)
+        context = navigation(RequestFactory().get('/'))
+        labels = [item['label'] for item in context['public_categories']]
+        self.assertEqual(labels[:2], ['广东', '卫视'])
+        self.assertIn('重庆', labels)
+        self.assertIn('湖南', labels)
+        self.assertEqual(context['all_channel_count'], 5)
+
+    def test_navigation_order_does_not_reorder_channels(self):
+        from web.ordering import ordered_channels
+        before = list(ordered_channels(Channel.objects.all()).values_list('pk', flat=True))
+        RuntimeConfig.objects.update_or_create(pk=1, defaults={
+            'options': {'category_navigation_order': ['广东', '数字付费', '卫视', '央视']},
+        })
+        navigation(RequestFactory().get('/'))
+        self.assertEqual(before, list(ordered_channels(Channel.objects.all()).values_list('pk', flat=True)))
+
+    def test_order_respects_hidden_empty_and_disabled_categories(self):
+        Channel.objects.filter(sort='卫视').update(ineed=0)
+        RuntimeConfig.objects.update_or_create(pk=1, defaults={'options': {
+            'category_navigation_order': ['卫视', '不存在', '广东'],
+            'public_show_empty_categories': False,
+        }})
+        public = navigation(RequestFactory().get('/'))
+        admin = navigation(RequestFactory().get('/admin/web/channel/'))
+        self.assertEqual(public['display_categories'][0]['label'], '广东')
+        self.assertNotIn('卫视', [item['label'] for item in public['display_categories']])
+        self.assertEqual(admin['display_categories'][0]['label'], '卫视')
+
+
+class CategoryOrderSettingsTests(TestCase):
+    def setUp(self):
+        from web.runtime_config import get_config
+        self.config = get_config()
+
+    def form(self, **data):
+        from web.settings_form import SettingsForm
+        return SettingsForm(data={
+            'task_timeout_seconds': self.config.task_timeout_seconds,
+            'source_timeout_seconds': self.config.source_timeout_seconds,
+            **data,
+        }, instance=self.config)
+
+    def test_save_persists_json_order_and_blank_restores_default(self):
+        form = self.form(category_navigation_order=' 广东 \r\n\r\n卫视\n央视 ')
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        self.config.refresh_from_db()
+        self.assertEqual(self.config.options['category_navigation_order'], ['广东', '卫视', '央视'])
+        reset = self.form(category_navigation_order='')
+        self.assertTrue(reset.is_valid(), reset.errors)
+        reset.save()
+        self.config.refresh_from_db()
+        self.assertEqual(self.config.options['category_navigation_order'], [])
+
+    def test_old_form_omitting_new_field_preserves_saved_order(self):
+        self.config.options = {'category_navigation_order': ['广东', '央视']}
+        self.config.save()
+        for data in ({}, {'_settings_full': '1', '_settings_version': '8'}):
+            form = self.form(**data)
+            self.assertTrue(form.is_valid(), form.errors)
+            self.assertEqual(form.cleaned_data['category_navigation_order'], ['广东', '央视'])
+
+    def test_duplicate_or_invalid_names_report_the_line(self):
+        for value in ('广东\n广东', '央视\n卫视|广东', '央视\n' + '长' * 51):
+            form = self.form(category_navigation_order=value)
+            self.assertFalse(form.is_valid())
+            self.assertIn('第 2 行', str(form.errors['category_navigation_order']))
+
+    def test_widget_escapes_category_names_and_keeps_textarea_fallback(self):
+        from web.category_order import CategoryOrderField, CategoryOrderWidget
+        field = CategoryOrderField(required=False, widget=CategoryOrderWidget(['<script>alert(1)</script>']))
+        from django import forms
+        class PreviewForm(forms.Form):
+            order = field
+        html = str(PreviewForm(initial={'order': ['广东', '央视']})['order'])
+        self.assertIn('&lt;script&gt;', html)
+        self.assertNotIn('<script>alert(1)</script>', html)
+        self.assertIn('<textarea', html)
+        self.assertIn('广东\n央视', html)
+
+    def test_guest_source_switch_and_old_form_compatibility(self):
+        self.config.options = {'public_show_source': True}
+        self.config.save()
+        old = self.form(_settings_full='1', _settings_version='8')
+        self.assertTrue(old.is_valid(), old.errors)
+        self.assertTrue(old.cleaned_data['public_show_source'])
+        unchecked = self.form(_settings_full='1', _settings_version='8', _public_source_version='1')
+        self.assertTrue(unchecked.is_valid(), unchecked.errors)
+        self.assertFalse(unchecked.cleaned_data['public_show_source'])
+        checked = self.form(_public_source_version='1', public_show_source='on')
+        self.assertTrue(checked.is_valid(), checked.errors)
+        self.assertTrue(checked.cleaned_data['public_show_source'])

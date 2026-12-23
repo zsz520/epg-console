@@ -39,6 +39,16 @@ def lookup(name):
     return match_ids(name, patterns)
 
 
+def analyse_patterns(names, patterns):
+    try:
+        result = subprocess.run([sys.executable,'-I',str(Path(__file__).resolve()),'--analyse'],
+                                input=json.dumps([names,patterns]),text=True,encoding='utf-8',
+                                capture_output=True,timeout=3,check=True)
+        return json.loads(result.stdout)
+    except (subprocess.SubprocessError,OSError,ValueError):
+        raise RuntimeError('正则体检超时或执行失败。') from None
+
+
 if __name__ == '__main__' and sys.argv[1:] == ['--match']:
     name, patterns = json.load(sys.stdin)
     found = []
@@ -52,3 +62,15 @@ if __name__ == '__main__' and sys.argv[1:] == ['--match']:
             # Legacy invalid expressions do not break other channel queries.
             continue
     print(json.dumps(found))
+
+if __name__ == '__main__' and sys.argv[1:] == ['--analyse']:
+    names, patterns = json.load(sys.stdin)
+    compiled=[];conflicts=[]
+    for pk,pattern in patterns:
+        try: compiled.append((pk,re.compile(pattern,re.IGNORECASE)))
+        except re.error: pass
+    for name in dict.fromkeys(names):
+        matches=[pk for pk,pattern in compiled if pattern.search(name)]
+        if len(matches)>1: conflicts.append((name,matches[:20]))
+        if len(conflicts)>=100: break
+    print(json.dumps(conflicts))

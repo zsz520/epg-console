@@ -1,0 +1,32 @@
+{% extends 'admin/base_site.html' %}
+{% block content_title %}{% endblock %}
+{% block content %}
+<section class="hero compact">
+  <div><h1>修改记录与撤销</h1><p>查看频道和系统设置的修改内容。新增、删除操作仅供查阅。</p></div>
+</section>
+<section class="panel workspace-panel">
+  <div class="workspace-heading">
+    <h2>操作记录 <span class="count-badge">{{ rows.paginator.count }} 条</span></h2>
+    <form method="get" class="workspace-toolbar workspace-filter">
+      <input type="search" name="q" value="{{ query }}" aria-label="搜索操作或账号" placeholder="搜索操作或账号">
+      <button class="secondary" type="submit">搜索</button>
+      {% if query %}<a href="{% url 'admin:changes' %}">清除搜索</a>{% endif %}
+    </form>
+  </div>
+  {% include 'partials/workspace_pagination.html' %}
+  <div class="table-scroll"><table class="console-table workspace-table">
+    <thead><tr><th>操作</th><th>时间</th><th>操作人</th><th>涉及对象</th><th>状态</th><th>详情</th></tr></thead>
+    <tbody>{% for row in rows %}
+      <tr>
+        <td class="workspace-name"><strong>{{ row.operation_label }}</strong><small>记录 #{{ row.pk }}</small></td>
+        <td data-label="时间">{{ row.created_at|date:'Y-m-d H:i:s' }}</td>
+        <td data-label="操作人">{{ row.user|default:'账号已删除' }}</td>
+        <td data-label="涉及对象">{{ row.entries|length }} 项</td>
+        <td data-label="状态">{% if row.undone_at %}<span class="badge neutral">已撤销</span>{% else %}<span class="badge success">已记录</span>{% endif %}</td>
+        <td data-label="详情">{% if row.can_view %}<a href="{% url 'admin:change-detail' row.pk %}">查看详情 {% include 'partials/icon.html' with name='chevron-right' %}</a>{% else %}无查看权限{% endif %}</td>
+      </tr>
+    {% empty %}<tr><td colspan="6" class="workspace-empty">{% if query %}没有符合搜索条件的记录。{% else %}暂无修改记录。保存频道或设置后，这里会显示修改内容。{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% include 'partials/workspace_pagination.html' %}
+</section>
+{% endblock %}

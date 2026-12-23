@@ -104,7 +104,7 @@ class BoundaryTests(TestCase):
     def test_one_incomplete_xmltv_result_does_not_abort_other_feeds(self):
         from web.xmltv import refresh_feeds_for_task
         first = XmltvFeed.objects.create(name='first', url='https://example.test/a.xml')
-        second = XmltvFeed.objects.create(name='second', url='https://example.test/b.xml')
+        XmltvFeed.objects.create(name='second', url='https://example.test/b.xml')
         task = Task.objects.create(kind='xmltv')
 
         def execute(command, **kwargs):

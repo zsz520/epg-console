@@ -218,6 +218,8 @@ def tick(now=None):
     from .maintenance import schedule_maintenance
     queue_due(now)
     schedule_maintenance(now)
+    from .notifications import tick as notification_tick
+    notification_tick(now)
 
 
 def completed(task, now=None):

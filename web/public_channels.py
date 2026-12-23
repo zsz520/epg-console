@@ -1,5 +1,6 @@
 """Public channel pages share stored programme data with the existing Web API."""
 import datetime
+import re
 from urllib.parse import urlencode
 from django.http import Http404, HttpResponse
 from django.shortcuts import render
@@ -7,7 +8,18 @@ from django.urls import reverse
 from django.utils import timezone
 from django.db.models import Q
 from .models import Channel, Epg
-from .options import options
+from .options import request_options
+from .public_access import filter_channels, is_administrator, private_response, visible_names
+
+
+def source_visible(request):
+    return is_administrator(request) or bool(request_options(request)['public_show_source'])
+
+
+def parse_day(raw):
+    if not re.fullmatch(r'\d{8}|\d{4}-\d{2}-\d{2}', raw):
+        raise ValueError
+    return datetime.date.fromisoformat(raw)
 
 
 def channel_url(channel, day=None, group=''):
@@ -27,9 +39,9 @@ def closed():
 
 
 def detail(request, pk=None, name=None):
-    if not options()['web_api_enabled']:
+    if not request_options(request)['web_api_enabled']:
         return closed()
-    channels = Channel.objects.filter(ineed=1, has_epg=1)
+    channels = filter_channels(Channel.objects.filter(ineed=1, has_epg=1), request)
     if pk is not None:
         channel = channels.filter(pk=pk).first()
     else:
@@ -40,12 +52,8 @@ def detail(request, pk=None, name=None):
     if channel is None:
         raise Http404('没有此频道')
     raw = request.GET.get('date', timezone.localdate().isoformat())
-    import re
     try:
-        match = re.fullmatch(r'(\d{4})-?(\d{2})-?(\d{2})', raw)
-        if not match:
-            raise ValueError
-        day = datetime.date(*map(int, match.groups()))
+        day = parse_day(raw)
     except ValueError:
         return HttpResponse('date 应为有效的 YYYYMMDD 或 YYYY-MM-DD 日期。',status=400)
     return render_channel(request, channel, day, Epg.get_single_epg(Epg, channel, day))
@@ -55,10 +63,13 @@ def render_channel(request, channel, day, records, empty_message=''):
     from .channel_categories import matching
     from .ordering import ordered_channels
     from .catalog import SOURCE_NAMES
-    categories = channel.category_names
+    public_channels = filter_channels(Channel.objects.filter(ineed=1, has_epg=1), request)
+    if not public_channels.filter(pk=channel.pk).exists():
+        raise Http404('没有此频道')
+    categories = visible_names(channel.category_names, request)
     group = request.GET.get('group', '')
     group = group if group in categories else (categories[0] if categories else '')
-    siblings = Channel.objects.filter(ineed=1, has_epg=1)
+    siblings = public_channels
     if group:
         siblings = siblings.filter(matching([group]))
     siblings = list(ordered_channels(siblings))
@@ -80,16 +91,20 @@ def render_channel(request, channel, day, records, empty_message=''):
                   'active':value==day,'today':value==today,
                   'url':channel_url(channel,value,group)} for value in sorted(dates)]
     current = timezone.localtime().strftime('%H:%M')
-    source = next((row.get('source') for row in records if row.get('source')),channel.source)
-    for row in records:
+    source = (next((row.get('source') for row in records if row.get('source')), channel.source)
+              if source_visible(request) else '')
+    actual = [row for row in records if not row.get('gap_filler') and row.get('title') != '精彩继续']
+    for row in actual:
         row['on_air'] = bool(day == today and row.get('starttime','99:99') <= current
                             and not row.get('end_missing')
                             and (row.get('end_next_day') or current < row.get('endtime','00:00')))
-    return render(request, 'public/programme.html', {
-        'channel':channel,'selected_day':day,'date_tabs':date_tabs,'siblings':siblings,
-        'sibling_group':group,'epgs':records,'programme_count':len(records),
+    response = render(request, 'public/programme.html', {
+        'channel':channel,'public_category_names':categories,'selected_day':day,'date_tabs':date_tabs,'siblings':siblings,
+        'sibling_group':group,'epgs':records if actual else [],
+        'programme_count':len(actual),
         'source':SOURCE_NAMES.get(source,source),
-        'on_air_programme':next((row for row in records if row['on_air']), None),
+        'on_air_programme':next((row for row in actual if row['on_air']), None),
         'empty_message':empty_message or '该日期暂无已采集节目，可切换其他日期。',
         'title':f'{channel.name} · {day.isoformat()}',
     })
+    return private_response(response)

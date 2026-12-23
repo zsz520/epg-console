@@ -39,7 +39,10 @@ def reorder(user, signed, ids):
             raise ValueError('请在同一分组内拖动排序；分组顺序为央视、卫视、数字付费、港澳台及其他地方分组。')
         visible = set(before)
         arranged = [lookup[next(targets)] if c.pk in visible else c for c in channels]
+        from .change_history import bulk_change
+        from copy import copy
+        before = [copy(channel) for channel in arranged]
         for index, channel in enumerate(arranged, 1):
             channel.sort_order = index * 10
-        Channel.objects.bulk_update(arranged, ['sort_order'])
+        bulk_change(before, ['sort_order'], lambda: Channel.objects.bulk_update(arranged, ['sort_order']))
         return token(user, ids, [(c.pk, c.sort_order, c.sort) for c in arranged])

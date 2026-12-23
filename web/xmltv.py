@@ -302,6 +302,9 @@ def refresh_feed(pk):
                                 source='xmltv', out_channel_id__startswith=f'{pk}:'
                             )
                         }
+                        from .catalog_changes import record_refresh, previous_rows
+                        previous = previous_rows(existing)
+                        current_rows = {}
                         create_rows, update_rows, seen = [], [], set()
                         for channel_id, name, logo, category in db.execute('SELECT * FROM channels'):
                             key = identifier(pk, channel_id)
@@ -315,6 +318,7 @@ def refresh_feed(pk):
                                 'update_date': timezone.localdate(),
                                 'search_identifier': searchable_identifier('xmltv', key),
                             }
+                            current_rows[key] = values
                             row = existing.get(key)
                             if row is None:
                                 create_rows.append(Channel_list(
@@ -324,6 +328,7 @@ def refresh_feed(pk):
                                 for field, value in values.items():
                                     setattr(row, field, value)
                                 update_rows.append(row)
+                        record_refresh('xmltv', previous, current_rows)
                         Channel_list.objects.filter(
                             pk__in=[row.pk for key, row in existing.items() if key not in seen]
                         ).update(is_alive=False)

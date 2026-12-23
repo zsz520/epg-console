@@ -11,5 +11,6 @@ def navigation_icon(name):
         'SourceEnvironmentWorkspace': 'code', 'SettingsWorkspace': 'settings',
         'MaintenanceWorkspace': 'folder', 'LogoWorkspace': 'image',
         'SourceHealthWorkspace': 'pulse', 'WebAccessWorkspace': 'shield',
+        'InspectionWorkspace':'pulse','ChangeWorkspace':'list','CatalogChangesWorkspace':'layers','NotificationsWorkspace':'shield',
         'ApiAccessKey': 'shield', 'CrawlLog': 'list',
     }.get(name, 'grid')

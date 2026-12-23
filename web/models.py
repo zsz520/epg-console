@@ -25,6 +25,7 @@ class WebAccessLog(models.Model):
 
 
 class SourceHealth(models.Model):
+    consecutive_failures = models.PositiveIntegerField(default=0)
     source_id = models.CharField(max_length=64)
     kind = models.CharField(max_length=12, choices=[('epg','节目（含预览）'),('catalog','频道目录'),('xmltv','XMLTV 更新')])
     checked_at = models.DateTimeField(default=timezone.now)
@@ -157,7 +158,6 @@ class Channel(models.Model):
         if options()['enable_recrawl']:
             if recrawl == 1 or need_date==timezone.localdate():eligible |= Q(recrawl=1)
         return channels.filter(eligible)
-        # 获取指定名称的频道，用于测试,只返回获取到数据的第一个
 
     def get_spec_channel(self, name=0, id=0):
         if name:
@@ -168,16 +168,6 @@ class Channel(models.Model):
             ret = self.objects.filter(id=id)
         else:
             ret = self.objects.filter(tvg_name="CCTV1")
-        return ret
-
-    # 获取某一频道的信息（严格匹配）
-    def get_spec_channel_strict(self, name=0, id=0):
-        if name:
-            ret = self.objects.filter(tvg_name=name)
-            if not ret.exists():
-                ret = self.objects.filter(tvg_id=name)
-        else:
-            ret = self.objects.filter(id=id)
         return ret
 
     def get_need_channels(self, sorts):
@@ -228,12 +218,19 @@ class Channel(models.Model):
 
     def save(self, *args, **kwargs):
         previous = (type(self).objects.filter(pk=self.pk)
-                    .values('source','channel_id','has_epg','ineed').first()) if self.pk else None
+                    .values('source','channel_id','tvg_name','tvg_id','has_epg','ineed').first()) if self.pk else None
         if not self.pk and not self.sort_order:
             from django.db.models import Max
             self.sort_order = (Channel.objects.aggregate(value=Max('sort_order'))['value'] or 0) + 10
         self.clean()
         updated = kwargs.get('update_fields')
+        if updated is not None and previous:
+            updated = set(updated)
+            if self.source != previous['source'] and 'channel_id' not in updated:
+                updated.add('channel_id')
+            if self.tvg_id != previous['tvg_id'] and 'tvg_id' not in updated:
+                updated.add('tvg_id')
+            kwargs['update_fields'] = updated
         def changed(key):
             return previous and (updated is None or key in updated) and previous[key] != getattr(self,key)
         reset_empty = (changed('source') or changed('channel_id') or
@@ -241,6 +238,9 @@ class Channel(models.Model):
                        (changed('ineed') and self.ineed == 1))
         with transaction.atomic():
             super().save(*args, **kwargs)
+            if not previous or changed('channel_id') or changed('tvg_name'):
+                from .catalog import sync_channel_links
+                sync_channel_links(self if updated is None else type(self).objects.get(pk=self.pk))
             if reset_empty:
                 ChannelEmptyDay.objects.filter(channel=self).delete()
                 CrawlFailure.objects.filter(channel=self,resolved=False).update(
@@ -330,7 +330,7 @@ class Epg(models.Model):
         )
 
     def to_dict(self):
-        ret = {
+        return {
             "channel_id": self.channel_id,
             "starttime": self.starttime,
             "endtime": self.endtime,
@@ -340,7 +340,6 @@ class Epg(models.Model):
             "source": self.source,
             'inferred_end':self.end_inferred,
         }
-        return ret
 
     class Meta:
         verbose_name = "节目表"
@@ -377,6 +376,8 @@ class Epg(models.Model):
         result=[]
         for row in project([epg.to_dict() for epg in records],split=config.split_midnight,date=need_date,fill=config.fill_programme_gaps,channel_ids=[channel.pk]):
             start,end=row['starttime'],row['endtime']
+            if row.get('title') == '精彩继续':
+                row['gap_filler'] = True
             row.update(end_missing=end is None,end_next_day=bool(end and end.date()>start.date()),
                 starttime=start.strftime('%H:%M'),endtime=end.strftime('%H:%M') if end else '23:59',
                 title=display_text(row.get('title'),opts)+('' if row.get('gap_filler') else opts['title_suffix']),
@@ -502,7 +503,7 @@ class Task(models.Model):
     KINDS = [('logo','转存频道台标'),('backup','完整备份'),('restore','恢复备份'),('cleanup','清理日志与缓存'),('retry','补抓失败项'),('purge', '删除节目单'), ('catalog', '抓取频道目录'), ('epg', '抓取节目单'), ('xml', '重新生成 XML'), ('xmltv', '更新 XMLTV 来源')]
     STATES = [('queued', '排队中'), ('running', '运行中'), ('success', '已完成'),
               ('partial', '部分完成'), ('failed', '失败'), ('cancelled', '已取消')]
-    kind = models.CharField('任务', max_length=20, choices=KINDS)
+    kind = models.CharField('任务', max_length=20, choices=KINDS + [('notify','发送异常通知')])
     source = models.CharField('来源', max_length=30, blank=True)
     status = models.CharField('状态', max_length=20, choices=STATES, default='queued', db_index=True)
     requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, verbose_name='提交人')
@@ -539,7 +540,11 @@ class Task(models.Model):
             return f"全部 {len(self.params.get('channel_ids', []))} 个频道（含停用频道）"
         if self.kind == 'epg' and self.params.get('channel_ids'):
             return f"已选 {len(self.params['channel_ids'])} 个频道"
-        return '全部 / 已启用频道'
+        return {
+            'epg': '全部已启用频道', 'notify': '异常通知', 'backup': '完整备份',
+            'cleanup': '日志、缓存与旧备份', 'restore': '备份恢复', 'retry': '失败节目补抓',
+            'purge': '删除节目单',
+        }.get(self.kind, '—')
 
 
 class CrawlFailure(models.Model):
@@ -594,4 +599,82 @@ class ChannelEmptyDay(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['channel', 'day'], name='unique_channel_empty_day')]
+
+
+class ChangeSet(models.Model):
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')
+    title = models.CharField(max_length=180)
+    entries = models.JSONField(default=list)
+    undone_at = models.DateTimeField(null=True, blank=True)
+    undone_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+
+    class Meta:
+        verbose_name = '修改记录'
+        verbose_name_plural = '修改记录'
+        ordering = ['-pk']
+
+
+class InspectionReport(models.Model):
+    created_at = models.DateTimeField(default=timezone.now)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')
+    day = models.DateField()
+    channel_count = models.PositiveIntegerField(default=0)
+    issues = models.JSONField(default=list)
+    summary = models.JSONField(default=dict)
+
+    class Meta:
+        verbose_name = '频道体检'
+        verbose_name_plural = '频道体检'
+        ordering = ['-pk']
+
+
+class CatalogChange(models.Model):
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    source = models.CharField(max_length=64, db_index=True)
+    kind = models.CharField(max_length=20, choices=[('added','新增'),('removed','下架'),('renamed','改名'),('returned','重新上架'),('id_changed','疑似 ID 变化')])
+    old_id = models.CharField(max_length=300, blank=True)
+    new_id = models.CharField(max_length=300, blank=True)
+    old_name = models.CharField(max_length=160, blank=True)
+    new_name = models.CharField(max_length=160, blank=True)
+    status = models.CharField(max_length=12, default='pending', choices=[('pending','待处理'),('applied','已处理'),('dismissed','已忽略')], db_index=True)
+    handled_at = models.DateTimeField(null=True, blank=True)
+    handled_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+
+    class Meta:
+        verbose_name = '目录变更'
+        verbose_name_plural = '目录变更'
+        ordering = ['-pk']
+
+
+class AlertState(models.Model):
+    key = models.CharField(max_length=150, unique=True)
+    active = models.BooleanField(default=False)
+    cycle = models.PositiveIntegerField(default=0)
+    sequence = models.PositiveIntegerField(default=0)
+    message = models.CharField(max_length=700, blank=True)
+    last_event_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = '异常状态'
+        verbose_name_plural = '异常状态'
+
+
+class AlertEvent(models.Model):
+    state = models.ForeignKey(AlertState, on_delete=models.CASCADE, related_name='events')
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    unique_key = models.CharField(max_length=200, unique=True)
+    phase = models.CharField(max_length=12)
+    message = models.CharField(max_length=700)
+    status = models.CharField(max_length=12, default='pending', db_index=True)
+    attempts = models.PositiveIntegerField(default=0)
+    next_attempt = models.DateTimeField(default=timezone.now)
+    delivered_at = models.DateTimeField(null=True, blank=True)
+    error = models.CharField(max_length=180, blank=True)
+
+    class Meta:
+        verbose_name = '异常通知'
+        verbose_name_plural = '异常通知'
+        ordering = ['-pk']
 

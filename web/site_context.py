@@ -14,8 +14,8 @@ def public_base(value):
 
 
 def site_settings(request):
-    from .options import options
-    opts=options()
+    from .options import request_options
+    opts=request_options(request)
     from django.urls import reverse
     from django.utils import timezone
     from urllib.parse import urlencode

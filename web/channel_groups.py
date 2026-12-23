@@ -44,9 +44,12 @@ def apply(token, user, values):
         raise PermissionDenied
     with transaction.atomic():
         rows = load(token, user)
+        from .change_history import bulk_change
+        from copy import copy
+        before = [copy(row) for row in rows]
         for row in rows:
             row.sort = serialize(names(row.sort) + names(values['sort'])) if values['mode'] == 'append' else values['sort']
-        Channel.objects.bulk_update(rows, ['sort'])
+        bulk_change(before, ['sort'], lambda: Channel.objects.bulk_update(rows, ['sort']))
         if user.has_perm('web.add_task'):
             from .tasks import enqueue
             transaction.on_commit(lambda: enqueue('xml', user=user), robust=True)

@@ -186,7 +186,6 @@ def main():
 
 def crawl_channel(channel_id, run_date, target_date):
     """Fetch one channel/day in an isolated process and return JSON."""
-    from django.utils import timezone
     from web.options import apply_legacy
     from web.runtime_config import get_config
     channel=Channel.objects.filter(pk=channel_id,ineed=1,has_epg=1).first()

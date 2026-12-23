@@ -15,6 +15,19 @@ from crawl.source_registry import registry as source_registry
 from .models import Channel, Channel_list, Epg, Task, SourceHealth
 from .tasks import enqueue
 
+TASK_PERMISSIONS = {
+    'catalog': 'web.change_channel_list',
+    'epg': 'web.change_channel',
+    'xml': 'web.change_channel',
+    'xmltv': 'web.change_xmltvfeed',
+}
+
+
+def allowed_tasks(user):
+    if not user.has_perm('web.add_task'):
+        return set()
+    return {kind for kind, permission in TASK_PERMISSIONS.items() if user.has_perm(permission)}
+
 
 class ConsoleSite(AdminSite):
     site_header = 'EPG 控制台'
@@ -50,9 +63,13 @@ class ConsoleSite(AdminSite):
                 position=next((i+1 for i,model in enumerate(app['models']) if model['object_name']=='LogoWorkspace'),
                               next(i+1 for i,model in enumerate(app['models']) if model['object_name']=='SourceEnvironmentWorkspace'))
                 for permission,label,object_name,url in [
+                        (('web.view_inspectionreport','web.view_channel','web.view_epg'),'频道体检','InspectionWorkspace','/admin/channel-inspection/'),
+                        ('web.view_changeset','修改记录与撤销','ChangeWorkspace','/admin/changes/'),
+                        (('web.view_catalogchange','web.view_channel_list','web.view_channel'),'来源目录变更','CatalogChangesWorkspace','/admin/catalog-changes/'),
+                        ('web.view_alertevent','异常通知','NotificationsWorkspace','/admin/notifications/'),
                         ('web.view_sourcehealth','来源健康状态','SourceHealthWorkspace','/admin/source-health/'),
                         ('web.view_webaccesslog','网页访问日志','WebAccessWorkspace','/admin/access-logs/')]:
-                    if request.user.has_perm(permission):
+                    if request.user.has_perms(permission if isinstance(permission,tuple) else (permission,)):
                         app['models'].insert(position,{'name':label,'object_name':object_name,'perms':{'view':True},
                             'admin_url':url,'add_url':None,'view_only':True})
                         position+=1
@@ -63,6 +80,11 @@ class ConsoleSite(AdminSite):
         from django.views.decorators.csrf import csrf_protect
         from .csrf import refresh
         return [
+            path('channel-inspection/',self.admin_view(self.inspection),name='channel-inspection'),
+            path('changes/',self.admin_view(self.changes),name='changes'),
+            path('changes/<int:pk>/',self.admin_view(self.changes),name='change-detail'),
+            path('catalog-changes/',self.admin_view(self.catalog_changes),name='catalog-changes'),
+            path('notifications/',self.admin_view(self.notifications),name='notifications'),
             path('access-logs/',self.access_logs,name='access-logs'),
             path('source-health/',self.source_health,name='source-health'),
             path('csrf-token/',refresh,name='csrf-token'),
@@ -92,6 +114,22 @@ class ConsoleSite(AdminSite):
     def access_logs(self, request):
         from .monitoring_views import access_logs
         return access_logs(self,request)
+
+    def inspection(self,request):
+        from .workspace_views import inspection
+        return inspection(self,request)
+
+    def changes(self,request,pk=None):
+        from .workspace_views import changes
+        return changes(self,request,pk)
+
+    def catalog_changes(self,request):
+        from .workspace_views import catalog_changes
+        return catalog_changes(self,request)
+
+    def notifications(self,request):
+        from .workspace_views import notifications
+        return notifications(self,request)
 
     def source_health(self, request):
         from .monitoring_views import source_health
@@ -144,7 +182,8 @@ class ConsoleSite(AdminSite):
     def each_context(self, request):
         from .options import options
         opts=options()
-        return {**super().each_context(request),'site_header':opts['admin_name'],'site_title':opts['admin_name']}
+        return {**super().each_context(request),'site_header':opts['admin_name'],'site_title':opts['admin_name'],
+                'allowed_tasks': allowed_tasks(request.user)}
 
     def settings_view(self, request):
         self.require(request,'web.view_runtimeconfig')
@@ -243,16 +282,17 @@ class ConsoleSite(AdminSite):
         if request.method != 'POST':
             return HttpResponseNotAllowed(['POST'])
         kind = request.POST.get('kind')
-        if kind not in ('catalog', 'epg', 'xml', 'xmltv'):
+        if kind not in TASK_PERMISSIONS:
             return JsonResponse({'error': '无效的任务类型'}, status=400)
-        self.require(request, 'web.add_task', 'web.change_xmltvfeed' if kind == 'xmltv' else ('web.change_channel_list' if kind == 'catalog' else 'web.change_channel'))
+        self.require(request, 'web.add_task', TASK_PERMISSIONS[kind])
         source = request.POST.get('source', '') if kind == 'catalog' else ''
         if source == 'xmltv':
             return JsonResponse({'error': '请使用“更新 XMLTV 来源”独立任务。'}, status=400)
         if source and source not in SOURCE_NAMES:
             return JsonResponse({'error': '无效的来源'}, status=400)
-        params = {}
+        params = {'all_sources': True} if kind == 'catalog' and not source and request.POST.get('all_sources') == '1' else {}
         if kind == 'catalog' and (request.POST.get('source_picker') == '1' or 'sources' in request.POST):
+            source = ''
             selected = request.POST.getlist('sources')
             if len(selected) != len(set(selected)) or any(key not in SOURCE_NAMES or key == 'xmltv' for key in selected):
                 return JsonResponse({'error': '来源选择无效，请刷新页面后重试。'}, status=400)
@@ -269,6 +309,8 @@ class ConsoleSite(AdminSite):
             params = {'sources': selected} if selected else {'all_sources': True}
         task, created = enqueue(kind, source, request.user, params=params)
         messages.success(request, f'任务 #{task.pk} 已加入队列。' if created else f'同类任务 #{task.pk} 已在队列或运行中。')
+        if not request.user.has_perm('web.view_task'):
+            return redirect('admin:index')
         return redirect('admin:operation-detail', pk=task.pk)
 
     def task_detail(self, request, pk):
@@ -396,10 +438,9 @@ class ConsoleSite(AdminSite):
                         form = QuickChannelForm(request.POST, instance=channel)
                         if form.is_valid():
                             channel = form.save()
-                            form.cleaned_data['catalog_entries'].update(inner_channel_id=channel.pk, inner_name=channel.tvg_name)
                             if form.has_changed() and request.user.has_perm('web.add_task'):
                                 transaction.on_commit(lambda: enqueue('xml', user=request.user,
-                                    params={'channel_id': channel.pk, 'revision': revision(channel)}))
+                                    params={'channel_id': channel.pk, 'revision': revision(channel)}), robust=True)
                             saved = True
             except OperationalError:
                 form = QuickChannelForm(request.POST, instance=channel)

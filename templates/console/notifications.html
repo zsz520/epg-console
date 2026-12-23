@@ -1,0 +1,41 @@
+{% extends 'admin/base_site.html' %}
+{% block content_title %}{% endblock %}
+{% block content %}
+<section class="hero compact">
+  <div><h1>异常通知</h1><p>通过 Webhook 发送来源失败、节目缺失和备份异常提醒。</p></div>
+  {% if perms.web.view_runtimeconfig %}<a class="button secondary" href="{% url 'admin:settings-center' %}#notifications">通知设置 {% include 'partials/icon.html' with name='chevron-right' %}</a>{% endif %}
+</section>
+<section class="panel workspace-panel">
+  <div class="workspace-heading">
+    <h2>通知状态</h2>
+    {% if perms.web.change_runtimeconfig %}
+      <form method="post">{% csrf_token %}<button type="submit" class="secondary"{% if not webhook_configured %} disabled{% endif %}>发送测试通知</button></form>
+    {% endif %}
+  </div>
+  <div class="workspace-metrics">
+    <div><span>自动通知</span><strong>{% if enabled %}已开启{% else %}已关闭{% endif %}</strong></div>
+    <div><span>Webhook</span><strong>{% if webhook_configured %}已配置{% else %}未配置{% endif %}</strong></div>
+    <div><span>当前异常</span><strong>{{ active_alerts|length }}</strong></div>
+  </div>
+  {% if active_alerts %}<ul class="alert-list">{% for alert in active_alerts %}<li>{{ alert.message }}</li>{% endfor %}</ul>{% endif %}
+  <p class="hint">{% if not webhook_configured %}请先在设置中心保存 Webhook 地址。{% endif %}后台通常每分钟检查一次。发送失败后会自动重试，每条最多尝试 3 次。</p>
+</section>
+<section class="panel workspace-panel">
+  <div class="workspace-heading"><h2>发送记录 <span class="count-badge">{{ rows.paginator.count }} 条</span></h2><a href="">刷新记录</a></div>
+  {% include 'partials/workspace_pagination.html' %}
+  <div class="table-scroll"><table class="console-table workspace-table">
+    <thead><tr><th>通知类型</th><th>创建时间</th><th>通知内容</th><th>状态</th><th>尝试次数</th><th>发送结果</th></tr></thead>
+    <tbody>{% for row in rows %}
+      <tr>
+        <td class="workspace-name"><strong>{{ row.phase_label }}</strong></td>
+        <td data-label="创建时间">{{ row.created_at|date:'Y-m-d H:i:s' }}</td>
+        <td class="workspace-value" data-label="内容">{{ row.message }}</td>
+        <td data-label="状态"><span class="badge {% if row.status == 'sent' %}success{% elif row.status == 'failed' %}failed{% elif row.status == 'sending' %}running{% elif row.status == 'pending' %}queued{% else %}neutral{% endif %}">{{ row.status_label }}</span></td>
+        <td data-label="尝试次数">{{ row.attempts }} / 3</td>
+        <td data-label="发送结果">{% if row.delivered_at %}{{ row.delivered_at|date:'m-d H:i:s' }} 送达{% else %}{{ row.error|default:'—' }}{% endif %}</td>
+      </tr>
+    {% empty %}<tr><td colspan="6" class="workspace-empty">暂无发送记录。保存地址后可发送一条测试通知。</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% include 'partials/workspace_pagination.html' %}
+</section>
+{% endblock %}

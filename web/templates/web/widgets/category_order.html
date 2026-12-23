@@ -1,0 +1,7 @@
+<div class="category-order" data-category-order>
+  <div class="category-order-controls" hidden><span>拖动调整顺序，手机也可使用上移／下移。</span><button type="button" class="secondary" data-order-reset>恢复默认</button></div>
+  <ol class="category-order-list" aria-label="分组显示顺序" hidden>{% for name in widget.current_order %}<li data-name="{{ name }}">{{ name }}</li>{% endfor %}</ol>
+  <details class="category-order-text" open><summary>按行编辑顺序</summary>{% include 'django/forms/widgets/textarea.html' %}</details>
+  <span class="category-order-status" role="status" aria-live="polite"></span>
+  {{ widget.default_order|json_script:widget.choices_id }}
+</div>

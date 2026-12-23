@@ -15,6 +15,8 @@
 .health-table td:nth-child(3){min-width:155px}
 .health-table td:nth-child(4){min-width:190px}
 .health-table td:nth-child(5){min-width:240px}
+.epg-app .health-table td:first-child small { display:block; margin-top:4px; }
+.epg-app .health-table td:first-child code { display:inline-block; margin-top:2px; }
 .monitor-table small{display:block;color:var(--epg-muted);margin-top:5px;font-size:12px}
 .monitor-table :is(.monitor-path,.monitor-reason){white-space:normal;overflow-wrap:anywhere;max-width:420px;min-width:170px}
 .monitor-reason p{margin:8px 0;white-space:pre-wrap;line-height:1.7}

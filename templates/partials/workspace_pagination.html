@@ -1,0 +1,7 @@
+{% if rows.paginator.num_pages > 1 %}
+<nav class="workspace-pagination" aria-label="分页">
+  <span>第 {{ rows.number }} / {{ rows.paginator.num_pages }} 页</span>
+  {% if rows.has_previous %}<a href="?{{ workspace_query }}page={{ rows.previous_page_number }}">{% include 'partials/icon.html' with name='chevron-left' %} 上一页</a>{% endif %}
+  {% if rows.has_next %}<a href="?{{ workspace_query }}page={{ rows.next_page_number }}">下一页 {% include 'partials/icon.html' with name='chevron-right' %}</a>{% endif %}
+</nav>
+{% endif %}

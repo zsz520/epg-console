@@ -159,6 +159,9 @@ def stage_restore(upload,user):
         # Never replay queued/running jobs from the restored snapshot.
         with contextlib.closing(sqlite3.connect(database)) as db:
             db.execute("UPDATE web_task SET status='cancelled',summary='备份恢复时取消旧排队任务',finished_at=? WHERE status IN ('queued','running')",(datetime.datetime.now(datetime.timezone.utc).isoformat(),))
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='web_alertevent'").fetchone():
+                db.execute("UPDATE web_alertevent SET status='cancelled',error='备份恢复时取消未完成通知' WHERE status IN ('pending','sending')")
+                db.execute("UPDATE web_alertstate SET active=0,last_event_at=NULL WHERE active=1")
             db.commit();db.execute('PRAGMA journal_mode=DELETE')
         manifest['files']['epg.sqlite3']=digest(database)
         state=directory/'state.json';state.write_text(json.dumps(manifest));state.chmod(0o600)

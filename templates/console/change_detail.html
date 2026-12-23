@@ -1,0 +1,30 @@
+{% extends 'admin/base_site.html' %}
+{% block content_title %}{% endblock %}
+{% block content %}
+<section class="hero compact">
+  <div><h1>修改记录 #{{ change.pk }}</h1><p>{{ operation_label }} · {{ change.user|default:'账号已删除' }} · {{ change.created_at|date:'Y-m-d H:i:s' }}</p></div>
+  <a class="button secondary" href="{% url 'admin:changes' %}">返回修改记录</a>
+</section>
+{% for detail in details %}
+<section class="panel workspace-panel">
+  <div class="workspace-heading">
+    <h2>{% if detail.entry.model == 'channel' %}{{ detail.entry.label }}{% else %}{{ detail.subject }}{% endif %}</h2>
+    <span class="badge neutral">{{ detail.operation }} · {{ detail.fields|length }} 个字段</span>
+  </div>
+  {% include 'partials/field_changes.html' with fields=detail.fields %}
+</section>
+{% endfor %}
+<section class="panel workspace-panel">
+  {% if change.undone_at %}
+    <p>{{ change.undone_by|default:'已删除的账号' }} 已于 {{ change.undone_at|date:'Y-m-d H:i:s' }} 撤销本次修改。</p>
+  {% elif can_undo %}
+    <p class="hint">只恢复上面列出的字段。若其中任一字段后来有改动，或相关对象已删除，本次撤销会全部取消。</p>
+    <form method="post" class="workspace-toolbar workspace-confirm">{% csrf_token %}
+      <label><input type="checkbox" name="confirmed" required> 我已核对修改前后的内容</label>
+      <button type="submit" class="primary">撤销本次修改</button>
+    </form>
+  {% else %}
+    <p class="hint">本次操作包含新增、删除，或当前账号没有撤销所需的权限。</p>
+  {% endif %}
+</section>
+{% endblock %}

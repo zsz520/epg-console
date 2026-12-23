@@ -1,45 +1,75 @@
-"""Batched status filters using stored real programme intervals."""
+"""Real programme counts and daily coverage shared by the website and diagnostics."""
 import datetime
 from collections import defaultdict
+from dataclasses import dataclass
+
 from django.db.models import Exists, OuterRef, CharField, Q, Subquery
 from django.db.models.functions import Cast
 from django.utils import timezone
+
 from .models import Epg
 
-CHOICES = [('','全部状态'),('missing','当天无节目'),('incomplete','全天覆盖不完整'),('stale','更新过期')]
+CHOICES = [('', '全部状态'), ('missing', '当天无节目'), ('incomplete', '全天覆盖不完整'), ('stale', '更新过期')]
+
+
+def real_programmes():
+    # Some older snapshots contain placeholders as actual rows.
+    return Epg.objects.exclude(title__in=['', '精彩继续'])
+
+
+@dataclass
+class DailyCoverage:
+    starts: int = 0
+    invalid: int = 0
+    overlaps: int = 0
+    largest_gap: float = 0
+
+
+def daily_coverage(channel_ids, day):
+    """Count the day's stored starts. Real cross-midnight intervals count for coverage."""
+    ids = {str(pk): pk for pk in channel_ids}
+    start = timezone.make_aware(datetime.datetime.combine(day, datetime.time.min))
+    stop = start + datetime.timedelta(days=1)
+    rows = real_programmes().filter(channel_id__in=ids, starttime__lt=stop).filter(
+        Q(endtime__gt=start) | Q(program_date=day))
+    intervals = defaultdict(list)
+    for pk, begin, end, date in rows.values_list(
+            'channel_id', 'starttime', 'endtime', 'program_date').iterator(chunk_size=2000):
+        intervals[pk].append((begin, end, date))
+    for pk, key in ids.items():
+        coverage = DailyCoverage()
+        cursor = start
+        for begin, end, date in sorted(intervals[pk], key=lambda row: row[0]):
+            if date == day:
+                coverage.starts += 1
+            if end is None or end <= begin:
+                coverage.invalid += 1
+                continue
+            begin, end = max(begin, start), min(end, stop)
+            if end <= begin:
+                continue
+            if end >= stop - datetime.timedelta(minutes=1):
+                end = stop
+            gap = (begin - cursor).total_seconds()
+            if gap < -1:
+                coverage.overlaps += 1
+            coverage.largest_gap = max(coverage.largest_gap, gap)
+            cursor = max(cursor, end)
+        coverage.largest_gap = max(coverage.largest_gap, (stop - cursor).total_seconds())
+        yield key, coverage
 
 
 def filter_status(channels, status, today, opts):
     if status == 'missing':
-        day_records = Epg.objects.filter(channel_id=Cast(OuterRef('pk'), CharField()), program_date=today)
+        day_records = real_programmes().filter(channel_id=Cast(OuterRef('pk'), CharField()), program_date=today)
         return channels.annotate(has_today=Exists(day_records)).filter(has_today=False)
     if status == 'stale':
         cutoff = timezone.now() - datetime.timedelta(hours=opts['public_stale_hours'])
-        latest = Epg.objects.filter(channel_id=Cast(OuterRef('pk'), CharField())).order_by('-crawl_dt').values('crawl_dt')[:1]
+        latest = real_programmes().filter(channel_id=Cast(OuterRef('pk'), CharField())).order_by('-crawl_dt').values('crawl_dt')[:1]
         return channels.annotate(latest_ingestion=Subquery(latest)).filter(
             Q(latest_ingestion__lt=cutoff) | Q(latest_ingestion__isnull=True))
-    if status != 'incomplete':
-        return channels
-    ids = {str(pk):pk for pk in channels.values_list('pk', flat=True)}
-    start = timezone.make_aware(datetime.datetime.combine(today, datetime.time.min))
-    end = start + datetime.timedelta(days=1)
-    intervals = defaultdict(list)
-    for pk, begin, stop in Epg.objects.filter(channel_id__in=ids, starttime__lt=end).filter(
-            Q(endtime__gt=start) | Q(endtime__isnull=True, program_date=today)).exclude(
-                title='精彩继续').values_list('channel_id','starttime','endtime'):
-        if stop and end - datetime.timedelta(minutes=1) <= stop <= end:
-            stop = end
-        intervals[pk].append((max(begin,start), min(stop,end) if stop else max(begin,start)))
-    tolerance = datetime.timedelta(minutes=opts['public_coverage_gap_minutes'])
-    incomplete = []
-    for pk in ids:
-        cursor = start
-        for begin, stop in sorted(intervals[pk]):
-            if begin - cursor > tolerance:
-                break
-            cursor = max(cursor, stop)
-        else:
-            if end - cursor <= tolerance:
-                continue
-        incomplete.append(ids[pk])
-    return channels.filter(pk__in=incomplete)
+    if status == 'incomplete':
+        tolerance = opts['public_coverage_gap_minutes'] * 60
+        coverage = daily_coverage(channels.values_list('pk', flat=True), today)
+        return channels.filter(pk__in=[pk for pk, result in coverage if result.largest_gap > tolerance])
+    return channels

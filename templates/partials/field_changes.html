@@ -1,0 +1,14 @@
+<div class="table-scroll">
+  <table class="console-table workspace-table field-changes">
+    <thead><tr><th>字段</th><th>{{ before_label|default:'修改前' }}</th><th>{{ after_label|default:'修改后' }}</th></tr></thead>
+    <tbody>
+      {% for field in fields %}
+      <tr>
+        <th scope="row">{{ field.name }}</th>
+        <td class="workspace-value" data-label="{{ before_label|default:'修改前' }}">{{ field.before }}</td>
+        <td class="workspace-value" data-label="{{ after_label|default:'修改后' }}">{{ field.after }}</td>
+      </tr>
+      {% empty %}<tr><td colspan="3" class="workspace-empty">字段内容没有变化。</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>

@@ -130,8 +130,6 @@ def apply(token, mode, user, values):
             channel = Channel(**item['fields'])
             channel.save()
             created.append(channel.pk)
-            Channel_list.objects.filter(pk__in=item['rows']).update(
-                inner_channel_id=channel.pk, inner_name=channel.tvg_name)
         if user.has_perm('web.add_task'):
             from .tasks import enqueue
             marker = hashlib.sha256(token.encode()).hexdigest()[:20]

@@ -1,0 +1,25 @@
+{% extends 'admin/base_site.html' %}
+{% block content_title %}{% endblock %}
+{% block content %}
+<section class="hero compact">
+  <div><h1>确认目录变更</h1><p>{{ action_label }} · {{ event_count }} 条目录记录 · 涉及 {{ planned|length }} 个频道</p></div>
+  <a class="button secondary" href="{% url 'admin:catalog-changes' %}">返回目录变更</a>
+</section>
+{% for row in planned %}
+<section class="panel workspace-panel">
+  <div class="workspace-heading"><h2>{{ row.name }} {% if row.pk %}<small>#{{ row.pk }}</small>{% else %}<span class="badge success">新增</span>{% endif %}</h2></div>
+  {% include 'partials/field_changes.html' with fields=row.fields before_label='当前值' after_label='确认后' %}
+</section>
+{% empty %}
+<section class="panel"><p>没有需要修改的频道。确认后只更新所选记录的处理状态。</p></section>
+{% endfor %}
+<section class="panel workspace-panel">
+  <p class="hint">确认时会再次检查目录和频道。如果内容已改变，本批操作将取消，请重新预览。</p>
+  <form method="post" class="workspace-toolbar workspace-confirm">{% csrf_token %}
+    <input type="hidden" name="action" value="confirm"><input type="hidden" name="token" value="{{ token }}">
+    <label><input type="checkbox" name="confirmed" required> 已核对以上变更</label>
+    <button type="submit" class="primary">确认应用</button>
+    <a href="{% url 'admin:catalog-changes' %}">取消</a>
+  </form>
+</section>
+{% endblock %}

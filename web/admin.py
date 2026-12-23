@@ -256,16 +256,22 @@ class ChannelAdmin(admin.ModelAdmin):
 
     @admin.action(description='启用选中频道', permissions=['change'])
     def enable_selected(self, request, queryset):
-        queryset.update(ineed=1, has_epg=1)
+        from .change_history import bulk_change
+        from django.db import transaction
+        from .models import ChannelEmptyDay
+        with transaction.atomic():
+            reset_ids=list(queryset.exclude(ineed=1,has_epg=1).values_list('pk',flat=True))
+            bulk_change(queryset, ['ineed','has_epg'], lambda: queryset.update(ineed=1, has_epg=1))
+            ChannelEmptyDay.objects.filter(channel_id__in=reset_ids).delete()
+            self._queue_deleted_channels_export(request)
 
     @admin.action(description='停用选中频道', permissions=['change'])
     def disable_selected(self, request, queryset):
-        queryset.update(ineed=0)
-
-    def save_related(self, request, form, formsets, change):
-        super().save_related(request, form, formsets, change)
-        if form.cleaned_data.get('catalog_entries') is not None:
-            form.cleaned_data['catalog_entries'].update(inner_channel_id=form.instance.pk, inner_name=form.instance.tvg_name)
+        from .change_history import bulk_change
+        from django.db import transaction
+        with transaction.atomic():
+            bulk_change(queryset, ['ineed'], lambda: queryset.update(ineed=0))
+            self._queue_deleted_channels_export(request)
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
@@ -273,13 +279,13 @@ class ChannelAdmin(admin.ModelAdmin):
         if (not change or exported_fields.intersection(form.changed_data)) and request.user.has_perm('web.add_task'):
             from django.db import transaction
             from .quick_edit import revision
-            transaction.on_commit(lambda: enqueue('xml', user=request.user, params={'channel_id': obj.pk, 'revision': revision(obj)}))
+            transaction.on_commit(lambda: enqueue('xml', user=request.user, params={'channel_id': obj.pk, 'revision': revision(obj)}), robust=True)
             self.message_user(request, '频道已保存，XML 更新任务已加入队列。')
 
     def _queue_deleted_channels_export(self, request):
         if request.user.has_perm('web.add_task'):
             from django.db import transaction
-            transaction.on_commit(lambda: enqueue('xml', user=request.user))
+            transaction.on_commit(lambda: enqueue('xml', user=request.user), robust=True)
 
     def delete_model(self, request, obj):
         super().delete_model(request, obj)
@@ -372,7 +378,7 @@ class XmltvFeedAdmin(admin.ModelAdmin):
         if not obj.enabled:
             Channel_list.objects.filter(source='xmltv', out_channel_id__startswith=f'{obj.pk}:').update(is_alive=False)
         elif request.user.has_perm('web.add_task'):
-            transaction.on_commit(lambda: enqueue('xmltv', user=request.user, params={'feed_ids': [obj.pk]}))
+            transaction.on_commit(lambda: enqueue('xmltv', user=request.user, params={'feed_ids': [obj.pk]}), robust=True)
             self.message_user(request, '来源已保存，更新文件与频道目录任务已加入队列；完成后在频道编辑中选择 XMLTV 文件来源。')
 
     class Media:

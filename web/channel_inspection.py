@@ -1,0 +1,95 @@
+"""Offline diagnostics over stored configuration and real programme intervals."""
+from collections import Counter, defaultdict
+from pathlib import Path
+from urllib.parse import urlsplit, unquote
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.utils import timezone
+
+from .catalog import name_key, parse_mapping_entries
+from .models import Channel, Channel_list, InspectionReport
+from .public_status import daily_coverage
+
+LABELS = {'mapping':'来源映射异常','source':'来源未加载','inactive':'来源频道已下架',
+          'unverified':'来源频道尚无目录记录','logo':'台标缺失或无效','logo_file':'本地台标文件缺失',
+          'duplicate':'疑似同名频道','regex':'正则语法错误','regex_conflict':'正则候选冲突',
+          'regex_timeout':'正则体检超时','missing':'当天无节目','overlap':'节目时间重叠',
+          'gap':'节目时间空档','invalid_time':'节目时间无效'}
+
+
+def inspect(user, scope='enabled', day=None):
+    from crawl.source_registry import discover
+    from .options import options
+    from .channel_regex import validate_pattern, analyse_patterns
+    day = day or timezone.localdate()
+    channels = list((Channel.objects.all() if scope == 'all' else Channel.objects.filter(ineed=1)).order_by('pk'))
+    sources, _ = discover()
+    catalog = {(row.source,row.out_channel_id): row.is_alive for row in Channel_list.objects.all()}
+    issues, by_name = [], defaultdict(list)
+    def issue(ch, kind, message, level='warning'):
+        issues.append({'channel_id':ch.pk,'name':ch.name,'kind':kind,'label':LABELS[kind],
+                       'message':message,'level':level,'source':ch.source})
+    for channel in channels:
+        by_name[name_key(channel.name)].append(channel)
+        try:
+            mapping = parse_mapping_entries(channel.channel_id)
+            if not mapping: issue(channel,'mapping','未配置来源频道 ID。','error')
+            for source, identity in mapping:
+                if source not in sources: issue(channel,'source',f'来源 {source} 当前未加载。','error')
+                elif (source,identity) in catalog and not catalog[source,identity]:
+                    issue(channel,'inactive',f'{source} 的该频道已在目录中标记下架。','error')
+                elif (source,identity) not in catalog:
+                    issue(channel,'unverified',f'{source} 尚无此 ID 的目录记录；可先刷新目录核实。','info')
+            if channel.source and channel.source not in {source for source,_ in mapping}:
+                issue(channel,'mapping','主来源不在已配置的来源 ID 中。','error')
+        except ValidationError as exc: issue(channel,'mapping','；'.join(exc.messages),'error')
+        if not (channel.logo or '').strip(): issue(channel,'logo','未配置台标，前台将使用占位图。')
+        else:
+            parsed = None
+            try:
+                parsed=urlsplit(channel.logo)
+                path=unquote(parsed.path)
+                if parsed.scheme and (parsed.scheme not in ('http','https') or not parsed.hostname
+                                      or parsed.username or parsed.password):
+                    raise ValueError
+                if not parsed.scheme and not path.startswith('/logo/') and not channel.logo.startswith('//'):
+                    raise ValueError
+                if parsed.scheme: parsed.port
+            except ValueError:
+                issue(channel,'logo','台标地址格式无效。');path=''
+            if parsed is not None and not parsed.scheme and not parsed.netloc and path.startswith('/logo/'):
+                filename = path.removeprefix('/logo/')
+                root = Path(settings.DATA_DIR)/'logo'
+                target = root/filename
+                if (root.is_symlink() or Path(filename).name != filename
+                        or target.is_symlink() or not target.is_file()):
+                    issue(channel,'logo_file','引用的本地台标不存在；远程台标不在本次联网检测范围。')
+        try: validate_pattern(channel.patten)
+        except ValidationError as exc: issue(channel,'regex','；'.join(exc.messages),'error')
+    for group in by_name.values():
+        if len(group)>1:
+            for channel in group: issue(channel,'duplicate','同名候选：'+ '、'.join(str(row.pk) for row in group if row.pk!=channel.pk)+'；请确认是否为不同版本。','info')
+    patterns = [(ch.pk,ch.patten) for ch in channels if ch.patten]
+    if patterns:
+        lookup = {ch.pk:ch for ch in channels}
+        try:
+            for sample, ids in analyse_patterns([ch.name for ch in channels], patterns):
+                for pk in ids:
+                    issue(lookup[pk],'regex_conflict',f'样本“{sample}”同时命中规则 {"、".join(map(str,ids))}；精确 ID 查询优先，此项需人工判断。','info')
+        except RuntimeError:
+            for pk,_ in patterns: issue(lookup[pk],'regex_timeout','正则批量检查超时，请缩小规则；其他体检结果仍有效。')
+    tolerance = options()['public_coverage_gap_minutes'] * 60
+    enabled = {ch.pk: ch for ch in channels if ch.ineed and ch.has_epg}
+    for pk, coverage in daily_coverage(enabled, day):
+        channel = enabled[pk]
+        if not coverage.starts:
+            issue(channel, 'missing', f'{day} 没有当天开播的真实节目。', 'error')
+        if coverage.invalid:
+            issue(channel, 'invalid_time', f'{coverage.invalid} 条节目缺少结束时间或结束时间不晚于开始时间。', 'error')
+        if coverage.overlaps:
+            issue(channel, 'overlap', f'{coverage.overlaps} 处节目时段重叠。')
+        if coverage.starts and coverage.largest_gap > tolerance:
+            issue(channel, 'gap', f'最大空档约 {coverage.largest_gap / 60:.1f} 分钟，未计算自动补全时段。')
+    summary=dict(Counter(row['label'] for row in issues))
+    return InspectionReport.objects.create(user=user,day=day,channel_count=len(channels),issues=issues,summary=summary)

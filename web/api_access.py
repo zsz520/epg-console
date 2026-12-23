@@ -11,7 +11,7 @@ from django.http import JsonResponse, HttpResponseRedirect
 from django.utils import timezone
 from django.utils.cache import patch_vary_headers
 from .models import ApiAccessKey, ApiRateBucket
-from .options import options
+from .options import request_options
 
 COOKIE = 'epg_api_access'
 SALT = 'epg.api-access.v1'
@@ -97,7 +97,7 @@ class ApiAccessMiddleware:
         if scope is None:
             return
         request._epg_api_scope = scope
-        opts = options()
+        opts = request_options(request)
         if not opts['diyp_enabled' if scope == 'diyp' else 'web_api_enabled']:
             return reply({'error': ('DIYP' if scope == 'diyp' else 'Web API（网页节目详情）') + ' 接口已由管理员关闭。'}, status=403)
         try:

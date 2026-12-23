@@ -56,11 +56,13 @@ def observe(source_id, kind, success, message='', *, elapsed=0, context='', erro
                   'duration_ms':max(0, int(elapsed * 1000))}
         if success:
             values.update(last_success_at=now, success_count=F('success_count') + 1,
+                          consecutive_failures=0,
                           success_message=clean_reason(message or '请求成功。'),
                           success_context=clean_reason(context)[:180])
         else:
             reason = clean_reason(message or '来源未返回有效结果。')
             values.update(last_failure_at=now, failure_count=F('failure_count') + 1,
+                          consecutive_failures=F('consecutive_failures')+1,
                           category=category if isinstance(category,str) and category in CATEGORIES else classify(message, error), reason=reason,
                           context=clean_reason(context)[:180])
         with write_transaction():

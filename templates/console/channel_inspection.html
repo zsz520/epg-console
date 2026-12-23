@@ -1,0 +1,80 @@
+{% extends 'admin/base_site.html' %}
+{% load static %}
+{% block content_title %}{% endblock %}
+{% block content %}
+<section class="hero compact">
+  <div><h1>频道体检</h1><p>检查本地频道配置、台标和节目时段。体检期间不会访问来源或修改频道。</p></div>
+  {% if perms.web.view_catalogchange and perms.web.view_channel_list %}
+    <a class="button secondary" href="{% url 'admin:catalog-changes' %}">来源目录变更 {% include 'partials/icon.html' with name='chevron-right' %}</a>
+  {% endif %}
+</section>
+<section class="panel workspace-panel">
+  <div class="workspace-heading">
+    <div>
+      <h2>{% if report %}体检报告 <small>#{{ report.pk }}</small>{% else %}首次体检{% endif %}</h2>
+      {% if report %}<p class="hint">{{ report.created_at|date:'Y-m-d H:i' }} 生成 · 节目日期 {{ report.day|date:'Y-m-d' }}</p>{% endif %}
+    </div>
+    {% if perms.web.add_inspectionreport %}
+      <form method="post" class="workspace-toolbar">{% csrf_token %}
+        <select name="scope" aria-label="检查范围"><option value="enabled">已启用频道</option><option value="all">全部频道</option></select>
+        <button class="primary" type="submit">{% include 'partials/icon.html' with name='pulse' %}开始体检</button>
+      </form>
+    {% endif %}
+  </div>
+  {% if report %}
+    <div class="workspace-metrics">
+      <div><span>已检查频道</span><strong>{{ report.channel_count }}</strong></div>
+      <div><span>涉及频道</span><strong>{{ affected_count }}</strong></div>
+      <div><span>问题总数</span><strong>{{ report.issues|length }}</strong></div>
+    </div>
+    <div class="workspace-summary">
+      {% for key,label,count in issue_summary %}
+        <a href="?report={{ report.pk }}&amp;kind={{ key }}"{% if selected_kind == key %} aria-current="true"{% endif %}>{{ label }} <strong>{{ count }}</strong></a>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="workspace-empty">{% if perms.web.add_inspectionreport %}选择检查范围，点击“开始体检”生成报告。{% else %}暂无体检报告。{% endif %}</p>
+  {% endif %}
+</section>
+{% if report %}
+<section class="panel workspace-panel">
+  <div class="workspace-heading">
+    <h2>检查结果 <span class="count-badge">{{ rows.paginator.count }} 条</span></h2>
+    <form method="get" class="workspace-toolbar workspace-filter">
+      <input type="hidden" name="report" value="{{ report.pk }}">
+      <input type="search" name="q" value="{{ query }}" placeholder="搜索频道或问题" aria-label="搜索频道或问题">
+      <select name="kind" aria-label="问题类型"><option value="">全部问题</option>{% for key,label in kinds %}<option value="{{ key }}"{% if selected_kind == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      <button type="submit" class="secondary">筛选</button>
+      {% if selected_kind or query %}<a href="?report={{ report.pk }}">清除筛选</a>{% endif %}
+    </form>
+  </div>
+  {% include 'partials/workspace_pagination.html' %}
+  <form method="post" class="workspace-actions">{% csrf_token %}
+    <input type="hidden" name="action" value="crawl"><input type="hidden" name="report" value="{{ report.pk }}">
+    {% if can_crawl and rows %}
+      <div class="workspace-toolbar workspace-batch">
+        <label><input type="checkbox" data-check-all> 全选本页</label>
+        <button type="submit" class="primary" data-selection-submit>重抓选中异常频道</button>
+        <small data-selection-count role="status"></small>
+        <small>按当前配置重抓，自动跳过已停用频道。</small>
+      </div>
+    {% endif %}
+    <div class="table-scroll"><table class="console-table workspace-table">
+      <thead><tr><th>频道</th><th>问题</th><th>说明</th><th>操作</th></tr></thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <td class="workspace-name"><label>{% if can_crawl %}<input type="checkbox" name="channel_ids" value="{{ row.channel_id }}" aria-label="选择{{ row.name }}">{% endif %}<strong>{{ row.name }}</strong> <small>#{{ row.channel_id }}</small></label></td>
+          <td data-label="问题"><span class="badge {% if row.level == 'error' %}failed{% elif row.level == 'warning' %}partial{% else %}neutral{% endif %}">{{ row.label }}</span></td>
+          <td class="workspace-value" data-label="说明">{{ row.message }}</td>
+          <td data-label="操作"><a href="{% url 'admin:web_channel_change' row.channel_id %}">{% if perms.web.change_channel %}编辑{% else %}查看{% endif %}</a></td>
+        </tr>
+        {% empty %}<tr><td colspan="4" class="workspace-empty">{% if report.issues %}没有符合筛选条件的问题。{% else %}本次体检未发现问题。{% endif %}</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </form>
+  {% include 'partials/workspace_pagination.html' %}
+</section>
+{% endif %}
+<script src="{% static 'console/workspaces.js' %}" defer></script>
+{% endblock %}

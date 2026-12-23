@@ -1,4 +1,3 @@
-import json
 import datetime
 import os
 from pathlib import Path
@@ -13,13 +12,18 @@ from .runtime_config import get_config
 
 
 def main(pk):
-    from .options import apply_legacy, options
-    apply_legacy()
-    opts = options()
+    from .options import apply_legacy
+    opts = apply_legacy()
     task = Task.objects.get(pk=pk)
+    if task.kind == 'notify':
+        from .notifications import run
+        run(task)
+        return
     if task.kind == 'logo':
         from .logos import run
-        run(task)
+        from .change_history import capture
+        with capture(task.requested_by, f'批量转存台标 · 任务 #{task.pk}'):
+            run(task)
         return
     if task.kind == 'xmltv' and task.source == '' and 'feed_ids' not in task.params:
         from .models import XmltvFeed
@@ -39,9 +43,8 @@ def main(pk):
         if task.kind=='cleanup':
             from .maintenance import execute,candidates
             from django.utils import timezone
-            from .options import options
             plan=candidates() if task.params.get('automatic') else task.params.get('plan',[])
-            cutoff=task.params.get('cutoff') or (timezone.now()-datetime.timedelta(days=options()['cleanup_log_days'])).isoformat()
+            cutoff=task.params.get('cutoff') or (timezone.now()-datetime.timedelta(days=opts['cleanup_log_days'])).isoformat()
             files,rows=execute(plan,cutoff)
             Task.objects.filter(pk=pk).update(status='success',summary=f'已清理 {files} 个旧文件、{rows} 条抓取日志；频道、节目和来源均保留。');return
         if task.kind=='restore':

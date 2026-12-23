@@ -165,7 +165,9 @@ html[data-theme="dark"] .epg-app .eyebrow { color:var(--epg-muted)!important; }
 .epg-admin #changelist .paginator { padding:16px; border:0; border-top:1px solid var(--epg-border); background:#fff; }
 .epg-admin #changelist-filter { margin:0; flex-basis:210px; border:1px solid var(--epg-border); border-radius:var(--epg-radius); background:#fff; box-shadow:var(--epg-shadow); }
 .epg-admin #changelist-filter h2 { padding:16px; margin:0 0 12px; background:transparent; color:var(--epg-text); font-size:14px; border-bottom:1px solid var(--epg-border); }
-.epg-admin #changelist-filter a { padding:3px 0; color:#64748b; }
+.epg-admin #changelist-filter a { color:#64748b; }
+.epg-admin #changelist-filter li a { padding:3px 0; }
+.epg-admin #changelist-filter :is(.viewlink,.hidelink) { padding:6px 0 6px 24px; min-height:32px; line-height:20px; background-position:left center; background-size:16px 16px; }
 .epg-admin #changelist-filter li.selected { border-left-color:var(--epg-blue); }
 .epg-admin #changelist-filter li.selected a { color:var(--epg-blue); font-weight:600; }
 .epg-admin .object-tools { display:flex; gap:8px; flex-wrap:wrap; }

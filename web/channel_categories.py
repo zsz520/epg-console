@@ -1,10 +1,12 @@
 """Ordered category names; existing single-category values remain valid."""
+import re
+
 from django.core.exceptions import ValidationError
 from django.db.models import Q
 
 
 def names(value):
-    values=value if isinstance(value,(list,tuple)) else str(value or '').split('|')
+    values=value if isinstance(value,(list,tuple,set,frozenset)) else str(value or '').split('|')
     return list(dict.fromkeys(str(item).strip() for item in values if str(item).strip()))
 
 
@@ -18,10 +20,12 @@ def serialize(value):
 
 
 def matching(values):
-    query=Q(pk__in=[])
-    for name in names(values):
-        query |= Q(sort=name)|Q(sort__startswith=name+'|')|Q(sort__endswith='|'+name)|Q(sort__contains='|'+name+'|')
-    return query
+    # SQLite LIKE folds ASCII case, even for supposedly exact token boundaries.
+    # One escaped alternation also avoids four SQL clauses per allowed group.
+    selected = [re.escape(name) for name in names(values) if '|' not in name]
+    if not selected:
+        return Q(pk__in=[])
+    return Q(sort__regex=r'(?:^|\|)(?:' + '|'.join(selected) + r')(?:\||$)')
 
 
 def all_names():

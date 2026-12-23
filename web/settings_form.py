@@ -17,6 +17,19 @@ PUBLIC_CONTENT_OPTIONS={'public_show_notice','public_notice_title','public_notic
 # key, label, min/max or text marker, section
 SPECS=[
  ('source_concurrency','同时抓取的来源数',1,8,'抓取并发'),
+ ('category_navigation_order','分组显示顺序','ordered_categories',10000,'分组导航'),
+ ('public_visible_categories','向访客显示的分组','visible_categories',None,'分组导航'),
+ ('public_columns_desktop','电脑端显示列与顺序','columns',None,'前台显示列'),
+ ('public_columns_mobile','手机端显示列与顺序','columns',None,'前台显示列'),
+ ('notification_enabled','启用异常通知','bool',None,'异常通知'),
+ ('notification_webhook_url','Webhook 地址','webhook',2000,'异常通知'),
+ ('notification_source_failures','来源连续失败阈值（次）',1,1000,'异常通知'),
+ ('notification_missing_count','无节目频道数阈值（个）',0,100000,'异常通知'),
+ ('notification_missing_percent','无节目频道占比阈值（%）',0,100,'异常通知'),
+ ('notification_missing_after','每日检查无节目的开始时间','time',None,'异常通知'),
+ ('notification_backup_failed','完整备份失败时通知','bool',None,'异常通知'),
+ ('notification_reminder_minutes','异常持续提醒间隔（分钟，0 不重复提醒）',0,10080,'异常通知'),
+ ('notification_recovery','异常恢复时通知','bool',None,'异常通知'),
  ('diyp_rate_limit_enabled','启用 DIYP 按 IP 限流','bool',None,'接口访问控制'),
  ('diyp_rate_limit_per_minute','DIYP 每个 IP 每分钟最大请求数',1,100000,'接口访问控制'),
  ('diyp_key_required','DIYP 必须使用访问密钥','bool',None,'接口访问控制'),
@@ -102,6 +115,7 @@ SPECS=[
  ('public_detail_logo_width','频道详情台标宽度（像素）',40,180,'网页与后台'),
  ('public_sibling_logo_width','同组列表台标宽度（像素）',20,80,'网页与后台'),
  ('public_show_empty_categories','首页显示没有频道的分类','bool',None,'网页与后台'),
+ ('public_show_source','向访客显示节目来源','bool',None,'网页与后台'),
  ('public_show_notice','显示前台公告栏','bool',None,'前台文字与公告'),
  ('public_notice_title','公告标题','text',100,'前台文字与公告'),
  ('public_notice_text','公告内容','paragraph',4000,'前台文字与公告'),
@@ -163,6 +177,10 @@ class DefaultChannelInput(forms.TextInput):
         return context
 
 
+class VisibleCategoryPicker(CategoryPicker):
+    template_name = 'web/widgets/visible_categories.html'
+
+
 class SettingsForm(RuntimeConfigForm):
     class Meta(RuntimeConfigForm.Meta):
         fields=RuntimeConfigForm.Meta.fields+('split_midnight','fill_programme_gaps')
@@ -170,8 +188,15 @@ class SettingsForm(RuntimeConfigForm):
     def __init__(self,*args,**kwargs):
         super().__init__(*args,**kwargs)
         self.opts=options(self.instance)
+        self.has_webhook = bool(self.opts['notification_webhook_url'])
         from .channel_categories import all_names
         groups=set(all_names())
+        navigation_groups=set(groups)
+        from .categories import ordered_names
+        from .ordering import GROUPS
+        public_groups = navigation_groups | set(GROUPS) | set(self.opts['public_visible_categories'] or ())
+        public_choices = [(name, name) for name in ordered_names(public_groups - {''}, self.opts['category_navigation_order'])]
+        public_choices.append(('', '未分组频道'))
         for key,_,kind,_,_ in SPECS:
             if kind=='categories': groups.update(self.opts[key])
         for key,label,kind,maximum,_ in SPECS:
@@ -186,12 +211,39 @@ class SettingsForm(RuntimeConfigForm):
                 for source in self.opts[key]: names.setdefault(source,source+'（未加载）')
                 field=forms.MultipleChoiceField(label=label,choices=list(names.items()),required=False,widget=CategoryPicker(group_label='来源'))
             elif kind=='categories': field=forms.MultipleChoiceField(label=label,choices=[(v,v) for v in sorted(groups) if v],required=False,widget=CategoryPicker(group_label=label))
+            elif kind=='visible_categories':
+                field=forms.MultipleChoiceField(label=label, choices=public_choices, required=False,
+                                                widget=VisibleCategoryPicker(group_label=label))
+            elif kind=='columns':
+                from .public_columns import ColumnField, ColumnWidget
+                field=ColumnField(label=label,required=False,widget=ColumnWidget(attrs={'rows':5}))
+            elif kind=='webhook':
+                field=forms.URLField(label=label,required=False,max_length=maximum,assume_scheme='https',
+                    widget=forms.PasswordInput(attrs={
+                        'autocomplete': 'new-password',
+                        'placeholder': '已配置，留空保留原地址' if self.has_webhook else '输入 Webhook 地址',
+                    }))
+            elif kind=='ordered_categories':
+                from .category_order import CategoryOrderField, CategoryOrderWidget
+                from .ordering import GROUPS
+                field=CategoryOrderField(label=label,required=False,max_length=maximum,
+                    widget=CategoryOrderWidget(navigation_groups | set(GROUPS)))
             elif kind in ('text','file','lines','paragraph'):
                 field=forms.CharField(label=label,required=False,max_length=maximum or 10000,
                     widget=forms.Textarea(attrs={'rows':3}) if kind in ('lines','paragraph') else forms.TextInput())
             else: field=forms.IntegerField(label=label,required=False,min_value=kind,max_value=maximum)
             field.initial='\n'.join(self.opts[key]) if kind=='lines' else self.opts[key]
+            if kind == 'visible_categories' and field.initial is None:
+                field.initial = [value for value, _ in public_choices]
             self.fields[key]=field
+        self.fields['public_visible_categories'].help_text = '默认全部显示。可搜索并勾选访客可见的分组，全部取消则访客不显示任何频道；全选恢复默认，并自动开放以后新增的分组。选择部分后，新分组默认隐藏。多分组频道匹配任一已选分组即可显示，隐藏标签不展示。当前已登录的有效后台管理员不受限制。仅影响网页，不改变 DIYP 或 XMLTV 导出。'
+        for key in ('public_columns_desktop','public_columns_mobile'):
+            self.fields[key].help_text='勾选显示列并用上移／下移调整顺序；频道名称必须保留。手机端适用于宽度不超过 767 像素的页面。只影响前台表格。'
+        self.fields['notification_webhook_url'].help_text='通过 HTTP POST 发送 JSON。开启通知时需配置地址，输入新地址后保存即可替换。'
+        self.fields['notification_missing_count'].help_text='达到数量或占比任一阈值即通知。填 0 关闭数量判断。'
+        self.fields['notification_missing_percent'].help_text='按已启用且需要抓取节目单的频道计算。填 0 关闭占比判断。'
+        self.fields['notification_source_failures'].help_text='按来源实际请求连续失败数判断，成功即清零；不因打开健康页重复计数。'
+        self.fields['notification_missing_after'].help_text='北京时间；每日此时间后检查已启用且配置有节目表的频道。数量或比例任一启用阈值达到即告警，没有启用频道时不告警。'
         self.fields['recrawl_days'].help_text='配合“每轮重抓”或原重新抓取模式使用；不超过抓取天数。'
         self.fields['auto_disable_empty_channels'].help_text='默认关闭。开启后积累正常抓取的当天空节目证据；连续 5 个已结束自然日均确认无节目，且当天及未来也没有已存节目时，自动设为否。网络、认证、配置错误和未来日期不累计；手动重新开启后从零积累，后台任务保留记录。'
         for prefix in ('diyp','web'):
@@ -243,6 +295,8 @@ class SettingsForm(RuntimeConfigForm):
         for key in ('public_list_logo_width','public_detail_logo_width','public_sibling_logo_width'):
             self.fields[key].help_text='图片等比缩放、完整显示；保存后前台刷新生效，手机端自动限制尺寸。留空保留当前值。'
         self.fields['public_show_empty_categories'].help_text='仅影响前台分类导航，不隐藏后台分组，也不改变频道顺序。'
+        self.fields['public_show_source'].help_text='默认关闭，访客和普通前台账号看不到节目来源；当前已登录后台的有效管理员账号仍可查看。退出登录后按访客设置显示。开启后访客也可查看；不改变 DIYP 或 XML 导出。'
+        self.fields['category_navigation_order'].help_text='拖动或使用上移／下移按钮排序，保存后前台和后台分组导航共用此顺序。“全部”固定在最前；未列出的新分组按默认顺序追加。恢复默认或清空按行编辑内容可取消自定义。不改变频道行顺序或 XML 导出顺序。'
         self.fields['export_display_name'].help_text='只改变 XML 的 display-name，tvg-id 和播放器匹配 ID 保持不变。'
         self.fields['export_include_logos'].help_text='默认关闭；开启后导出频道配置中的 HTTP/HTTPS 台标地址。'
         self.fields['export_include_placeholder'].help_text='默认开启，保留 ID 为 9999 的兼容占位频道；与缺失时段“精彩继续”补全开关独立。'
@@ -261,7 +315,9 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['auto_backup'].help_text='包含数据库、账号、设置、自定义来源、XMLTV 快照和导出文件。通过后台串行任务执行；保存后按下一个时间点执行。'
         self.fields['auto_cleanup'].help_text='默认关闭。每日清理已完成任务的旧日志、过期预览缓存和超出保留份数的备份；不删频道、节目、自定义来源、XMLTV 快照。可先到维护中心预览。'
         advanced={'catalog_retry_delay_seconds','retry_delay_seconds','quality_min_percent','quality_min_old_count','quality_gap_minutes','backup_hour','backup_keep','cleanup_log_days','cleanup_cache_days','xmltv_download_mib','xmltv_expanded_mib','xmltv_max_programmes','xmltv_download_seconds','xmltv_connect_seconds','xmltv_read_seconds','xmltv_snapshot_keep','xmltv_snapshot_grace_seconds','task_log_bytes','preview_error_cache_seconds','preview_rows','preview_concurrency'}
-        for key,field in self.fields.items():field.is_advanced=key in advanced
+        for key,field in self.fields.items():
+            field.is_advanced = key in advanced
+            field.is_toggle = isinstance(field, forms.BooleanField)
 
     def clean_diyp_info_url(self):
         from urllib.parse import urlsplit
@@ -286,8 +342,17 @@ class SettingsForm(RuntimeConfigForm):
             preserve_new=(new_option and not modern) or (key.startswith('public_') and not public_modern) or (key in CUSTOM_OPTIONS and self.data.get('_settings_version') not in ('4','5','6','7','8')) or (key in ('diyp_enabled','web_api_enabled') and self.data.get('_settings_version') not in ('5','6','7','8')) or (key=='diyp_regex_enabled' and self.data.get('_settings_version') not in ('6','7','8')) or (key.startswith('diyp_normalize_') and self.data.get('_settings_version') not in ('7','8')) or (key in ('access_log_enabled','diyp_pretty_json','diyp_info_url') and self.data.get('_settings_version')!='8')
             preserve_new = preserve_new or (key in ACCESS_OPTIONS and key not in self.data and self.data.get('_access_settings_version') != '1')
             preserve_new = preserve_new or (key in PUBLIC_CONTENT_OPTIONS and self.data.get('_public_content_version') != '1')
-            if key not in self.data and (not full or kind not in ('bool','categories','lines','sources') or preserve_new):
+            preserve_new = preserve_new or (key == 'public_show_source' and self.data.get('_public_source_version') != '1')
+            preserve_new = preserve_new or (key == 'public_visible_categories' and self.data.get('_public_categories_version') != '1')
+            preserve_new = preserve_new or (key.startswith('notification_') and self.data.get('_notification_version') != '1')
+            if key not in self.data and (not full or kind not in ('bool','categories','lines','sources','visible_categories') or preserve_new):
                 data[key]=self.opts[key]
+            if kind == 'visible_categories' and key in self.data and data.get(key) is not None and key not in self.errors:
+                selected = data[key]
+                if set(selected) == {value for value, _ in self.fields[key].choices}:
+                    data[key] = None
+            if kind == 'columns' and key in self.data and not data.get(key) and key not in self.errors:
+                self.add_error(key,'请至少保留“频道名称”（name）列。')
             if isinstance(kind,int) and data.get(key) is None:
                 data[key]=self.opts[key]
             if kind=='lines' and isinstance(data.get(key),str):
@@ -306,6 +371,21 @@ class SettingsForm(RuntimeConfigForm):
         if not data.get('diyp_default_channel'):
             self.add_error('diyp_default_channel','默认频道不能为空。')
         if not data.get('backup_time'):self.add_error('backup_time','请选择每日备份时间。')
+        if not data.get('notification_missing_after'):self.add_error('notification_missing_after','请选择无节目检查开始时间。')
+        if self.data.get('_clear_webhook') == '1':
+            if self.data.get('notification_webhook_url'):
+                self.add_error('notification_webhook_url','请在替换地址和清除地址中选择一项。')
+            else:
+                data['notification_webhook_url'] = ''
+        elif 'notification_webhook_url' in data and not data['notification_webhook_url']:
+            data['notification_webhook_url'] = self.opts['notification_webhook_url']
+        if data.get('notification_enabled') and not data.get('notification_webhook_url') and 'notification_webhook_url' not in self.errors:
+            self.add_error('notification_webhook_url','启用异常通知时请填写 Webhook 地址。')
+        if data.get('notification_webhook_url'):
+            from urllib.parse import urlsplit
+            target=urlsplit(data['notification_webhook_url'])
+            if target.scheme not in ('http','https') or target.username or target.password or target.fragment:
+                self.add_error('notification_webhook_url','请使用不含账号密码或片段的 HTTP/HTTPS 地址。')
         if not data.get('export_display_name'):self.add_error('export_display_name','请选择 XML 频道显示名称。')
         if data.get('public_base_url'):
             from .site_context import public_base
@@ -346,7 +426,7 @@ class SettingsForm(RuntimeConfigForm):
     def save(self,commit=True):
         instance=super().save(commit=False)
         reset_empty = not self.opts['auto_disable_empty_channels'] and self.cleaned_data['auto_disable_empty_channels']
-        instance.options={key:self.cleaned_data[key] for key,*_ in SPECS}
+        instance.options={**(instance.options or {}), **{key:self.cleaned_data[key] for key,*_ in SPECS}}
         if commit:
             from django.db import transaction
             with transaction.atomic():
@@ -362,11 +442,11 @@ class SettingsForm(RuntimeConfigForm):
                   ('XMLTV 来源抓取', ('auto_xmltv','xmltv_schedule_mode','xmltv_interval_seconds','xmltv_interval_unit','xmltv_schedule_times','xmltv_on_start')),
                   ('抓取并发', ()),
                   ('任务超时与统一处理', ('task_timeout_seconds','split_midnight','fill_programme_gaps'))]
-        result=[]
-        for title,fields in sections:
-            names=list(fields)+[key for key,_,_,_,group in SPECS if group==title]
-            result.append({'title':title,'fields':[self[key] for key in names]})
-        for section in dict.fromkeys(spec[-1] for spec in SPECS):
-            if section in {title for title,_ in sections}: continue
-            result.append({'title':section,'fields':[self[key] for key,_,_,_,group in SPECS if group==section]})
-        return result
+        groups = {title: list(fields) for title, fields in sections}
+        for key, _, _, _, title in SPECS:
+            groups.setdefault(title, []).append(key)
+        anchors = {'异常通知': 'notifications', '抓取并发': 'concurrency', '分组导航': 'categories',
+                   '前台显示列': 'public-columns', '接口访问控制': 'api-access'}
+        return [{'title': title, 'id': anchors.get(title, f'settings-section-{index}'),
+                 'fields': [self[key] for key in names]}
+                for index, (title, names) in enumerate(groups.items(), 1)]

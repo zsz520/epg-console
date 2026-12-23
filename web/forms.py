@@ -1,7 +1,7 @@
 from django import forms
 from django.core.exceptions import ValidationError
 from .models import Channel, Channel_list, RuntimeConfig, XmltvFeed
-from .catalog import combine, parse_mapping_entries, mapping_text, mapping_choices, mapping_choice_key, mapping_key, SOURCE_NAMES
+from .catalog import combine, parse_mapping_entries, mapping_text, mapping_choices, mapping_choice_key, SOURCE_NAMES
 
 
 def configure_primary_source(form, mapping, explain=True):
@@ -84,10 +84,10 @@ class RuntimeConfigForm(forms.ModelForm):
         from .scheduling import parse_times
         full = self.data.get('_settings_full') == '1'
         modern = self.data.get('_settings_version') in ('2','3','4','5','6','7','8')
-        for key in ('auto_catalog', 'catalog_on_start', 'epg_schedule_mode', 'catalog_schedule_mode',
+        for key in ('auto_crawl', 'crawl_on_start', 'auto_catalog', 'catalog_on_start', 'epg_schedule_mode', 'catalog_schedule_mode',
                     'epg_schedule_times', 'catalog_schedule_times', 'auto_xmltv', 'xmltv_on_start',
                     'xmltv_schedule_mode', 'xmltv_schedule_times'):
-            boolean = key in ('auto_catalog', 'catalog_on_start', 'auto_xmltv', 'xmltv_on_start')
+            boolean = key in ('auto_crawl', 'crawl_on_start', 'auto_catalog', 'catalog_on_start', 'auto_xmltv', 'xmltv_on_start')
             preserve = not full or not boolean or (key.startswith(('auto_xmltv', 'xmltv_')) and not modern)
             if key not in self.data and preserve:
                 data[key] = getattr(self.instance, key)

@@ -14,6 +14,16 @@ DEFAULTS = {
     'diyp_normalize_replacements':['BTV=>北京','BRTV=>北京','CQTV=>重庆'],
     'public_base_url':'', 'diyp_default_channel':'CCTV1', 'public_page_size':100,
     'public_show_logos':True, 'public_show_empty_categories':True,
+    'public_show_source':False,
+    'public_visible_categories':None,
+    'public_columns_desktop':['number','logo','name','tvg_name','tvg_id','categories','programmes','latest'],
+    'public_columns_mobile':['number','logo','name','tvg_name','tvg_id','categories','programmes','latest'],
+    'notification_enabled':False, 'notification_webhook_url':'',
+    'notification_source_failures':3, 'notification_missing_count':10, 'notification_missing_percent':30,
+    'notification_missing_after':'09:00', 'notification_backup_failed':True,
+    'notification_reminder_minutes':360, 'notification_recovery':True,
+    'notify_task_timeout_seconds':45,
+    'category_navigation_order':[],
     'public_list_logo_width':56, 'public_detail_logo_width':88, 'public_sibling_logo_width':32,
     'public_show_downloads':True, 'public_download_title':'节目单下载',
     'public_xml_label':'完整节目单', 'public_gzip_label':'压缩节目单',
@@ -71,6 +81,13 @@ def options(config=None):
     if 'backup_time' not in saved:
         result['backup_time']=f"{result['backup_hour']:02d}:00"
     return result
+
+
+def request_options(request):
+    """Read one consistent set of display and access options per HTTP request."""
+    if not hasattr(request, '_epg_options'):
+        request._epg_options = options()
+    return request._epg_options
 
 
 def apply_legacy(config=None):

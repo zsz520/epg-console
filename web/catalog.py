@@ -189,6 +189,8 @@ def refresh_catalog(source, items):
             row.out_channel_id: row
             for row in Channel_list.objects.select_for_update().filter(source=source)
         }
+        from .catalog_changes import record_refresh, previous_rows
+        record_refresh(source, previous_rows(existing), valid)
         create_rows, update_rows = [], []
         for identifier, fields in valid.items():
             row = existing.get(identifier)
@@ -216,6 +218,23 @@ def refresh_catalog(source, items):
         'inactive': inactive,
         'total': len(valid),
     }
+
+
+def sync_channel_links(channel):
+    """Derive directory hints from the saved pairs, never hidden picker inputs."""
+    from django.db.models import Q
+    from .models import Channel_list
+    selected = Q(pk__in=[])
+    for source, identity in parse_mapping_entries(channel.channel_id):
+        selected |= Q(source=source, out_channel_id=identity)
+    Channel_list.objects.filter(inner_channel_id=channel.pk).exclude(selected).update(
+        inner_channel_id=99999, inner_name='')
+    Channel_list.objects.filter(selected).update(inner_channel_id=channel.pk, inner_name=channel.tvg_name)
+
+
+def clear_channel_links(sender, instance, **kwargs):
+    from .models import Channel_list
+    Channel_list.objects.filter(inner_channel_id=instance.pk).update(inner_channel_id=99999, inner_name='')
 
 
 def import_catalog(ids, target_id=None):
@@ -260,8 +279,6 @@ def import_catalog(ids, target_id=None):
                 channel.source = mapping[0][0]
             channel.full_clean()
             channel.save()
-            Channel_list.objects.filter(pk__in=[r.pk for r in group]).update(
-                inner_channel_id=channel.pk, inner_name=channel.tvg_name)
             if matches:
                 updated += 1
             else:
