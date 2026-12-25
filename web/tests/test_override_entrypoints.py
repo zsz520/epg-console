@@ -148,9 +148,15 @@ class OverrideEntrypointTests(TestCase):
 
     def test_task_center_filters_by_kind_status_and_query(self):
         backup = Task.objects.create(kind='backup', status='success', summary='备份完成')
-        override = Task.objects.create(kind='epg_override', status='partial', summary='覆盖重抓失败一项')
+        override = Task.objects.create(
+            kind='epg_override', status='partial', summary='覆盖重抓失败一项',
+            params={'date': self.day.isoformat(), 'scope': 'channels',
+                    'channel_ids': [self.channel.pk]},
+        )
         response = self.client.get('/admin/operations/', {
             'task_kind': 'epg_override', 'task_status': 'partial', 'q': '覆盖',
         })
         self.assertEqual(response.status_code, 200)
         self.assertEqual([task.pk for task in response.context['tasks']], [override.pk])
+        by_params = self.client.get('/admin/operations/', {'q': 'channel_ids'})
+        self.assertIn(override.pk, [task.pk for task in by_params.context['tasks']])

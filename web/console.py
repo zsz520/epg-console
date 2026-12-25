@@ -330,7 +330,8 @@ class ConsoleSite(AdminSite):
         if task_status in dict(Task.STATES):
             tasks = tasks.filter(status=task_status)
         if task_query:
-            condition = Q(summary__icontains=task_query) | Q(source__icontains=task_query)
+            condition = (Q(summary__icontains=task_query) | Q(source__icontains=task_query)
+                         | Q(params__icontains=task_query))
             if task_query.isdigit():
                 condition |= Q(pk=int(task_query))
             tasks = tasks.filter(condition)
