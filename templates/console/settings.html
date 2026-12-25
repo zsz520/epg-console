@@ -37,7 +37,7 @@
   <input type="hidden" name="_settings_full" value="1"><input type="hidden" name="_settings_version" value="8">
   <input type="hidden" name="_access_settings_version" value="1"><input type="hidden" name="_public_content_version" value="1">
   <input type="hidden" name="_public_source_version" value="1"><input type="hidden" name="_public_categories_version" value="1">
-  <input type="hidden" name="_notification_version" value="1">
+  <input type="hidden" name="_notification_version" value="1"><input type="hidden" name="_git_push_version" value="1">
   {{ settings_form.non_field_errors }}
   {% for section in settings_sections %}
   <section class="panel" id="{{ section.id }}">
@@ -49,6 +49,9 @@
         {% if field.name == 'notification_webhook_url' and settings_form.has_webhook and perms.web.change_runtimeconfig %}
           <label class="settings-clear-secret"><input type="checkbox" name="_clear_webhook" value="1"> 清除已保存的地址</label>
         {% endif %}
+        {% if field.name == 'git_push_token' and settings_form.has_git_token and perms.web.change_runtimeconfig %}
+          <label class="settings-clear-secret"><input type="checkbox" name="_clear_git_token" value="1"> 清除已保存的 Token</label>
+        {% endif %}
         {{ field.errors }}{% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
       </div>
       {% endfor %}
@@ -57,6 +60,26 @@
   {% endfor %}
   {% if perms.web.change_runtimeconfig %}<div class="settings-save"><button type="submit" class="primary">保存全部设置</button></div>{% endif %}
 </form>
+{% if git_push_summary %}
+<section class="panel workspace-panel git-push-panel" id="git-push-action">
+  <div class="workspace-heading">
+    <div>
+      <h2>Git 仓库推送状态</h2>
+      <p class="hint">推送使用上方已保存的参数；手动推送会提交一个后台任务，成功后可在任务中心查看提交信息。</p>
+    </div>
+    {% if perms.web.add_task and perms.web.change_runtimeconfig %}
+    <form method="post" action="{% url 'admin:operation-start' %}">{% csrf_token %}<input type="hidden" name="kind" value="push"><button type="submit" class="secondary"{% if not git_push_ready %} disabled{% endif %}>立即推送到仓库</button></form>
+    {% endif %}
+  </div>
+  <div class="workspace-metrics">
+    <div><span>平台</span><strong>{{ git_push_summary.provider|default:'未选择' }}</strong></div>
+    <div><span>仓库</span><strong>{{ git_push_summary.repository }}</strong></div>
+    <div><span>分支 / 目录</span><strong>{{ git_push_summary.branch }} · {{ git_push_summary.path }}</strong></div>
+  </div>
+  <p class="hint">Token：{% if git_push_summary.token_configured %}已配置（只写入不显示）{% else %}未配置{% endif %} · 自动推送：{% if git_push_summary.auto %}已开启{% else %}关闭{% endif %} · 文件：{% if git_push_summary.files %}{{ git_push_summary.files|join:'、' }}{% else %}未选择{% endif %}</p>
+  {% if not git_push_ready %}<p class="hint">{{ git_push_status }} 保存配置后可立即推送。</p>{% endif %}
+</section>
+{% endif %}
 <script src="{% static 'console/scheduling.js' %}" defer></script>
 <script src="{% static 'console/category-picker.js' %}" defer></script>
 <script src="{% static 'console/category-order.js' %}" defer></script>

@@ -500,7 +500,7 @@ class Channel_list(models.Model):
 
 
 class Task(models.Model):
-    KINDS = [('logo','转存频道台标'),('backup','完整备份'),('restore','恢复备份'),('cleanup','清理日志与缓存'),('retry','补抓失败项'),('purge', '删除节目单'), ('catalog', '抓取频道目录'), ('epg', '抓取节目单'), ('xml', '重新生成 XML'), ('xmltv', '更新 XMLTV 来源')]
+    KINDS = [('logo','转存频道台标'),('backup','完整备份'),('restore','恢复备份'),('cleanup','清理日志与缓存'),('retry','补抓失败项'),('purge', '删除节目单'), ('catalog', '抓取频道目录'), ('epg', '抓取节目单'), ('xml', '重新生成 XML'), ('xmltv', '更新 XMLTV 来源'), ('push', '推送到 Git 仓库')]
     STATES = [('queued', '排队中'), ('running', '运行中'), ('success', '已完成'),
               ('partial', '部分完成'), ('failed', '失败'), ('cancelled', '已取消')]
     kind = models.CharField('任务', max_length=20, choices=KINDS + [('notify','发送异常通知')])
@@ -534,6 +534,10 @@ class Task(models.Model):
             return '全部来源' if self.params.get('all_sources') else '按设置范围'
         if self.kind == 'xmltv':
             return f"已选 {len(self.params['feed_ids'])} 个 XMLTV 来源" if self.params.get('feed_ids') else '全部已启用 XMLTV 来源'
+        if self.kind == 'push':
+            provider = {'github': 'GitHub', 'gitee': 'Gitee'}.get(self.params.get('provider'), 'Git 仓库')
+            repository = self.params.get('repository')
+            return f'{provider} · {repository}' if repository else provider
         if self.kind == 'xml':
             return '已配置的 XML 导出文件'
         if self.kind == 'logo':
@@ -543,7 +547,7 @@ class Task(models.Model):
         return {
             'epg': '全部已启用频道', 'notify': '异常通知', 'backup': '完整备份',
             'cleanup': '日志、缓存与旧备份', 'restore': '备份恢复', 'retry': '失败节目补抓',
-            'purge': '删除节目单',
+            'purge': '删除节目单', 'push': 'Git 仓库推送',
         }.get(self.kind, '—')
 
 

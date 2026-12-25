@@ -20,6 +20,7 @@ TASK_PERMISSIONS = {
     'epg': 'web.change_channel',
     'xml': 'web.change_channel',
     'xmltv': 'web.change_xmltvfeed',
+    'push': 'web.change_runtimeconfig',
 }
 
 
@@ -215,8 +216,13 @@ class ConsoleSite(AdminSite):
                         message+=' 导出设置已改变，请由有任务权限的管理员重新生成 XML。'
                 messages.success(request,message)
                 return redirect('admin:settings-center')
+        from .git_push import config_status, config_summary
+        current_opts=options(config)
+        git_push_ready,git_push_status=config_status(current_opts)
         return TemplateResponse(request,'console/settings.html',{**self.each_context(request),'title':'设置中心',
-            'settings_form':form,'settings_sections':form.sections(),'schedule_summaries':summaries()})
+            'settings_form':form,'settings_sections':form.sections(),'schedule_summaries':summaries(),
+            'git_push_summary':config_summary(current_opts),'git_push_ready':git_push_ready,
+            'git_push_status':git_push_status})
 
     def reorder_channels(self, request):
         if request.method != 'POST':
@@ -271,11 +277,15 @@ class ConsoleSite(AdminSite):
                 form.save()
                 messages.success(request, '任务设置已保存，无需重启容器；超时设置对新开始的任务生效。')
                 return redirect('admin:operations')
+        from .git_push import config_status
+        from .options import options
+        git_push_ready,_ = config_status(options(config))
         return TemplateResponse(request, 'console/operations.html', {
             **self.each_context(request), 'title': '任务中心', 'opts': Task._meta, 'tasks': Task.objects.order_by('-pk')[:100],
             'sources': [(key,label) for key,label in SOURCE_NAMES.items() if key != 'xmltv'],
             'settings_form': form,
             'source_errors': source_registry()[1],
+            'git_push_ready': git_push_ready,
         })
 
     def start(self, request):
@@ -290,7 +300,22 @@ class ConsoleSite(AdminSite):
             return JsonResponse({'error': '请使用“更新 XMLTV 来源”独立任务。'}, status=400)
         if source and source not in SOURCE_NAMES:
             return JsonResponse({'error': '无效的来源'}, status=400)
-        params = {'all_sources': True} if kind == 'catalog' and not source and request.POST.get('all_sources') == '1' else {}
+        params = {}
+        if kind == 'push':
+            from .git_push import config_status
+            from .options import options
+            current = options()
+            ready, reason = config_status(current)
+            if not ready:
+                return JsonResponse({'error': reason}, status=400)
+            params = {
+                'automatic': False,
+                'provider': current['git_push_provider'],
+                'repository': f"{current['git_push_owner']}/{current['git_push_repo']}",
+                'branch': current['git_push_branch'],
+            }
+        elif kind == 'catalog' and not source and request.POST.get('all_sources') == '1':
+            params = {'all_sources': True}
         if kind == 'catalog' and (request.POST.get('source_picker') == '1' or 'sources' in request.POST):
             source = ''
             selected = request.POST.getlist('sources')

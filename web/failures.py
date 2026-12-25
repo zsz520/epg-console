@@ -103,3 +103,6 @@ def run(task):
     Task.objects.filter(pk=task.pk).update(status='success' if passed==attempted else ('partial' if passed else 'failed'),
         details=write_errors,
         summary=f'失败项补抓 {passed}/{attempted} 成功，跳过 {skipped} 项（配置已变更、已过期、停用或达到自动补抓上限）；失败保留旧节目。')
+    if passed:
+        from .git_push import queue_after_export
+        queue_after_export(task)

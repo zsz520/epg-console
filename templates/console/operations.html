@@ -21,6 +21,7 @@
         {% if 'catalog' in allowed_tasks %}<option value="catalog">抓取频道目录</option>{% endif %}
         {% if 'epg' in allowed_tasks %}<option value="epg">抓取节目单</option><option value="xml">重新生成 XML</option>{% endif %}
         {% if 'xmltv' in allowed_tasks %}<option value="xmltv">更新 XMLTV 来源</option>{% endif %}
+        {% if 'push' in allowed_tasks and git_push_ready %}<option value="push">推送到 Git 仓库</option>{% endif %}
       </select>
       <button type="submit" class="primary">提交任务</button>
     </div>
@@ -31,6 +32,7 @@
   <details class="schedule-summary"><summary>任务范围与来源说明</summary>
     <p>抓取频道目录只更新脚本目录。将可信的来源文件放到 data/sources/ 后，重启容器即可加载。</p>
     <p>更新 XMLTV 来源会下载文件并刷新目录及本地快照。抓取节目单使用已有快照入库，重新生成 XML 只导出已保存的节目。</p>
+    <p>“推送到 Git 仓库”会按设置中心保存的 GitHub／Gitee 参数推送已生成的 XML、压缩包或测试播放列表。</p>
   </details>
 </section>
 {% endif %}

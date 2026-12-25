@@ -25,6 +25,10 @@ def main(pk):
         with capture(task.requested_by, f'批量转存台标 · 任务 #{task.pk}'):
             run(task)
         return
+    if task.kind == 'push':
+        from .git_push import run
+        run(task)
+        return
     if task.kind == 'xmltv' and task.source == '' and 'feed_ids' not in task.params:
         from .models import XmltvFeed
         inherited_ids = list(XmltvFeed.objects.filter(enabled=True, schedule_mode='inherit')
@@ -290,6 +294,8 @@ def main(pk):
             if failures:status='partial' if covered or skipped_results else 'failed'
             Task.objects.filter(pk=pk).update(status=status,details=write_errors+skipped_results,
                 summary=f'已生成 XML；今日 {covered}/{len(ids)} 个启用频道有节目数据。本轮失败项 {failures} 个，配置已变更跳过 {len(skipped_results)} 项。失败可在维护中心补抓，跳过项请按新配置重新抓取。XMLTV 频道读取已有本地快照，文件更新请提交独立任务。')
+            from .git_push import queue_after_export
+            queue_after_export(task)
         else:
             from utils.general import xmlinfo
             for sort in xmlinfo:
@@ -300,6 +306,8 @@ def main(pk):
             from utils.general import dirs
             from .models import Channel
             gen_test_m3u(Channel.get_need_channels(Channel, 'all')[0], dirs['testm3u_dir'])
+            from .git_push import queue_after_export
+            queue_after_export(task)
 
 
 def queue_environment_epg(task):

@@ -69,6 +69,11 @@ DEFAULTS = {
     'overseas_categories':['香港','澳门','台湾','海外'],
     'all_filename':'all.xml', 'cc_filename':'cc.xml', 'local_filename':'difang.xml', 'overseas_filename':'gat.xml',
     'exclude_categories':[], 'include_channels':[],
+    'git_push_enabled':False, 'git_push_auto':False, 'git_push_provider':'github',
+    'git_push_owner':'', 'git_push_repo':'', 'git_push_branch':'main', 'git_push_token':'',
+    'git_push_path':'', 'git_push_files':['all','all_gz','cc','cc_gz','local','local_gz','overseas','overseas_gz'],
+    'git_push_message':'更新 EPG 节目单 {date}', 'git_push_author_name':'', 'git_push_author_email':'',
+    'git_push_timeout_seconds':60,
 }
 
 

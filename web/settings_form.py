@@ -98,6 +98,19 @@ SPECS=[
  ('local_categories','地方频道导出分组','categories',None,'节目与导出'),('local_filename','地方导出文件名','file',None,'节目与导出'),
  ('overseas_categories','港澳台/海外导出分组','categories',None,'节目与导出'),('overseas_filename','港澳台/海外导出文件名','file',None,'节目与导出'),
  ('exclude_categories','XML 排除分组','categories',None,'节目与导出'),('include_channels','排除分组中仍保留的频道名（每行一个）','lines',None,'节目与导出'),
+ ('git_push_enabled','启用 Git 仓库推送','bool',None,'Git 仓库推送'),
+ ('git_push_auto','节目单生成后自动推送','bool',None,'Git 仓库推送'),
+ ('git_push_provider','仓库平台','git_provider',None,'Git 仓库推送'),
+ ('git_push_owner','仓库所有者 / 命名空间','text',100,'Git 仓库推送'),
+ ('git_push_repo','仓库名称','text',100,'Git 仓库推送'),
+ ('git_push_branch','目标分支','text',100,'Git 仓库推送'),
+ ('git_push_token','访问 Token','secret',500,'Git 仓库推送'),
+ ('git_push_path','仓库目录（留空为根目录）','text',200,'Git 仓库推送'),
+ ('git_push_files','推送文件','git_files',None,'Git 仓库推送'),
+ ('git_push_message','提交说明模板','text',200,'Git 仓库推送'),
+ ('git_push_author_name','提交作者名称（可选）','text',100,'Git 仓库推送'),
+ ('git_push_author_email','提交作者邮箱（可选）','email',200,'Git 仓库推送'),
+ ('git_push_timeout_seconds','API 请求超时（秒）',5,300,'Git 仓库推送'),
  ('preview_timeout','单次节目预览超时（秒）',5,90,'节目预览'),('preview_cache_seconds','成功预览缓存（秒，0 不缓存）',0,3600,'节目预览'),
  ('preview_past_days','节目对比可选过去天数',0,31,'节目预览'),('preview_future_days','节目对比可选未来天数',0,31,'节目预览'),
  ('preview_error_cache_seconds','失败预览缓存（秒，0 不缓存）',0,300,'节目预览'),('preview_concurrency','服务端最多同时预览数',1,3,'节目预览'),
@@ -189,6 +202,7 @@ class SettingsForm(RuntimeConfigForm):
         super().__init__(*args,**kwargs)
         self.opts=options(self.instance)
         self.has_webhook = bool(self.opts['notification_webhook_url'])
+        self.has_git_token = bool(self.opts['git_push_token'])
         from .channel_categories import all_names
         groups=set(all_names())
         navigation_groups=set(groups)
@@ -223,6 +237,22 @@ class SettingsForm(RuntimeConfigForm):
                         'autocomplete': 'new-password',
                         'placeholder': '已配置，留空保留原地址' if self.has_webhook else '输入 Webhook 地址',
                     }))
+            elif kind=='git_provider':
+                field=forms.ChoiceField(label=label,required=False,
+                    choices=[('github','GitHub'),('gitee','Gitee')])
+            elif kind=='git_files':
+                from .git_push import push_file_choices
+                field=forms.MultipleChoiceField(label=label,required=False,
+                    choices=push_file_choices(self.opts),
+                    widget=CategoryPicker(group_label='推送文件'))
+            elif kind=='secret':
+                field=forms.CharField(label=label,required=False,max_length=maximum,
+                    widget=forms.PasswordInput(attrs={
+                        'autocomplete': 'new-password',
+                        'placeholder': '已配置，留空保留原 Token' if self.has_git_token else '输入 GitHub/Gitee 访问 Token',
+                    }))
+            elif kind=='email':
+                field=forms.EmailField(label=label,required=False,max_length=maximum)
             elif kind=='ordered_categories':
                 from .category_order import CategoryOrderField, CategoryOrderWidget
                 from .ordering import GROUPS
@@ -233,6 +263,8 @@ class SettingsForm(RuntimeConfigForm):
                     widget=forms.Textarea(attrs={'rows':3}) if kind in ('lines','paragraph') else forms.TextInput())
             else: field=forms.IntegerField(label=label,required=False,min_value=kind,max_value=maximum)
             field.initial='\n'.join(self.opts[key]) if kind=='lines' else self.opts[key]
+            if kind=='secret':
+                field.initial=''
             if kind == 'visible_categories' and field.initial is None:
                 field.initial = [value for value, _ in public_choices]
             self.fields[key]=field
@@ -244,6 +276,19 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['notification_missing_percent'].help_text='按已启用且需要抓取节目单的频道计算。填 0 关闭占比判断。'
         self.fields['notification_source_failures'].help_text='按来源实际请求连续失败数判断，成功即清零；不因打开健康页重复计数。'
         self.fields['notification_missing_after'].help_text='北京时间；每日此时间后检查已启用且配置有节目表的频道。数量或比例任一启用阈值达到即告警，没有启用频道时不告警。'
+        self.fields['git_push_enabled'].help_text='启用后可使用“立即推送”，并允许下方自动推送开关生效；未启用时不会向任何仓库发送文件。'
+        self.fields['git_push_auto'].help_text='开启后，节目单抓取、XML 重新生成或补抓成功生成 XML 后自动排队推送；同一时间只保留一个推送任务。'
+        self.fields['git_push_provider'].help_text='一次只推送到一个仓库；切换平台后需重新填写对应仓库和 Token。'
+        self.fields['git_push_owner'].help_text='仓库所有者或组织名称，例如 GitHub 的 zsz520；不要填写完整仓库 URL。'
+        self.fields['git_push_repo'].help_text='仓库名称，例如 epg；与上方所有者共同组成 owner/repo。'
+        self.fields['git_push_branch'].help_text='目标分支必须已经存在。GitHub 常见为 main，Gitee 常见为 master，请按仓库实际填写。'
+        self.fields['git_push_token'].help_text='只写入不显示；留空保留已保存的 Token，勾选清除可删除。GitHub 需要 Contents 写入权限，Gitee 需要仓库写入权限。Token 不进入任务日志或修改记录。'
+        self.fields['git_push_path'].help_text='可留空推送到仓库根目录；填写 epg 表示写入仓库的 epg/ 目录。不要填绝对路径或 ..。'
+        self.fields['git_push_files'].help_text='选择要推送的已生成文件；XML 文件名跟随上方导出设置。未生成的文件会使推送任务失败。'
+        self.fields['git_push_message'].help_text='支持 {date}、{time}、{site} 占位符，分别替换为北京时间日期、时间和站点名称；不能换行。'
+        self.fields['git_push_author_name'].help_text='可留空使用访问令牌对应账号；填写时名称和邮箱需同时填写。'
+        self.fields['git_push_author_email'].help_text='可留空使用访问令牌对应账号；不会显示在任务日志中。'
+        self.fields['git_push_timeout_seconds'].help_text='仅限制单次 GitHub／Gitee API 请求；批量文件仍受任务超时限制。'
         self.fields['recrawl_days'].help_text='配合“每轮重抓”或原重新抓取模式使用；不超过抓取天数。'
         self.fields['auto_disable_empty_channels'].help_text='默认关闭。开启后积累正常抓取的当天空节目证据；连续 5 个已结束自然日均确认无节目，且当天及未来也没有已存节目时，自动设为否。网络、认证、配置错误和未来日期不累计；手动重新开启后从零积累，后台任务保留记录。'
         for prefix in ('diyp','web'):
@@ -345,7 +390,8 @@ class SettingsForm(RuntimeConfigForm):
             preserve_new = preserve_new or (key == 'public_show_source' and self.data.get('_public_source_version') != '1')
             preserve_new = preserve_new or (key == 'public_visible_categories' and self.data.get('_public_categories_version') != '1')
             preserve_new = preserve_new or (key.startswith('notification_') and self.data.get('_notification_version') != '1')
-            if key not in self.data and (not full or kind not in ('bool','categories','lines','sources','visible_categories') or preserve_new):
+            preserve_new = preserve_new or (key.startswith('git_push_') and self.data.get('_git_push_version') != '1')
+            if key not in self.data and (not full or kind not in ('bool','categories','lines','sources','visible_categories','git_files') or preserve_new):
                 data[key]=self.opts[key]
             if kind == 'visible_categories' and key in self.data and data.get(key) is not None and key not in self.errors:
                 selected = data[key]
@@ -357,6 +403,8 @@ class SettingsForm(RuntimeConfigForm):
                 data[key]=self.opts[key]
             if kind=='lines' and isinstance(data.get(key),str):
                 data[key]=[line.strip() for line in data[key].splitlines() if line.strip()]
+            if kind=='git_files' and data.get(key) is None:
+                data[key]=[]
             if kind=='time' and key in data:
                 value=data[key]
                 data[key]=value.strftime('%H:%M') if hasattr(value,'strftime') else (value or '')
@@ -386,6 +434,18 @@ class SettingsForm(RuntimeConfigForm):
             target=urlsplit(data['notification_webhook_url'])
             if target.scheme not in ('http','https') or target.username or target.password or target.fragment:
                 self.add_error('notification_webhook_url','请使用不含账号密码或片段的 HTTP/HTTPS 地址。')
+        if self.data.get('_clear_git_token') == '1':
+            if self.data.get('git_push_token'):
+                self.add_error('git_push_token','请在替换 Token 和清除 Token 中选择一项。')
+            else:
+                data['git_push_token'] = ''
+        elif 'git_push_token' in data and not data['git_push_token'] and 'git_push_token' not in self.errors:
+            data['git_push_token'] = self.opts['git_push_token']
+        if data.get('git_push_token'):
+            data['git_push_token'] = str(data['git_push_token']).strip()
+        from .git_push import validate_config_values
+        for key, message in validate_config_values(data).items():
+            self.add_error(key, message)
         if not data.get('export_display_name'):self.add_error('export_display_name','请选择 XML 频道显示名称。')
         if data.get('public_base_url'):
             from .site_context import public_base
@@ -446,7 +506,7 @@ class SettingsForm(RuntimeConfigForm):
         for key, _, _, _, title in SPECS:
             groups.setdefault(title, []).append(key)
         anchors = {'异常通知': 'notifications', '抓取并发': 'concurrency', '分组导航': 'categories',
-                   '前台显示列': 'public-columns', '接口访问控制': 'api-access'}
+                   '前台显示列': 'public-columns', '接口访问控制': 'api-access', 'Git 仓库推送': 'git-push'}
         return [{'title': title, 'id': anchors.get(title, f'settings-section-{index}'),
                  'fields': [self[key] for key in names]}
                 for index, (title, names) in enumerate(groups.items(), 1)]

@@ -38,6 +38,10 @@ def enqueue(kind, source='', user=None, params=None):
         # SQLite. Keep it alive so enqueue commits or rolls back with the caller.
         if not connection.in_atomic_block:
             close_old_connections()
+        if kind == 'push':
+            existing = Task.objects.filter(kind='push', status__in=['queued', 'running']).first()
+            if existing:
+                return existing, False
         selection_key = {'xmltv':'feed_ids', 'catalog':'sources'}.get(kind, 'channel_ids')
         explicit_all = kind == 'catalog' and (params or {}).get('all_sources')
         if kind in ('epg', 'catalog', 'xmltv') and not source and not (params or {}).get(selection_key) and not explicit_all:
@@ -89,6 +93,8 @@ def _run_job(task, stopping):
     config = get_config()
     opts = options(config)
     timeout = opts.get(task.kind + '_task_timeout_seconds', config.task_timeout_seconds)
+    if task.kind == 'push':
+        timeout = min(timeout, max(120, opts['git_push_timeout_seconds'] * 2 + 30))
     log_dir = DATA / 'tasks'
     log_dir.mkdir(exist_ok=True)
     with open(log_dir / f'{task.pk}.log', 'a', encoding='utf-8') as log:
