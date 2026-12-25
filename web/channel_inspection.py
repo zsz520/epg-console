@@ -15,7 +15,7 @@ LABELS = {'mapping':'来源映射异常','source':'来源未加载','inactive':'
           'unverified':'来源频道尚无目录记录','logo':'台标缺失或无效','logo_file':'本地台标文件缺失',
           'duplicate':'疑似同名频道','regex':'正则语法错误','regex_conflict':'正则候选冲突',
           'regex_timeout':'正则体检超时','missing':'当天无节目','overlap':'节目时间重叠',
-          'gap':'节目时间空档','invalid_time':'节目时间无效'}
+          'gap':'节目时间空档','invalid_time':'节目时间无效','sparse':'节目条数异常'}
 
 
 def inspect(user, scope='enabled', day=None):
@@ -79,12 +79,18 @@ def inspect(user, scope='enabled', day=None):
                     issue(lookup[pk],'regex_conflict',f'样本“{sample}”同时命中规则 {"、".join(map(str,ids))}；精确 ID 查询优先，此项需人工判断。','info')
         except RuntimeError:
             for pk,_ in patterns: issue(lookup[pk],'regex_timeout','正则批量检查超时，请缩小规则；其他体检结果仍有效。')
-    tolerance = options()['public_coverage_gap_minutes'] * 60
+    opts = options()
+    tolerance = opts['public_coverage_gap_minutes'] * 60
+    sparse_max = max(1, int(opts['notification_sparse_programme_max'] or 1))
     enabled = {ch.pk: ch for ch in channels if ch.ineed and ch.has_epg}
     for pk, coverage in daily_coverage(enabled, day):
         channel = enabled[pk]
         if not coverage.starts:
             issue(channel, 'missing', f'{day} 没有当天开播的真实节目。', 'error')
+        elif coverage.starts <= sparse_max:
+            issue(channel, 'sparse',
+                  f'{day} 当天仅有 {coverage.starts} 条真实节目，疑似来源只返回当前节目或单条兜底，请核对来源。',
+                  'error')
         if coverage.invalid:
             issue(channel, 'invalid_time', f'{coverage.invalid} 条节目缺少结束时间或结束时间不晚于开始时间。', 'error')
         if coverage.overlaps:

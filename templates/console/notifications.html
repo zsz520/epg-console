@@ -2,7 +2,7 @@
 {% block content_title %}{% endblock %}
 {% block content %}
 <section class="hero compact">
-  <div><h1>异常通知</h1><p>通过 Webhook 发送来源失败、节目缺失和备份异常提醒。</p></div>
+  <div><h1>异常通知</h1><p>通过 Webhook 发送来源失败、节目缺失、节目过少和备份异常提醒。</p></div>
   {% if perms.web.view_runtimeconfig %}<a class="button secondary" href="{% url 'admin:settings-center' %}#notifications">通知设置 {% include 'partials/icon.html' with name='chevron-right' %}</a>{% endif %}
 </section>
 <section class="panel workspace-panel">

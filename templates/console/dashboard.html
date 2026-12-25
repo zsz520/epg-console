@@ -1,6 +1,17 @@
 {% extends 'admin/base_site.html' %}{% block coltype %}colM{% endblock %}
 {% block content_title %}{% endblock %}{% block content %}
 <section class="hero"><div><h1>控制台总览</h1><p>查看频道覆盖、来源状态和最近任务。</p></div><span class="worker-state {% if worker_alive %}online{% endif %}">{% if worker_alive %}工作进程在线{% else %}等待工作进程连接{% endif %}</span></section>
+{% if sparse_programme_count %}
+<section class="panel workspace-panel anomaly-panel">
+  <div class="workspace-heading">
+    <div>
+      <h2>今日节目异常 <span class="badge partial">{{ sparse_programme_count }} 个频道</span></h2>
+      <p class="hint">这些启用频道当天只有 1 条或极少的真实节目，疑似来源只返回当前节目或单条兜底。可到来源健康状态查看频道，并用“指定日期覆盖重抓”刷新当天节目。</p>
+    </div>
+    <a class="button secondary" href="{% url 'admin:source-health' %}">查看异常频道</a>
+  </div>
+</section>
+{% endif %}
 <div class="stat-grid dashboard-stats">
 <a class="stat" href="{% url 'admin:web_channel_changelist' %}"><span class="stat-label">频道总数 {% include 'partials/icon.html' with name='tv' %}</span><strong>{{ channel_count }}</strong><small>{{ enabled_count }} 个频道已启用</small></a>
 {% if perms.web.view_channel_list %}<a class="stat" href="{% url 'admin:web_channel_list_changelist' %}">{% else %}<div class="stat">{% endif %}<span class="stat-label">可选来源频道 {% include 'partials/icon.html' with name='layers' %}</span><strong>{{ catalog_count }}</strong><small>已抓取的有效来源频道</small>{% if perms.web.view_channel_list %}</a>{% else %}</div>{% endif %}

@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from web.channel_inspection import inspect
 from web.models import Channel, Epg
+from web.public_status import sparse_programmes
 from web.runtime_config import get_config
 from web.views import channel_xml
 
@@ -53,6 +54,20 @@ class PublicConsistencyTests(TestCase):
         self.assertEqual(self.client.get('/?status=incomplete').context['visible_channel_count'], 0)
         kinds = {row['kind'] for row in inspect(None).issues}
         self.assertFalse(kinds & {'gap', 'missing', 'overlap'})
+
+    def test_single_programme_day_is_flagged_as_sparse_anomaly(self):
+        self.programme(0, 90, '仅一条兜底节目')
+        sparse = sparse_programmes(self.day, 1)
+        self.assertEqual([(item['channel'].pk, item['count']) for item in sparse],
+                         [(self.channel.pk, 1)])
+        self.assertEqual(sparse_programmes(self.day, 0), [])
+        report = inspect(None)
+        sparse_issues = [row for row in report.issues if row['kind'] == 'sparse']
+        self.assertEqual(len(sparse_issues), 1)
+        self.assertIn('仅有 1 条', sparse_issues[0]['message'])
+        self.programme(90, 180, '第二条节目')
+        self.assertEqual(sparse_programmes(self.day, 1), [])
+        self.assertNotIn('sparse', {row['kind'] for row in inspect(None).issues})
 
     def test_visitors_only_match_visible_exact_names_even_with_duplicate_tvg_name(self):
         visible = self.create_channel('two', '公开')

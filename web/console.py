@@ -18,6 +18,7 @@ from .tasks import enqueue
 TASK_PERMISSIONS = {
     'catalog': 'web.change_channel_list',
     'epg': 'web.change_channel',
+    'epg_override': 'web.change_channel',
     'xml': 'web.change_channel',
     'xmltv': 'web.change_xmltvfeed',
     'push': 'web.change_runtimeconfig',
@@ -249,13 +250,18 @@ class ConsoleSite(AdminSite):
         today = timezone.localdate()
         from .options import options
         health = []
+        sparse_programme_count = 0
         if request.user.has_perm('web.view_sourcehealth'):
             for metric in SourceHealth.objects.order_by('-checked_at')[:5]:
                 health.append({'name': SOURCE_NAMES.get(metric.source_id, metric.source_id), 'metric': metric})
+            from .public_status import sparse_programmes
+            sparse_limit = max(1, int(options()['notification_sparse_programme_max'] or 1))
+            sparse_programme_count = len(sparse_programmes(today, sparse_limit))
         context = {
             'source_count': len([key for key in SOURCE_NAMES if key != 'xmltv']),
             'source_concurrency': options()['source_concurrency'],
             'recent_source_health': health,
+            'sparse_programme_count': sparse_programme_count,
             'channel_count': Channel.objects.count(),
             'enabled_count': Channel.objects.filter(ineed=1, has_epg=1).count(),
             'catalog_count': Channel_list.objects.filter(is_alive=True).count(),
@@ -279,13 +285,31 @@ class ConsoleSite(AdminSite):
                 return redirect('admin:operations')
         from .git_push import config_status
         from .options import options
-        git_push_ready,_ = config_status(options(config))
+        current_opts = options(config)
+        git_push_ready,_ = config_status(current_opts)
+        from .categories import ordered_names
+        from .channel_categories import all_names
+        allowed = allowed_tasks(request.user)
+        override_channels = []
+        override_categories = []
+        if 'epg_override' in allowed:
+            override_channels = [
+                {'pk': pk, 'name': name, 'tvg_name': tvg_name, 'tvg_id': tvg_id}
+                for pk, name, tvg_name, tvg_id in Channel.objects.filter(
+                    ineed=1, has_epg=1
+                ).order_by('name', 'pk').values_list('pk', 'name', 'tvg_name', 'tvg_id')
+            ]
+            override_categories = ordered_names(
+                all_names(), current_opts['category_navigation_order'])
         return TemplateResponse(request, 'console/operations.html', {
             **self.each_context(request), 'title': '任务中心', 'opts': Task._meta, 'tasks': Task.objects.order_by('-pk')[:100],
             'sources': [(key,label) for key,label in SOURCE_NAMES.items() if key != 'xmltv'],
             'settings_form': form,
             'source_errors': source_registry()[1],
             'git_push_ready': git_push_ready,
+            'override_channels': override_channels,
+            'override_categories': override_categories,
+            'override_default_date': timezone.localdate().isoformat(),
         })
 
     def start(self, request):
@@ -314,6 +338,12 @@ class ConsoleSite(AdminSite):
                 'repository': f"{current['git_push_owner']}/{current['git_push_repo']}",
                 'branch': current['git_push_branch'],
             }
+        elif kind == 'epg_override':
+            from .epg_override import parse_override_params
+            try:
+                params = parse_override_params(request.POST)
+            except ValidationError as exc:
+                return JsonResponse({'error': '；'.join(exc.messages)}, status=400)
         elif kind == 'catalog' and not source and request.POST.get('all_sources') == '1':
             params = {'all_sources': True}
         if kind == 'catalog' and (request.POST.get('source_picker') == '1' or 'sources' in request.POST):

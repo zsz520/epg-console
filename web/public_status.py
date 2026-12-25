@@ -3,11 +3,11 @@ import datetime
 from collections import defaultdict
 from dataclasses import dataclass
 
-from django.db.models import Exists, OuterRef, CharField, Q, Subquery
+from django.db.models import Count, Exists, OuterRef, CharField, Q, Subquery
 from django.db.models.functions import Cast
 from django.utils import timezone
 
-from .models import Epg
+from .models import Channel, Epg
 
 CHOICES = [('', '全部状态'), ('missing', '当天无节目'), ('incomplete', '全天覆盖不完整'), ('stale', '更新过期')]
 
@@ -15,6 +15,36 @@ CHOICES = [('', '全部状态'), ('missing', '当天无节目'), ('incomplete', 
 def real_programmes():
     # Some older snapshots contain placeholders as actual rows.
     return Epg.objects.exclude(title__in=['', '精彩继续'])
+
+
+def sparse_programmes(day, max_count=1):
+    """Enabled channels with a small, non-zero number of real programmes on day.
+
+    A source fallback that returns only the current programme should be treated
+    as a data-quality warning, not as a complete day schedule. Channels with
+    zero programmes are reported separately as missing.
+    """
+    try:
+        max_count = int(max_count)
+    except (TypeError, ValueError):
+        max_count = 1
+    if max_count < 1:
+        return []
+    counts = {
+        str(row['channel_id']): row['total']
+        for row in real_programmes().filter(program_date=day)
+        .values('channel_id').annotate(total=Count('pk'))
+        if 1 <= row['total'] <= max_count
+    }
+    if not counts:
+        return []
+    channels = Channel.objects.filter(ineed=1, has_epg=1)
+    rows = []
+    for channel in channels.order_by('name', 'pk'):
+        total = counts.get(str(channel.pk))
+        if total is not None:
+            rows.append({'channel': channel, 'count': total})
+    return rows
 
 
 @dataclass

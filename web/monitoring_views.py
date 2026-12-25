@@ -12,6 +12,8 @@ from django.utils import timezone
 
 from .models import WebAccessLog, SourceHealth, XmltvFeed
 from .observability import CATEGORIES
+from .options import options
+from .public_status import sparse_programmes
 
 
 def gate(request, permission, methods=('GET', 'HEAD')):
@@ -101,6 +103,9 @@ def source_health(site, request):
         return HttpResponseNotAllowed(['GET','HEAD','POST'])
     names = {key:value.name for key,value in sources.items()}
     names.update({f'xmltv:{pk}':'XMLTV · '+name for pk,name in XmltvFeed.objects.values_list('pk','name')})
+    today = timezone.localdate()
+    sparse_limit = max(1, int(options()['notification_sparse_programme_max'] or 1))
+    sparse_rows = sparse_programmes(today, sparse_limit)
     metrics = {}
     for row in SourceHealth.objects.order_by('source_id','kind'):
         metrics.setdefault(row.source_id,[]).append(row)
@@ -129,6 +134,7 @@ def source_health(site, request):
         'cleanup':cleanup,'cleanup_items':preview_items or cleanup['items'],
         'cleanup_token':cleanup_token,'cleanup_errors':cleanup['errors'],
         'can_cleanup_catalog':request.user.has_perm('web.delete_channel_list'),
+        'today':today,'sparse_rows':sparse_rows,'sparse_limit':sparse_limit,
     })
     response['Cache-Control']='private, no-store'
     return response

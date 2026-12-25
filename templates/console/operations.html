@@ -20,6 +20,7 @@
       <select name="kind" class="task-kind" aria-label="任务类型">
         {% if 'catalog' in allowed_tasks %}<option value="catalog">抓取频道目录</option>{% endif %}
         {% if 'epg' in allowed_tasks %}<option value="epg">抓取节目单</option><option value="xml">重新生成 XML</option>{% endif %}
+        {% if 'epg_override' in allowed_tasks %}<option value="epg_override">指定日期覆盖重抓</option>{% endif %}
         {% if 'xmltv' in allowed_tasks %}<option value="xmltv">更新 XMLTV 来源</option>{% endif %}
         {% if 'push' in allowed_tasks and git_push_ready %}<option value="push">推送到 Git 仓库</option>{% endif %}
       </select>
@@ -28,11 +29,29 @@
     {% if 'catalog' in allowed_tasks %}
     <div class="task-source-picker"><details class="task-source-menu"><summary class="task-source-summary">全部来源</summary><div class="task-source-menu-body"><input type="search" class="task-source-search" aria-label="搜索来源" placeholder="搜索来源名称或 ID"><div class="task-source-actions"><button type="button" class="secondary task-source-all">全选，可调整顺序</button><button type="button" class="secondary task-source-reset">恢复全部来源</button></div><div class="task-source-options">{% for key,label in sources %}<label class="task-source-option"><input type="checkbox" name="sources" value="{{ key }}" data-label="{{ label }}"><span>{{ label }} <small>{{ key }}</small></span></label>{% endfor %}</div><p class="task-source-empty" hidden>没有匹配的来源。</p></div></details><div class="task-source-selected" aria-label="选中的来源，按执行顺序排列"></div><p class="hint task-source-notice" role="status">未选择时抓取全部来源；选择后仅抓取所选来源，可拖动标签调整执行顺序。</p></div>
     {% endif %}
+    {% if 'epg_override' in allowed_tasks %}
+    <div class="epg-override-fields" hidden>
+      <div class="epg-override-grid">
+        <label for="override-date">重抓日期<input id="override-date" type="date" name="date" value="{{ override_default_date }}"></label>
+        <label for="override-scope">频道范围<select id="override-scope" name="scope"><option value="all">全部已启用频道</option><option value="categories">指定分组</option><option value="channels">指定频道</option></select></label>
+      </div>
+      <details class="task-source-menu epg-override-menu" data-override-menu="categories" hidden>
+        <summary><span class="override-menu-label">选择分组</span> <small class="override-selected-count"></small></summary>
+        <div class="task-source-menu-body"><input type="search" class="task-source-search override-search" placeholder="搜索分组" aria-label="搜索分组"><div class="task-source-options">{% for category in override_categories %}<label class="task-source-option"><input type="checkbox" name="categories" value="{{ category }}"><span>{{ category }}</span></label>{% endfor %}</div><p class="task-source-empty" hidden>没有匹配的分组。</p></div>
+      </details>
+      <details class="task-source-menu epg-override-menu" data-override-menu="channels" hidden>
+        <summary><span class="override-menu-label">选择频道</span> <small class="override-selected-count"></small></summary>
+        <div class="task-source-menu-body"><input type="search" class="task-source-search override-search" placeholder="搜索频道名、tvg-name 或 tvg-id" aria-label="搜索频道"><div class="task-source-options">{% for channel in override_channels %}<label class="task-source-option"><input type="checkbox" name="channel_ids" value="{{ channel.pk }}"><span>{{ channel.name }}{% if channel.tvg_name or channel.tvg_id %} <small>{{ channel.tvg_name }}{% if channel.tvg_id and channel.tvg_id != channel.tvg_name %} · {{ channel.tvg_id }}{% endif %}</small>{% endif %}</span></label>{% endfor %}</div><p class="task-source-empty" hidden>没有匹配的频道。</p></div>
+      </details>
+      <p class="hint">成功后覆盖所选频道在该日期的已有节目并重新生成 XML；已开启自动 Git 推送时继续推送。任何频道抓取失败或返回空结果都会保留旧数据。</p>
+    </div>
+    {% endif %}
   </form>
   <details class="schedule-summary"><summary>任务范围与来源说明</summary>
     <p>抓取频道目录只更新脚本目录。将可信的来源文件放到 data/sources/ 后，重启容器即可加载。</p>
     <p>更新 XMLTV 来源会下载文件并刷新目录及本地快照。抓取节目单使用已有快照入库，重新生成 XML 只导出已保存的节目。</p>
     <p>“推送到 Git 仓库”会按设置中心保存的 GitHub／Gitee 参数推送已生成的 XML、压缩包或测试播放列表。</p>
+    <p>“指定日期覆盖重抓”支持选择任意日期，以及全部启用频道、指定分组或指定频道；成功后覆盖该日期、重新生成 XML 并按设置排队 Git 推送，失败频道保留旧数据。</p>
   </details>
 </section>
 {% endif %}
@@ -41,4 +60,5 @@
   {% include 'console/task_table.html' %}
 </section>
 <script src="{% static 'console/task-source-picker.js' %}" defer></script>
+<script src="{% static 'console/task-override.js' %}" defer></script>
 {% endblock %}

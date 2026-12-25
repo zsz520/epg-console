@@ -77,6 +77,14 @@ class PublicColumnTests(TestCase):
         self.assertTrue(form.is_valid(),form.errors)
         self.assertFalse(form.cleaned_data['notification_enabled'])
 
+    def test_sparse_programme_notification_option_validates_and_preserves_old_forms(self):
+        self.config.options['notification_sparse_programme_max'] = 3
+        self.config.save()
+        old = self.form(_settings_full='1', _settings_version='8')
+        self.assertTrue(old.is_valid(), old.errors)
+        self.assertEqual(old.cleaned_data['notification_sparse_programme_max'], 3)
+        self.assertFalse(self.form(notification_sparse_programme_max=101).is_valid())
+
     def test_saved_webhook_is_write_only_and_explicitly_clearable(self):
         target = 'https://example.invalid/hook?token=not-for-page-source'
         self.config.options.update(notification_webhook_url=target, custom_option='preserve')
@@ -456,6 +464,50 @@ class NotificationTests(TestCase):
         local=timezone.localtime(self.now).replace(hour=8,minute=0)
         evaluate(local);self.assertFalse(AlertState.objects.filter(key='missing-programmes').exists())
         evaluate(local.replace(hour=10));self.assertTrue(AlertState.objects.get(key='missing-programmes').active)
+
+    @patch('web.tasks.enqueue')
+    def test_sparse_programme_rule_notifies_after_check_time_and_recovers(self, queue):
+        from web.notifications import evaluate
+        self.config.options.update(
+            notification_sparse_programme_max=1,
+            notification_missing_after='09:00',
+            notification_missing_count=0,
+            notification_missing_percent=0,
+        )
+        self.config.save()
+        ch = channel('单条频道', 'sparse-one')
+        day = timezone.localtime(self.now).date()
+        start = timezone.make_aware(datetime.datetime.combine(day, datetime.time.min))
+        Epg.objects.create(
+            channel_id=str(ch.pk), program_date=day, starttime=start,
+            endtime=start + datetime.timedelta(hours=1), title='当前节目',
+            descr='', source='cctv',
+        )
+        local = timezone.localtime(self.now).replace(hour=8, minute=0)
+        evaluate(local)
+        self.assertFalse(AlertState.objects.filter(key='sparse-programmes').exists())
+        evaluate(local.replace(hour=10))
+        state = AlertState.objects.get(key='sparse-programmes')
+        self.assertTrue(state.active)
+        event = AlertEvent.objects.get(state=state, phase='opened')
+        self.assertIn('单条频道', event.message)
+        self.assertIn('不超过 1 条', event.message)
+        event.status = 'sent'
+        event.save()
+        Epg.objects.create(
+            channel_id=str(ch.pk), program_date=day,
+            starttime=start + datetime.timedelta(hours=1),
+            endtime=start + datetime.timedelta(hours=2), title='第二条节目',
+            descr='', source='cctv',
+        )
+        evaluate(local.replace(hour=10, minute=1))
+        state.refresh_from_db()
+        self.assertFalse(state.active)
+        self.assertTrue(AlertEvent.objects.filter(state=state, phase='recovered').exists())
+        self.config.options['notification_sparse_programme_max'] = 0
+        self.config.save()
+        evaluate(local.replace(hour=10, minute=2))
+        self.assertFalse(AlertState.objects.get(key='sparse-programmes').active)
 
     @patch('web.tasks.enqueue')
     def test_disabled_notifications_cancel_pending_and_backup_failure_is_reported(self,queue):

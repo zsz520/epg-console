@@ -128,6 +128,8 @@ def main():
                         saved_count = save_programmes(channel, ret,
                             date_range=(run_date,run_date+datetime.timedelta(days=max_crawl_days-1))) if daily_full else save_programmes(channel, ret)
                         log(f'{msg1} 来源 {ret["source"]}：已保存 {saved_count} 条节目。')
+                        if saved_count == 1:
+                            log(f'{msg1} 警告：{dt} 仅保存 1 条节目，疑似来源只返回当前节目或单条兜底，请核对来源。', level=2)
                     else:
                         log(f'{msg1}：测试模式，未保存。')
                     success_num += 1
@@ -193,7 +195,8 @@ def crawl_channel(channel_id, run_date, target_date):
         return {'success':0,'epgs':[],'msg':'频道已停用、删除或不再抓取。','ban':0,'source':''}
     config=get_config()
     legacy=apply_legacy(config)
-    earliest_date=run_date if (
+    no_previous_context = os.getenv('EPG_NO_PREVIOUS_CONTEXT') == '1'
+    earliest_date=target_date if no_previous_context else run_date if (
         legacy['daily_first_full_refresh']
         and config.last_daily_full_refresh!=run_date
         and not os.getenv('EPG_SOURCE_ONLY')

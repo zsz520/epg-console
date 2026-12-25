@@ -29,6 +29,10 @@ def main(pk):
         from .git_push import run
         run(task)
         return
+    if task.kind == 'epg_override':
+        from .epg_override import run
+        run(task)
+        return
     if task.kind == 'xmltv' and task.source == '' and 'feed_ids' not in task.params:
         from .models import XmltvFeed
         inherited_ids = list(XmltvFeed.objects.filter(enabled=True, schedule_mode='inherit')

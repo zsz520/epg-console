@@ -1,3 +1,4 @@
+import datetime
 import json
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -8,7 +9,7 @@ from django.core.exceptions import ValidationError
 from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 
-from web.models import CatalogChange, Channel, Channel_list, SourceHealth
+from web.models import CatalogChange, Channel, Channel_list, Epg, SourceHealth
 from web.source_cleanup import apply, preview, snapshot
 
 STATIC = {
@@ -151,6 +152,23 @@ class SourceCleanupViewTests(SourceCleanupBase):
         })
         self.assertEqual(confirmed.status_code, 302)
         self.assertFalse(Channel_list.objects.filter(source='retired').exists())
+
+    @patch('crawl.source_registry.discover', return_value=(ACTIVE, []))
+    def test_source_health_and_dashboard_show_sparse_programme_alert(self, _):
+        day = timezone.localdate()
+        start = timezone.make_aware(datetime.datetime.combine(day, datetime.time.min))
+        Epg.objects.create(
+            channel_id=str(self.channel.pk), program_date=day, starttime=start,
+            endtime=start + datetime.timedelta(hours=1), title='单条节目',
+            descr='', source='cctv',
+        )
+        page = self.client.get('/admin/source-health/')
+        self.assertContains(page, '节目条数异常')
+        self.assertContains(page, self.channel.name)
+        self.assertContains(page, '1 条')
+        dashboard = self.client.get('/admin/')
+        self.assertContains(dashboard, '今日节目异常')
+        self.assertContains(dashboard, '1 个频道')
 
     @patch('crawl.source_registry.discover', return_value=(ACTIVE, ['retired.py：Python 语法错误']))
     def test_registry_error_warning_requires_extra_confirmation(self, _):

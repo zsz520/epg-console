@@ -34,6 +34,18 @@ def classify(message, error=None):
     text = clean_reason(message).lower()
     if any(term in text for term in ('no module named','nameerror','typeerror','attributeerror','is not iterable','has no attribute')):
         return 'program'
+    # Empty requested days and future-date gaps are upstream availability, not
+    # missing configuration or a parser failure.
+    availability = (
+        '没有请求日期', '没有该日期', '没有对应日期', '没有该日',
+        '没有返回节目', '没有有效节目', '没有节目', '没有节目单',
+        '暂无节目', '暂无该日期', '未提供请求日期', '未提供当天',
+        '未提供该日期', '未提供该日节目', '接口请求成功，但未提供',
+        '接口请求成功，但该频道在请求日期暂无节目',
+    )
+    if (any(term in text for term in availability)
+            or re.search(r'(?:没有|未提供).{0,60}(?:日期|当天|的节目|有效节目|节目单)', text)):
+        return 'upstream'
     if any(term in text for term in ('未注册','未配置','配置错误','缺少依赖','未提供','token','授权','认证','401','403')):
         # An empty requested day is data availability, not missing configuration.
         if '未提供请求日期' not in text and '未提供当天' not in text:

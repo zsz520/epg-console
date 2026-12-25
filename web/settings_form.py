@@ -26,7 +26,8 @@ SPECS=[
  ('notification_source_failures','来源连续失败阈值（次）',1,1000,'异常通知'),
  ('notification_missing_count','无节目频道数阈值（个）',0,100000,'异常通知'),
  ('notification_missing_percent','无节目频道占比阈值（%）',0,100,'异常通知'),
- ('notification_missing_after','每日检查无节目的开始时间','time',None,'异常通知'),
+ ('notification_sparse_programme_max','单日节目过少通知阈值（条，0 关闭）',0,100,'异常通知'),
+ ('notification_missing_after','每日检查节目异常的开始时间','time',None,'异常通知'),
  ('notification_backup_failed','完整备份失败时通知','bool',None,'异常通知'),
  ('notification_reminder_minutes','异常持续提醒间隔（分钟，0 不重复提醒）',0,10080,'异常通知'),
  ('notification_recovery','异常恢复时通知','bool',None,'异常通知'),
@@ -275,7 +276,8 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['notification_missing_count'].help_text='达到数量或占比任一阈值即通知。填 0 关闭数量判断。'
         self.fields['notification_missing_percent'].help_text='按已启用且需要抓取节目单的频道计算。填 0 关闭占比判断。'
         self.fields['notification_source_failures'].help_text='按来源实际请求连续失败数判断，成功即清零；不因打开健康页重复计数。'
-        self.fields['notification_missing_after'].help_text='北京时间；每日此时间后检查已启用且配置有节目表的频道。数量或比例任一启用阈值达到即告警，没有启用频道时不告警。'
+        self.fields['notification_sparse_programme_max'].help_text='默认 1。启用频道当天有真实节目但不超过此值时，会列入“节目条数异常”并触发通知；填 0 关闭此项通知，页面仍保留异常提示。用于发现来源只返回当前节目或单条兜底。'
+        self.fields['notification_missing_after'].help_text='北京时间；每日此时间后检查已启用且配置有节目表的频道。无节目数量／比例达到阈值，或存在节目过少频道时告警；没有启用频道时不告警。'
         self.fields['git_push_enabled'].help_text='启用后可使用“立即推送”，并允许下方自动推送开关生效；未启用时不会向任何仓库发送文件。'
         self.fields['git_push_auto'].help_text='开启后，节目单抓取、XML 重新生成或补抓成功生成 XML 后自动排队推送；同一时间只保留一个推送任务。'
         self.fields['git_push_provider'].help_text='一次只推送到一个仓库；切换平台后需重新填写对应仓库和 Token。'

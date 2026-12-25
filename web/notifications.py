@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from .db_retry import write_transaction
 from .models import AlertState, AlertEvent, Channel, SourceHealth, Task
-from .public_status import real_programmes
+from .public_status import real_programmes, sparse_programmes
 from .observability import clean_reason
 from .options import options
 
@@ -67,6 +67,8 @@ def rule_enabled(key, opts):
         return opts['notification_backup_failed']
     if key == 'missing-programmes':
         return bool(opts['notification_missing_count'] or opts['notification_missing_percent'])
+    if key == 'sparse-programmes':
+        return bool(opts['notification_sparse_programme_max'])
     return True
 
 
@@ -88,7 +90,8 @@ def evaluate(now=None):
             from .tasks import enqueue
             enqueue('notify',params={'notification_outbox':True})
         return
-    disabled = [key for key in ('backup', 'missing-programmes') if not rule_enabled(key, opts)]
+    disabled = [key for key in ('backup', 'missing-programmes', 'sparse-programmes')
+                if not rule_enabled(key, opts)]
     if disabled:
         clear_rules(AlertState.objects.filter(key__in=disabled))
     if not opts['notification_recovery']:
@@ -111,6 +114,18 @@ def evaluate(now=None):
         active=bool(total and ((opts['notification_missing_count'] and missing>=opts['notification_missing_count']) or
                              (opts['notification_missing_percent'] and percent>=opts['notification_missing_percent'])))
         transition('missing-programmes',active,f'{local.date()} 当天无真实节目频道 {missing}/{total}（{percent:.1f}%）。',opts,now)
+    if rule_enabled('sparse-programmes', opts) and local.strftime('%H:%M') >= opts['notification_missing_after']:
+        limit = int(opts['notification_sparse_programme_max'] or 1)
+        sparse = sparse_programmes(local.date(), limit)
+        names = [item['channel'].name for item in sparse]
+        sample = '、'.join(names[:10])
+        if len(names) > 10:
+            sample += f' 等 {len(names)} 个'
+        message = (
+            f'{local.date()} 当天有 {len(sparse)} 个频道节目过少（不超过 {limit} 条）：{sample}。'
+            if sparse else f'{local.date()} 当天没有节目过少的启用频道。'
+        )
+        transition('sparse-programmes', bool(sparse), message, opts, now)
     if opts['notification_backup_failed']:
         backup=Task.objects.filter(kind='backup',status__in=['success','failed','partial']).order_by('-pk').first()
         if backup:transition('backup',backup.status!='success',

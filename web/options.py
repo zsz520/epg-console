@@ -20,6 +20,7 @@ DEFAULTS = {
     'public_columns_mobile':['number','logo','name','tvg_name','tvg_id','categories','programmes','latest'],
     'notification_enabled':False, 'notification_webhook_url':'',
     'notification_source_failures':3, 'notification_missing_count':10, 'notification_missing_percent':30,
+    'notification_sparse_programme_max':1,
     'notification_missing_after':'09:00', 'notification_backup_failed':True,
     'notification_reminder_minutes':360, 'notification_recovery':True,
     'notify_task_timeout_seconds':45,
