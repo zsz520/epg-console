@@ -8,9 +8,14 @@
   <div class="workspace-heading">
     <div>
       <h2>节目条数异常 <span class="badge partial">{{ sparse_rows|length }} 个频道</span></h2>
-      <p class="hint">{{ today }} 当天这些启用频道只有 1～{{ sparse_limit }} 条真实节目，疑似来源只返回当前节目、单条兜底或节目单未完整返回。请核对来源，并在来源修复后使用“指定日期覆盖重抓”刷新当天节目。</p>
+      <p class="hint">{{ today }} 当天这些启用频道只有 1～{{ sparse_limit }} 条真实节目，疑似来源只返回当前节目、单条兜底或节目单未完整返回。请核对来源，并在来源修复后点击“覆盖重抓这些频道”刷新当天节目。</p>
     </div>
-    {% if perms.web.view_inspectionreport %}<a class="button secondary" href="{% url 'admin:channel-inspection' %}">频道体检</a>{% endif %}
+    <div class="workspace-toolbar">
+      {% if perms.web.add_task and perms.web.change_channel %}
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="recrawl-sparse"><button type="submit" class="primary">覆盖重抓这些频道</button></form>
+      {% endif %}
+      {% if perms.web.view_inspectionreport %}<a class="button secondary" href="{% url 'admin:channel-inspection' %}">频道体检</a>{% endif %}
+    </div>
   </div>
   <div class="table-scroll"><table class="console-table monitor-table workspace-table">
     <thead><tr><th>频道</th><th>主来源</th><th>当天节目数</th><th>操作</th></tr></thead>

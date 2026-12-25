@@ -108,6 +108,9 @@ def center(site,request,source_id=None):
     if request.method not in ('GET','POST'):return HttpResponseNotAllowed(['GET','POST'])
     if request.method=='POST' and limited(source_id,'save'):
         return response_private(JsonResponse({'error':'本来源每分钟最多保存或提交 10 次，请稍后重试。'},status=429))
+    if (request.method=='POST' and request.POST.get('action')=='override'
+            and not request.user.has_perms(('web.add_task','web.change_channel'))):
+        raise PermissionDenied
     form=EnvironmentForm(request.POST if request.method=='POST' else None,initial=initial)
     if request.method=='POST' and form.is_valid():
         with transaction.atomic():
@@ -128,8 +131,25 @@ def center(site,request,source_id=None):
                 message=(f'配置已保存，XMLTV 更新任务 #{task.pk} 已提交；仅更新文件快照和来源目录，节目入库请另行抓取。'
                          if source_id=='xmltv' else f'配置已保存，任务 #{task.pk} 已提交；目录完成后抓取已配置频道的节目。')
                 messages.success(request,message)
+            elif request.POST.get('action')=='override':
+                from django.core.exceptions import ValidationError
+                from django.utils import timezone
+                from .epg_override import parse_override_params
+                from .tasks import enqueue
+                try:
+                    params=parse_override_params({
+                        'date':timezone.localdate().isoformat(),'scope':'sources',
+                        'sources':[source_id],'force':True,
+                    })
+                except ValidationError as exc:
+                    form.add_error(None,'；'.join(exc.messages))
+                else:
+                    task,_=enqueue('epg_override',source=source_id,user=request.user,params=params)
+                    messages.success(request,f'配置已保存，今天该来源的覆盖重抓任务 #{task.pk} 已提交；失败频道保留旧数据。')
+                    return redirect('admin:source-environment-edit',source_id=source_id)
             else:messages.success(request,'配置已保存；下一次来源调用使用新配置，无需重启。')
-            return redirect('admin:source-environment-edit',source_id=source_id)
+            if not form.errors:
+                return redirect('admin:source-environment-edit',source_id=source_id)
     inherited,variable=container_proxies(source_id)
     return response_private(TemplateResponse(request,'console/source_environment_edit.html',{
         **site.each_context(request),'title':'编辑环境变量','source':source,'form':form,'source_concurrency':source_limit,

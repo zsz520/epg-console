@@ -73,7 +73,7 @@ class ChannelAdmin(admin.ModelAdmin):
         ('抓取设置', {'fields': ('has_epg', 'ineed', 'recrawl', 'last_program_date')}),
         ('补充信息', {'fields': ('descr', 'remark', 'patten')}),
     )
-    actions = ('change_groups', 'crawl_selected', 'enable_selected', 'disable_selected')
+    actions = ('change_groups', 'crawl_selected', 'override_selected', 'enable_selected', 'disable_selected')
 
     def changelist_view(self, request, extra_context=None):
         extra_context = {
@@ -253,6 +253,31 @@ class ChannelAdmin(admin.ModelAdmin):
             return
         task, _ = enqueue('epg', user=request.user, params={'channel_ids': list(queryset.values_list('pk', flat=True))})
         self.message_user(request, format_html('已提交任务 <a href="{}">#{}</a>。', reverse('admin:operation-detail', args=[task.pk]), task.pk))
+
+    @admin.action(description='覆盖重抓选中频道（今天）', permissions=['change'])
+    def override_selected(self, request, queryset):
+        if not request.user.has_perm('web.add_task'):
+            self.message_user(request, '没有提交任务的权限。', messages.ERROR)
+            return
+        from django.utils import timezone
+        from django.core.exceptions import ValidationError
+        from .epg_override import parse_override_params
+        rows = list(queryset.filter(ineed=1, has_epg=1))
+        if not rows:
+            self.message_user(request, '所选频道均未启用节目抓取。', messages.ERROR)
+            return
+        try:
+            params = parse_override_params({
+                'date': timezone.localdate().isoformat(), 'scope': 'channels',
+                'channel_ids': [row.pk for row in rows], 'force': True,
+            })
+        except ValidationError as exc:
+            self.message_user(request, '；'.join(exc.messages), messages.ERROR)
+            return
+        task, _ = enqueue('epg_override', user=request.user, params=params)
+        self.message_user(request, format_html(
+            '已提交今天的覆盖重抓任务 <a href="{}">#{}</a>（{} 个频道，失败保留旧数据）。',
+            reverse('admin:operation-detail', args=[task.pk]), task.pk, len(rows)))
 
     @admin.action(description='启用选中频道', permissions=['change'])
     def enable_selected(self, request, queryset):

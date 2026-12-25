@@ -31,7 +31,8 @@ def inspection(site, request):
               if report_id.isascii() and report_id.isdigit() and len(report_id) <= 19 else InspectionReport.objects.first())
     if request.method=='POST':
         try:
-            if request.POST.get('action')=='crawl':
+            action=request.POST.get('action')
+            if action in ('crawl','override'):
                 site.require(request,'web.add_task','web.change_channel')
                 report=get_object_or_404(InspectionReport,pk=request.POST.get('report'))
                 ids={int(pk) for pk in request.POST.getlist('channel_ids')}
@@ -40,7 +41,15 @@ def inspection(site, request):
                 ids=list(Channel.objects.filter(pk__in=ids,ineed=1,has_epg=1).values_list('pk',flat=True))
                 if not ids:raise ValidationError('所选频道当前未启用节目抓取。')
                 from .tasks import enqueue
-                task,_=enqueue('epg',user=request.user,params={'channel_ids':ids,'inspection':report.pk})
+                if action=='override':
+                    from .epg_override import parse_override_params
+                    params=parse_override_params({
+                        'date':report.day.isoformat(),'scope':'channels',
+                        'channel_ids':ids,'force':True,
+                    })
+                    task,_=enqueue('epg_override',user=request.user,params=params)
+                else:
+                    task,_=enqueue('epg',user=request.user,params={'channel_ids':ids,'inspection':report.pk})
                 if not request.user.has_perm('web.view_task'):
                     messages.success(request, f'已提交节目单任务 #{task.pk}。')
                     return redirect('admin:channel-inspection')

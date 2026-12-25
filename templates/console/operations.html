@@ -1,6 +1,6 @@
 {% extends 'admin/base_site.html' %}{% load static %}{% block extrahead %}{{ block.super }}<link rel="stylesheet" href="{% static 'console/task-source-picker.css' %}">{% endblock %}{% block content_title %}{% endblock %}{% block content %}
 <section class="hero compact">
-  <div><h1>任务中心</h1><p>查看最近 100 个任务，点击任务名称查看进度、来源结果和运行日志。</p></div>
+  <div><h1>任务中心</h1><p>查看和筛选任务记录，点击任务名称查看进度、来源结果和运行日志。</p></div>
   {% if perms.web.view_runtimeconfig %}<div class="workspace-toolbar settings-links"><a href="{% url 'admin:settings-center' %}">设置中心</a><a href="{% url 'admin:maintenance' %}">失败补抓与备份</a></div>{% endif %}
 </section>
 {% if source_errors or settings_form.errors %}
@@ -30,20 +30,36 @@
     <div class="task-source-picker"><details class="task-source-menu"><summary class="task-source-summary">全部来源</summary><div class="task-source-menu-body"><input type="search" class="task-source-search" aria-label="搜索来源" placeholder="搜索来源名称或 ID"><div class="task-source-actions"><button type="button" class="secondary task-source-all">全选，可调整顺序</button><button type="button" class="secondary task-source-reset">恢复全部来源</button></div><div class="task-source-options">{% for key,label in sources %}<label class="task-source-option"><input type="checkbox" name="sources" value="{{ key }}" data-label="{{ label }}"><span>{{ label }} <small>{{ key }}</small></span></label>{% endfor %}</div><p class="task-source-empty" hidden>没有匹配的来源。</p></div></details><div class="task-source-selected" aria-label="选中的来源，按执行顺序排列"></div><p class="hint task-source-notice" role="status">未选择时抓取全部来源；选择后仅抓取所选来源，可拖动标签调整执行顺序。</p></div>
     {% endif %}
     {% if 'epg_override' in allowed_tasks %}
-    <div class="epg-override-fields" hidden>
+    <div class="epg-override-fields" data-preview-url="{% url 'admin:override-preview' %}" hidden>
       <div class="epg-override-grid">
-        <label for="override-date">重抓日期<input id="override-date" type="date" name="date" value="{{ override_default_date }}"></label>
-        <label for="override-scope">频道范围<select id="override-scope" name="scope"><option value="all">全部已启用频道</option><option value="categories">指定分组</option><option value="channels">指定频道</option></select></label>
+        <label for="override-date">开始日期<input id="override-date" type="date" name="date" value="{{ override_default_date }}"></label>
+        <label for="override-end-date">结束日期（可选）<input id="override-end-date" type="date" name="end_date" aria-describedby="override-date-hint"></label>
+        <label for="override-scope">频道范围<select id="override-scope" name="scope"><option value="all">全部已启用频道</option><option value="categories">指定分组</option><option value="sources">指定来源</option><option value="problems">异常频道</option><option value="channels">指定频道</option></select></label>
+      </div>
+      <div class="override-date-actions" id="override-date-hint">
+        <button type="button" class="secondary override-date-preset" data-start="{{ override_today }}" data-end="{{ override_today }}">今天</button>
+        <button type="button" class="secondary override-date-preset" data-start="{{ override_yesterday }}" data-end="{{ override_yesterday }}">昨天</button>
+        <button type="button" class="secondary override-date-preset" data-start="{{ override_three_days_start }}" data-end="{{ override_today }}">最近 3 天</button>
+        <small>结束日期留空时只抓开始日期；一次最多 31 天、5000 个频道日期。</small>
       </div>
       <details class="task-source-menu epg-override-menu" data-override-menu="categories" hidden>
         <summary><span class="override-menu-label">选择分组</span> <small class="override-selected-count"></small></summary>
         <div class="task-source-menu-body"><input type="search" class="task-source-search override-search" placeholder="搜索分组" aria-label="搜索分组"><div class="task-source-options">{% for category in override_categories %}<label class="task-source-option"><input type="checkbox" name="categories" value="{{ category }}"><span>{{ category }}</span></label>{% endfor %}</div><p class="task-source-empty" hidden>没有匹配的分组。</p></div>
       </details>
+      <details class="task-source-menu epg-override-menu" data-override-menu="sources" hidden>
+        <summary><span class="override-menu-label">选择来源</span> <small class="override-selected-count"></small></summary>
+        <div class="task-source-menu-body"><input type="search" class="task-source-search override-search" placeholder="搜索来源名称或 ID" aria-label="搜索来源"><div class="task-source-options">{% for source in override_sources %}<label class="task-source-option"><input type="checkbox" name="override_sources" value="{{ source.key }}"><span>{{ source.label }} <small>{{ source.key }} · {{ source.count }} 个频道</small></span></label>{% endfor %}</div><p class="task-source-empty" hidden>没有匹配的来源。</p></div>
+      </details>
+      <details class="task-source-menu epg-override-menu" data-override-menu="problems" hidden>
+        <summary><span class="override-menu-label">选择异常类型</span> <small class="override-selected-count"></small></summary>
+        <div class="task-source-menu-body"><div class="task-source-options">{% for key,label in override_problems %}<label class="task-source-option"><input type="checkbox" name="problems" value="{{ key }}"><span>{{ label }} <small>{{ key }}</small></span></label>{% endfor %}</div></div>
+      </details>
       <details class="task-source-menu epg-override-menu" data-override-menu="channels" hidden>
         <summary><span class="override-menu-label">选择频道</span> <small class="override-selected-count"></small></summary>
         <div class="task-source-menu-body"><input type="search" class="task-source-search override-search" placeholder="搜索频道名、tvg-name 或 tvg-id" aria-label="搜索频道"><div class="task-source-options">{% for channel in override_channels %}<label class="task-source-option"><input type="checkbox" name="channel_ids" value="{{ channel.pk }}"><span>{{ channel.name }}{% if channel.tvg_name or channel.tvg_id %} <small>{{ channel.tvg_name }}{% if channel.tvg_id and channel.tvg_id != channel.tvg_name %} · {{ channel.tvg_id }}{% endif %}</small>{% endif %}</span></label>{% endfor %}</div><p class="task-source-empty" hidden>没有匹配的频道。</p></div>
       </details>
-      <p class="hint">成功后覆盖所选频道在该日期的已有节目并重新生成 XML；已开启自动 Git 推送时继续推送。任何频道抓取失败或返回空结果都会保留旧数据。</p>
+      <p class="hint">按全部已启用频道、分组、主来源、异常频道或指定频道抓取，可一次选择 1–31 天、最多 5000 个频道日期。成功后只覆盖成功频道在该日期的已有节目并重新生成 XML；已开启自动 Git 推送时继续推送。任何频道或日期抓取失败、返回空结果都会保留旧数据。</p>
+      <p class="hint override-preview" role="status" aria-live="polite"></p>
     </div>
     {% endif %}
   </form>
@@ -51,13 +67,24 @@
     <p>抓取频道目录只更新脚本目录。将可信的来源文件放到 data/sources/ 后，重启容器即可加载。</p>
     <p>更新 XMLTV 来源会下载文件并刷新目录及本地快照。抓取节目单使用已有快照入库，重新生成 XML 只导出已保存的节目。</p>
     <p>“推送到 Git 仓库”会按设置中心保存的 GitHub／Gitee 参数推送已生成的 XML、压缩包或测试播放列表。</p>
-    <p>“指定日期覆盖重抓”支持选择任意日期，以及全部启用频道、指定分组或指定频道；成功后覆盖该日期、重新生成 XML 并按设置排队 Git 推送，失败频道保留旧数据。</p>
+    <p>“指定日期覆盖重抓”支持选择日期或日期范围，以及全部启用频道、指定分组、指定来源、异常频道或指定频道；成功后覆盖该日期、重新生成 XML 并按设置排队 Git 推送，失败频道和日期保留旧数据。</p>
   </details>
 </section>
 {% endif %}
 <section class="panel workspace-panel">
-  <div class="workspace-heading"><h2>最近任务</h2><a href="{% url 'admin:operations' %}">刷新记录</a></div>
+  <div class="workspace-heading">
+    <h2>任务记录 <span class="count-badge">{{ tasks.paginator.count }} 条</span></h2>
+    <form method="get" class="workspace-toolbar workspace-filter">
+      <input type="search" name="q" value="{{ task_query }}" placeholder="搜索任务编号、来源或结果" aria-label="搜索任务">
+      <select name="task_kind" aria-label="任务类型"><option value="">全部类型</option>{% for key,label in task_kinds %}<option value="{{ key }}"{% if selected_task_kind == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      <select name="task_status" aria-label="任务状态"><option value="">全部状态</option>{% for key,label in task_states %}<option value="{{ key }}"{% if selected_task_status == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      <button type="submit" class="secondary">筛选</button>
+      {% if task_query or selected_task_kind or selected_task_status %}<a href="{% url 'admin:operations' %}">清除</a>{% endif %}
+    </form>
+  </div>
+  {% include 'partials/workspace_pagination.html' %}
   {% include 'console/task_table.html' %}
+  {% include 'partials/workspace_pagination.html' %}
 </section>
 <script src="{% static 'console/task-source-picker.js' %}" defer></script>
 <script src="{% static 'console/task-override.js' %}" defer></script>

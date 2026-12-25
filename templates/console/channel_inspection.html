@@ -50,13 +50,14 @@
   </div>
   {% include 'partials/workspace_pagination.html' %}
   <form method="post" class="workspace-actions">{% csrf_token %}
-    <input type="hidden" name="action" value="crawl"><input type="hidden" name="report" value="{{ report.pk }}">
+    <input type="hidden" name="report" value="{{ report.pk }}">
     {% if can_crawl and rows %}
       <div class="workspace-toolbar workspace-batch">
         <label><input type="checkbox" data-check-all> 全选本页</label>
-        <button type="submit" class="primary" data-selection-submit>重抓选中异常频道</button>
+        <button type="submit" name="action" value="crawl" class="primary" data-selection-submit>常规抓取选中</button>
+        <button type="submit" name="action" value="override" class="secondary" data-selection-submit>覆盖重抓选中（{{ report.day|date:'Y-m-d' }}）</button>
         <small data-selection-count role="status"></small>
-        <small>按当前配置重抓，自动跳过已停用频道。</small>
+        <small>常规抓取遵循跳过已有节目规则；覆盖重抓只替换成功频道在该日期的节目，失败保留旧数据。</small>
       </div>
     {% endif %}
     <div class="table-scroll"><table class="console-table workspace-table">

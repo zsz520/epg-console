@@ -526,7 +526,25 @@ class Task(models.Model):
     def source_label(self):
         from crawl.source_registry import get_source_names
         names = get_source_names()
-        if self.params.get('sources'):
+        if self.kind == 'epg_override':
+            day = self.params.get('date', '—')
+            end = self.params.get('end_date')
+            when = f'{day} ~ {end}' if end and end != day else day
+            scope = self.params.get('scope', 'all')
+            if scope == 'categories':
+                return f'{when} · {len(self.params.get("categories") or [])} 个分组'
+            if scope == 'sources':
+                sources = self.params.get('sources') or []
+                label = '、'.join(sources[:3])
+                if len(sources) > 3:
+                    label += f' 等 {len(sources)} 个'
+                return f'{when} · 来源 {label}'
+            if scope == 'problems':
+                return f'{when} · 异常频道 {len(self.params.get("problems") or [])} 类'
+            if scope == 'channels':
+                return f'{when} · {len(self.params.get("channel_ids") or [])} 个频道'
+            return f'{when} · 全部已启用频道'
+        if self.params.get('sources') and self.kind != 'epg_override':
             return ' → '.join(names.get(source, source) for source in self.params['sources'])
         if self.source:
             return names.get(self.source, self.source)
@@ -538,14 +556,6 @@ class Task(models.Model):
             provider = {'github': 'GitHub', 'gitee': 'Gitee'}.get(self.params.get('provider'), 'Git 仓库')
             repository = self.params.get('repository')
             return f'{provider} · {repository}' if repository else provider
-        if self.kind == 'epg_override':
-            day = self.params.get('date', '—')
-            scope = self.params.get('scope', 'all')
-            if scope == 'categories':
-                return f'{day} · {len(self.params.get("categories") or [])} 个分组'
-            if scope == 'channels':
-                return f'{day} · {len(self.params.get("channel_ids") or [])} 个频道'
-            return f'{day} · 全部已启用频道'
         if self.kind == 'xml':
             return '已配置的 XML 导出文件'
         if self.kind == 'logo':

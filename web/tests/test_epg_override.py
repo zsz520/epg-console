@@ -16,10 +16,10 @@ STATIC = {
 }
 
 
-def channel(name, identity, sort='央视', enabled=1):
+def channel(name, identity, sort='央视', enabled=1, source='cctv'):
     return Channel.objects.create(
         name=name, tvg_name=identity, tvg_id=identity, sort=sort,
-        source='cctv', channel_id=f'<cctv:{identity}>',
+        source=source, channel_id=f'<{source}:{identity}>',
         ineed=enabled, has_epg=enabled,
     )
 
@@ -29,7 +29,7 @@ def programme(ch, day, title, hour=0):
     return {
         'channel_id': ch.pk, 'starttime': start,
         'endtime': start + datetime.timedelta(hours=1),
-        'program_date': day, 'title': title, 'desc': '', 'source': 'cctv',
+        'program_date': day, 'title': title, 'desc': '', 'source': ch.source,
     }
 
 
@@ -48,6 +48,7 @@ class EpgOverrideTests(TestCase):
         get_config()
         self.first = channel('央视一台', 'cctv1', '央视')
         self.second = channel('卫视频道', 'sat1', '卫视')
+        self.tvmao = channel('电视猫频道', 'tvmao1', '卫视', source='tvmao')
         self.disabled = channel('停用频道', 'off1', '央视', enabled=0)
         self.day = datetime.date(2026, 12, 24)
 
@@ -63,6 +64,16 @@ class EpgOverrideTests(TestCase):
             [row.pk for row in resolve_channels({'scope': 'channels', 'channel_ids': [self.second.pk]})],
             [self.second.pk],
         )
+        self.assertEqual(
+            [row.pk for row in resolve_channels({'scope': 'sources', 'sources': ['tvmao']})],
+            [self.tvmao.pk],
+        )
+        self.assertEqual(
+            parse_override_params({
+                'date': '2026-12-24', 'scope': 'sources', 'override_sources': ['tvmao'],
+            })['sources'],
+            ['tvmao'],
+        )
         self.assertNotIn(self.disabled.pk, [row.pk for row in resolve_channels({'scope': 'all'})])
         with self.assertRaises(ValidationError):
             parse_override_params({'date': 'bad', 'scope': 'all'})
@@ -74,6 +85,64 @@ class EpgOverrideTests(TestCase):
             parse_override_params({'date': '2026-12-24', 'scope': 'channels', 'channel_ids': [self.disabled.pk]})
         with self.assertRaises(ValidationError):
             parse_override_params({'date': '2026-12-24', 'scope': 'channels'})
+        with self.assertRaises(ValidationError):
+            parse_override_params({'date': '2026-12-24', 'scope': 'sources', 'sources': []})
+        with self.assertRaises(ValidationError):
+            parse_override_params({'date': '2026-12-24', 'scope': 'sources', 'sources': ['missing']})
+
+    def test_parse_date_range_and_problem_scope(self):
+        parsed = parse_override_params({
+            'date': '2026-12-24', 'end_date': '2026-12-26',
+            'scope': 'channels', 'channel_ids': [self.first.pk],
+        })
+        self.assertEqual(parsed['date'], '2026-12-24')
+        self.assertEqual(parsed['end_date'], '2026-12-26')
+        with self.assertRaises(ValidationError):
+            parse_override_params({
+                'date': '2026-12-24', 'end_date': '2026-12-23', 'scope': 'all',
+            })
+        with self.assertRaises(ValidationError):
+            parse_override_params({
+                'date': '2026-01-01', 'end_date': '2026-02-02', 'scope': 'all',
+            })
+        Epg.objects.create(
+            channel_id=str(self.first.pk), program_date=self.day,
+            starttime=timezone.make_aware(datetime.datetime.combine(self.day, datetime.time())),
+            endtime=timezone.make_aware(datetime.datetime.combine(self.day, datetime.time(1))),
+            title='单条节目', descr='', source='cctv',
+        )
+        for hour in (0, 1):
+            Epg.objects.create(
+                channel_id=str(self.tvmao.pk), program_date=self.day,
+                starttime=timezone.make_aware(datetime.datetime.combine(self.day, datetime.time(hour))),
+                endtime=timezone.make_aware(datetime.datetime.combine(self.day, datetime.time(hour + 1))),
+                title=f'正常节目{hour}', descr='', source='tvmao',
+            )
+        CrawlFailure.objects.create(channel=self.tvmao, program_date=self.day, resolved=False)
+        self.assertEqual(
+            {row.pk for row in resolve_channels({
+                'scope': 'problems', 'date': self.day.isoformat(),
+                'problems': ['missing', 'sparse'],
+            })},
+            {self.first.pk, self.second.pk},
+        )
+        self.assertEqual(
+            [row.pk for row in resolve_channels({
+                'scope': 'problems', 'date': self.day.isoformat(), 'problems': ['failed'],
+            })],
+            [self.tvmao.pk],
+        )
+        self.assertEqual(
+            parse_override_params({
+                'date': self.day.isoformat(), 'scope': 'problems',
+                'problems': ['missing', 'sparse'],
+            })['problems'],
+            ['missing', 'sparse'],
+        )
+        with self.assertRaises(ValidationError):
+            parse_override_params({
+                'date': self.day.isoformat(), 'scope': 'problems', 'problems': [],
+            })
 
     def test_success_overwrites_selected_date_regenerates_xml_and_queues_push(self):
         Epg.objects.create(
@@ -151,7 +220,8 @@ class EpgOverrideTests(TestCase):
         )
         task = Task.objects.create(
             kind='epg_override', status='running',
-            params={'date': self.day.isoformat(), 'scope': 'all', 'force': True},
+            params={'date': self.day.isoformat(), 'scope': 'channels',
+                    'channel_ids': [self.first.pk, self.second.pk], 'force': True},
         )
         results = {
             self.first.pk: {'success': 1, 'source': 'cctv',
@@ -175,6 +245,89 @@ class EpgOverrideTests(TestCase):
         self.assertEqual(Epg.objects.get(channel_id=str(self.first.pk)).title, '新央视节目')
         self.assertTrue(Epg.objects.filter(pk=old_second.pk, title='旧的卫视节目').exists())
 
+    def test_source_scope_overwrites_only_selected_source(self):
+        old_first = Epg.objects.create(
+            channel_id=str(self.first.pk), program_date=self.day,
+            starttime=timezone.make_aware(datetime.datetime.combine(self.day, datetime.time())),
+            endtime=timezone.make_aware(datetime.datetime.combine(self.day, datetime.time(1))),
+            title='旧央视节目', descr='', source='cctv',
+        )
+        Epg.objects.create(
+            channel_id=str(self.tvmao.pk), program_date=self.day,
+            starttime=timezone.make_aware(datetime.datetime.combine(self.day, datetime.time())),
+            endtime=timezone.make_aware(datetime.datetime.combine(self.day, datetime.time(1))),
+            title='旧电视猫节目', descr='', source='tvmao',
+        )
+        task = Task.objects.create(
+            kind='epg_override', status='running',
+            params={'date': self.day.isoformat(), 'scope': 'sources',
+                    'sources': ['tvmao'], 'force': True},
+        )
+        result = {
+            'success': 1, 'source': 'tvmao',
+            'epgs': [programme(self.tvmao, self.day, '新电视猫节目')],
+            'last_program_date': self.day,
+        }
+        def channel_job(*args, **kwargs):
+            return lambda: result
+        with patch('web.source_concurrency.channel_job', side_effect=channel_job), \
+                patch('web.source_concurrency.run_jobs', side_effect=run_sync), \
+                patch('crawl.crawl.gen_xml', return_value=(0, '/unused.xml')), \
+                patch('web.xml_output.compress_xml'), \
+                patch('crawl.crawl.gen_test_m3u'), \
+                patch('web.git_push.queue_after_export'):
+            run(task)
+        task.refresh_from_db()
+        self.assertEqual(task.status, 'success')
+        self.assertIn('来源 tvmao', task.source_label)
+        self.assertTrue(Epg.objects.filter(pk=old_first.pk, title='旧央视节目').exists())
+        self.assertEqual(Epg.objects.get(channel_id=str(self.tvmao.pk)).title, '新电视猫节目')
+
+    def test_date_range_replaces_only_successful_dates_and_keeps_failed_date(self):
+        next_day = self.day + datetime.timedelta(days=1)
+        old_day = Epg.objects.create(
+            channel_id=str(self.first.pk), program_date=self.day,
+            starttime=timezone.make_aware(datetime.datetime.combine(self.day, datetime.time())),
+            endtime=timezone.make_aware(datetime.datetime.combine(self.day, datetime.time(1))),
+            title='旧第一天', descr='', source='cctv',
+        )
+        old_next = Epg.objects.create(
+            channel_id=str(self.first.pk), program_date=next_day,
+            starttime=timezone.make_aware(datetime.datetime.combine(next_day, datetime.time())),
+            endtime=timezone.make_aware(datetime.datetime.combine(next_day, datetime.time(1))),
+            title='旧第二天', descr='', source='cctv',
+        )
+        task = Task.objects.create(
+            kind='epg_override', status='running',
+            params={'date': self.day.isoformat(), 'end_date': next_day.isoformat(),
+                    'scope': 'channels', 'channel_ids': [self.first.pk], 'force': True},
+        )
+        results = {
+            self.day: {
+                'success': 1, 'source': 'cctv',
+                'epgs': [programme(self.first, self.day, '新第一天', 0),
+                         programme(self.first, self.day, '新第一天二', 1)],
+                'last_program_date': self.day,
+            },
+            next_day: {'success': 0, 'epgs': [], 'msg': '第二天抓取失败'},
+        }
+        def channel_job(channel_id, run_date, target_date, *args, **kwargs):
+            return lambda: results[target_date]
+        with patch('web.source_concurrency.channel_job', side_effect=channel_job), \
+                patch('web.source_concurrency.run_jobs', side_effect=run_sync), \
+                patch('crawl.crawl.gen_xml', return_value=(0, '/unused.xml')), \
+                patch('web.xml_output.compress_xml'), \
+                patch('crawl.crawl.gen_test_m3u'), \
+                patch('web.git_push.queue_after_export'):
+            run(task)
+        task.refresh_from_db()
+        self.assertEqual(task.status, 'partial')
+        self.assertIn('成功 1/2 个频道日期', task.summary)
+        self.assertIn('2026-12-24 ~ 2026-12-25', task.summary)
+        self.assertFalse(Epg.objects.filter(pk=old_day.pk).exists())
+        self.assertEqual(Epg.objects.filter(channel_id=str(self.first.pk), program_date=self.day).count(), 2)
+        self.assertTrue(Epg.objects.filter(pk=old_next.pk, title='旧第二天').exists())
+
     def test_operations_start_validates_and_enqueues_override(self):
         user = get_user_model().objects.create_superuser('override-admin', password='test')
         self.client.force_login(user)
@@ -187,7 +340,15 @@ class EpgOverrideTests(TestCase):
         self.assertEqual(task.params['channel_ids'], [self.first.pk])
         self.assertTrue(task.params['force'])
         self.assertIn('2026-12-24', task.source_label)
+        self.client.post('/admin/operations/start/', {
+            'kind': 'epg_override', 'date': '2026-12-24',
+            'scope': 'sources', 'override_sources': ['tvmao'],
+        })
+        source_task = Task.objects.filter(kind='epg_override').order_by('-pk').first()
+        self.assertEqual(source_task.params['scope'], 'sources')
+        self.assertEqual(source_task.params['sources'], ['tvmao'])
         self.assertContains(self.client.get('/admin/operations/'), '指定日期覆盖重抓')
+        self.assertContains(self.client.get('/admin/operations/'), '指定来源')
         self.assertEqual(self.client.post('/admin/operations/start/', {
             'kind': 'epg_override', 'date': 'bad', 'scope': 'all',
         }).status_code, 400)

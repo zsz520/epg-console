@@ -3,14 +3,14 @@ document.querySelectorAll('form.workspace-actions').forEach(form => {
   if (!all) return;
   const boxes = [...form.querySelectorAll('input[type=checkbox][name]:enabled')];
   const count = form.querySelector('[data-selection-count]');
-  const button = form.querySelector('[data-selection-submit]');
+  const buttons = [...form.querySelectorAll('[data-selection-submit]')];
   const channels = boxes[0]?.name === 'channel_ids';
   function update() {
     const selected = boxes.filter(box => box.checked);
     all.disabled = !boxes.length;
     all.checked = !!boxes.length && selected.length === boxes.length;
     all.indeterminate = !!selected.length && !all.checked;
-    if (button) button.disabled = !selected.length;
+    buttons.forEach(button => { button.disabled = !selected.length; });
     if (count) {
       const size = new Set(selected.map(box => box.value)).size;
       count.textContent = '已选 ' + size + (channels ? ' 个频道' : ' 条变更');

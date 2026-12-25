@@ -1,3 +1,4 @@
+import datetime
 import json
 from pathlib import Path
 from django.conf import settings
@@ -101,6 +102,7 @@ class ConsoleSite(AdminSite):
             path('operations/', self.admin_view(self.operations), name='operations'),
             path('settings/', self.admin_view(self.settings_view), name='settings-center'),
             path('operations/start/', self.admin_view(self.start), name='operation-start'),
+            path('operations/override-preview/', self.admin_view(self.override_preview), name='override-preview'),
             path('operations/<int:pk>/', self.admin_view(self.task_detail), name='operation-detail'),
             path('operations/<int:pk>/cancel/', self.admin_view(self.cancel), name='operation-cancel'),
             path('catalog/', self.admin_view(self.catalog), name='catalog'),
@@ -289,28 +291,92 @@ class ConsoleSite(AdminSite):
         git_push_ready,_ = config_status(current_opts)
         from .categories import ordered_names
         from .channel_categories import all_names
+        from .epg_override import PROBLEM_LABELS
         allowed = allowed_tasks(request.user)
         override_channels = []
         override_categories = []
+        override_sources = []
         if 'epg_override' in allowed:
             override_channels = [
-                {'pk': pk, 'name': name, 'tvg_name': tvg_name, 'tvg_id': tvg_id}
-                for pk, name, tvg_name, tvg_id in Channel.objects.filter(
+                {'pk': pk, 'name': name, 'tvg_name': tvg_name, 'tvg_id': tvg_id, 'source': source}
+                for pk, name, tvg_name, tvg_id, source in Channel.objects.filter(
                     ineed=1, has_epg=1
-                ).order_by('name', 'pk').values_list('pk', 'name', 'tvg_name', 'tvg_id')
+                ).order_by('name', 'pk').values_list('pk', 'name', 'tvg_name', 'tvg_id', 'source')
             ]
             override_categories = ordered_names(
                 all_names(), current_opts['category_navigation_order'])
+            source_counts = {}
+            for row in override_channels:
+                if row['source']:
+                    source_counts[row['source']] = source_counts.get(row['source'], 0) + 1
+            registry_sources = source_registry()[0]
+            override_sources = [
+                {
+                    'key': key,
+                    'label': registry_sources[key].name if key in registry_sources
+                    else SOURCE_NAMES.get(key, key),
+                    'count': count,
+                }
+                for key, count in sorted(source_counts.items())
+            ]
+        today = timezone.localdate()
+        tasks = Task.objects.order_by('-pk')
+        task_query = request.GET.get('q', '').strip()[:100]
+        task_kind = request.GET.get('task_kind', '')
+        task_status = request.GET.get('task_status', '')
+        task_kinds = Task._meta.get_field('kind').choices
+        if task_kind in {key for key, _ in task_kinds}:
+            tasks = tasks.filter(kind=task_kind)
+        if task_status in dict(Task.STATES):
+            tasks = tasks.filter(status=task_status)
+        if task_query:
+            condition = Q(summary__icontains=task_query) | Q(source__icontains=task_query)
+            if task_query.isdigit():
+                condition |= Q(pk=int(task_query))
+            tasks = tasks.filter(condition)
+        from django.core.paginator import Paginator
+        task_page = Paginator(tasks, 50).get_page(request.GET.get('page'))
+        query = request.GET.copy()
+        query.pop('page', None)
+        workspace_query = query.urlencode() + '&' if query else ''
         return TemplateResponse(request, 'console/operations.html', {
-            **self.each_context(request), 'title': '任务中心', 'opts': Task._meta, 'tasks': Task.objects.order_by('-pk')[:100],
+            **self.each_context(request), 'title': '任务中心', 'opts': Task._meta,
+            'tasks': task_page, 'rows': task_page, 'workspace_query': workspace_query,
+            'task_query': task_query, 'selected_task_kind': task_kind,
+            'selected_task_status': task_status, 'task_kinds': task_kinds,
+            'task_states': Task.STATES,
             'sources': [(key,label) for key,label in SOURCE_NAMES.items() if key != 'xmltv'],
             'settings_form': form,
             'source_errors': source_registry()[1],
             'git_push_ready': git_push_ready,
             'override_channels': override_channels,
             'override_categories': override_categories,
-            'override_default_date': timezone.localdate().isoformat(),
+            'override_sources': override_sources,
+            'override_problems': list(PROBLEM_LABELS.items()),
+            'override_default_date': today.isoformat(),
+            'override_today': today.isoformat(),
+            'override_yesterday': (today - datetime.timedelta(days=1)).isoformat(),
+            'override_three_days_start': (today - datetime.timedelta(days=2)).isoformat(),
         })
+
+    def override_preview(self, request):
+        if request.method != 'POST':
+            return HttpResponseNotAllowed(['POST'])
+        self.require(request, 'web.add_task', 'web.change_channel')
+        from .epg_override import parse_override_params, preview_override
+        try:
+            if request.content_type == 'application/json':
+                data = json.loads(request.body or b'{}')
+            else:
+                data = request.POST
+            if not hasattr(data, 'get'):
+                raise ValueError
+            result = preview_override(parse_override_params(data))
+        except ValidationError as exc:
+            return JsonResponse({'error': '；'.join(exc.messages)}, status=400)
+        except (ValueError, TypeError):
+            return JsonResponse({'error': '预览参数无效，请刷新页面后重试。'}, status=400)
+        return JsonResponse({'ok': True, **result})
 
     def start(self, request):
         if request.method != 'POST':
@@ -371,6 +437,37 @@ class ConsoleSite(AdminSite):
     def task_detail(self, request, pk):
         self.require(request, 'web.view_task')
         task = get_object_or_404(Task, pk=pk)
+        if request.method == 'POST':
+            self.require(request, 'web.add_task', 'web.change_channel')
+            if request.POST.get('action') != 'retry-failed' or task.kind != 'epg_override':
+                return HttpResponseNotAllowed(['GET', 'POST'])
+            failed_by_date = {}
+            for row in (task.details or []):
+                if (row.get('override') and row.get('status') == 'failed'
+                        and isinstance(row.get('channel_id'), int)):
+                    day = str(row.get('date') or (task.params or {}).get('date') or '')
+                    if day:
+                        failed_by_date.setdefault(day, []).append(row['channel_id'])
+            if not failed_by_date:
+                messages.error(request, '这次任务没有可重试的失败频道。')
+                return redirect('admin:operation-detail', pk=task.pk)
+            from .epg_override import parse_override_params
+            retries = []
+            try:
+                for day, ids in sorted(failed_by_date.items()):
+                    params = parse_override_params({
+                        'date': day, 'scope': 'channels',
+                        'channel_ids': list(dict.fromkeys(ids)), 'force': True,
+                    })
+                    retry, _ = enqueue('epg_override', user=request.user, params=params)
+                    retries.append(retry)
+            except ValidationError as exc:
+                messages.error(request, '；'.join(exc.messages))
+                return redirect('admin:operation-detail', pk=task.pk)
+            messages.success(request, f'已提交 {len(retries)} 个失败日期重试任务。')
+            return redirect('admin:operation-detail', pk=retries[0].pk)
+        elif request.method != 'GET':
+            return HttpResponseNotAllowed(['GET', 'POST'])
         from .options import options
         log_bytes=options()['task_log_bytes']
         log = ''
@@ -390,6 +487,17 @@ class ConsoleSite(AdminSite):
         return TemplateResponse(request, 'console/task_detail.html', {
             **self.each_context(request), 'title': f'任务 #{task.pk}', 'task': task, 'log': log, 'log_kib':(log_bytes+1023)//1024,
             'task_poll_seconds':options()['task_poll_seconds'],
+            'override_failed_count': sum(
+                1 for row in (task.details or [])
+                if row.get('override') and row.get('status') == 'failed'
+                and isinstance(row.get('channel_id'), int)
+            ) if task.kind == 'epg_override' else 0,
+            'override_failed_dates': sorted({
+                str(row.get('date') or (task.params or {}).get('date') or '')
+                for row in (task.details or [])
+                if row.get('override') and row.get('status') == 'failed'
+                and isinstance(row.get('channel_id'), int)
+            } - {''}) if task.kind == 'epg_override' else [],
         })
 
     def cancel(self, request, pk):

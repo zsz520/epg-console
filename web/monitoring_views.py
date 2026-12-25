@@ -76,9 +76,10 @@ def source_health(site, request):
     cleanup_token = ''
     preview_items = None
     if request.method == 'POST':
-        site.require(request, 'web.delete_channel_list')
         action = request.POST.get('action', '')
         try:
+            if action in ('preview-cleanup', 'confirm-cleanup'):
+                site.require(request, 'web.delete_channel_list')
             if action == 'preview-cleanup':
                 preview_items, cleanup_token = preview(request.user, sources, errors)
             elif action == 'confirm-cleanup':
@@ -91,6 +92,24 @@ def source_health(site, request):
                 if result['channel_count']:
                     text += f"仍有 {result['channel_count']} 个频道引用旧来源 ID，请到频道体检中处理。"
                 messages.success(request, text)
+                return redirect('admin:source-health')
+            elif action == 'recrawl-sparse':
+                site.require(request, 'web.add_task', 'web.change_channel')
+                from .tasks import enqueue
+                from .epg_override import parse_override_params
+                today = timezone.localdate()
+                limit = max(1, int(options()['notification_sparse_programme_max'] or 1))
+                ids = [item['channel'].pk for item in sparse_programmes(today, limit)]
+                if not ids:
+                    raise ValidationError('当前没有节目条数异常的启用频道。')
+                params = parse_override_params({
+                    'date': today.isoformat(), 'scope': 'channels',
+                    'channel_ids': ids, 'force': True,
+                })
+                task, _ = enqueue('epg_override', user=request.user, params=params)
+                messages.success(request, f'已提交节目条数异常频道的覆盖重抓任务 #{task.pk}（{len(ids)} 个频道，失败保留旧数据）。')
+                if request.user.has_perm('web.view_task'):
+                    return redirect('admin:operation-detail', pk=task.pk)
                 return redirect('admin:source-health')
             else:
                 raise ValidationError('清理操作无效。')

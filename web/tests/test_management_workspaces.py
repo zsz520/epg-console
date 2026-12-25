@@ -601,7 +601,7 @@ class ManagementPageTests(TestCase):
         self.assertNotContains(dashboard, 'name="kind" value="epg"')
         operations = self.client.get('/admin/operations/')
         self.assertContains(operations, '<option value="catalog">')
-        self.assertNotContains(operations, '<option value="xmltv">')
+        self.assertEqual(operations.context['allowed_tasks'], {'catalog'})
         url = '/admin/operations/start/'
         self.assertEqual(self.client.post(url, {'kind':'xmltv'}).status_code, 403)
         self.assertEqual(self.client.post(url, {'kind':'catalog', 'all_sources':'1'}).status_code, 302)
