@@ -243,6 +243,7 @@ class Channel(models.Model):
                 sync_channel_links(self if updated is None else type(self).objects.get(pk=self.pk))
             if reset_empty:
                 ChannelEmptyDay.objects.filter(channel=self).delete()
+                ChannelFailureDay.objects.filter(channel=self).delete()
                 CrawlFailure.objects.filter(channel=self,resolved=False).update(
                     auto_attempts=0,next_retry=timezone.now())
 
@@ -627,6 +628,21 @@ class ChannelEmptyDay(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['channel', 'day'], name='unique_channel_empty_day')]
+
+
+class ChannelFailureDay(models.Model):
+    channel = models.ForeignKey(Channel, on_delete=models.CASCADE)
+    day = models.DateField(db_index=True)
+    consecutive_failures = models.PositiveIntegerField(default=0)
+    max_consecutive_failures = models.PositiveIntegerField(default=0)
+    attempts = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = '频道连续失败证据'
+        verbose_name_plural = '频道连续失败证据'
+        constraints = [models.UniqueConstraint(fields=['channel', 'day'], name='unique_channel_failure_day')]
+        indexes = [models.Index(fields=['day', 'consecutive_failures'], name='channel_failure_day_streak')]
 
 
 class ChangeSet(models.Model):

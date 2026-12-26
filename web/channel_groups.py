@@ -14,8 +14,10 @@ LIMIT = 1000
 class GroupForm(forms.Form):
     mode = forms.ChoiceField(label='修改方式', choices=(
         ('replace', '替换原分组'), ('append', '保留原分组并追加')))
-    sort = CategoryField(label='频道分类', max_length=500, required=True, widget=GroupInput(),
-        help_text='可多选或新建；第一个分类决定频道的排序分组。')
+    sort = CategoryField(
+        label='频道分类', max_length=500, required=True, widget=GroupInput(),
+        help_text='可多选或新建；在弹窗中拖动或使用上移／下移调整标签顺序，第一个分类决定频道的排序分组。',
+    )
 
 
 def snapshot(rows):

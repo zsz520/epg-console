@@ -195,8 +195,11 @@ class ChannelListForm(forms.ModelForm):
         if self.is_bound and key not in self.data:
             self.data = self.data.copy()
             self.data[key] = str(self.instance.recrawl)
-        self.fields['sort'] = CategoryField(label='频道分类', max_length=500,
-            widget=GroupInput(attrs={'placeholder': '选择或输入分组'}))
+        self.fields['sort'] = CategoryField(
+            label='频道分类', max_length=500,
+            widget=GroupInput(attrs={'placeholder': '选择或输入分组'}),
+            help_text='可多选；在弹窗中拖动或使用上移／下移调整标签顺序，第一个分类决定主分组和频道排序。',
+        )
         try:
             mapped = parse_mapping_entries(self.instance.channel_id or '')
         except ValidationError:
@@ -301,7 +304,10 @@ class ChannelForm(forms.ModelForm):
         validate_pattern(value)
         return value
 
-    sort=CategoryField(label='频道分类',max_length=500,widget=GroupInput)
+    sort=CategoryField(
+        label='频道分类', max_length=500, widget=GroupInput,
+        help_text='可多选；在弹窗中拖动或使用上移／下移调整标签顺序，第一个分类决定主分组和频道排序。',
+    )
     sort_order = forms.IntegerField(label='排序', min_value=0, required=False,
         help_text='数值越小越靠前；新频道留空时排在最后。')
 

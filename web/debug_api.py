@@ -43,6 +43,7 @@ SAFE_CONFIG_KEYS = (
     'public_page_size', 'public_show_source', 'public_visible_categories',
     'public_columns_desktop', 'public_columns_mobile',
     'diyp_enabled', 'web_api_enabled', 'auto_disable_empty_channels',
+    'auto_disable_failed_channels', 'auto_disable_failure_days', 'auto_disable_failure_count',
 )
 SENSITIVE_KEY = re.compile(
     r'(?i)(token|password|passwd|pwd|secret|authorization|cookie|'

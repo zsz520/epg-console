@@ -30,3 +30,24 @@
 .epg-app #changelist .field-sort .category-dialog input[type=search],.epg-app #changelist .field-sort .category-dialog input[type=text]{width:100%!important;min-width:0}
 .epg-app .category-dialog footer{border-top:1px solid var(--epg-border,#d6dee8);justify-content:flex-end}
 .epg-app .category-dialog-count{margin-right:auto;font-size:12px;color:var(--epg-muted,#64748b)}
+.epg-app .category-tag-order{margin-bottom:14px;padding:10px 12px;border:1px solid var(--epg-border,#d6dee8);border-radius:9px;background:var(--epg-bg,#f8fafc)}
+.epg-app .category-tag-order[hidden]{display:none}
+.epg-app .category-tag-order-heading{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:7px}
+.epg-app .category-tag-order-heading strong{font-size:13px}
+.epg-app .category-tag-order-heading small{font-size:11px;color:var(--epg-muted,#64748b)}
+.epg-app .category-tag-order-list{list-style:none;margin:0;padding:0;display:grid;gap:5px;max-height:210px;overflow:auto}
+.epg-app .category-tag-order-item{display:flex;align-items:center;gap:7px;min-height:40px;padding:4px 6px;border:1px solid var(--epg-border,#d6dee8);border-radius:7px;background:var(--epg-surface,#fff)}
+.epg-app .category-tag-order-item.is-dragging{opacity:.45}
+.epg-app .category-tag-order-handle{flex:none;color:var(--epg-muted,#64748b);cursor:grab;font-size:17px}
+.epg-app .category-tag-order-number{flex:none;width:20px;color:var(--epg-muted,#64748b);font-size:11px;font-variant-numeric:tabular-nums}
+.epg-app .category-tag-order-name{min-width:0;flex:1;display:flex;align-items:center;flex-wrap:wrap;gap:5px;overflow-wrap:anywhere}
+.epg-app .category-tag-order-primary{flex:none;padding:2px 5px;border-radius:4px;background:var(--epg-blue-soft,#e8eefc);color:var(--epg-blue,#285fcf);font-size:10px;white-space:nowrap}
+.epg-app .category-tag-order-primary[hidden]{display:none}
+.epg-app .category-tag-order-item button{min-height:30px;padding:3px 7px;font-size:11px;white-space:nowrap}
+.epg-app .category-tag-order-item button:disabled{opacity:.4;cursor:not-allowed}
+.epg-app .category-tag-order-empty{margin:0;padding:7px 0;color:var(--epg-muted,#64748b);font-size:12px}
+@media(max-width:600px){
+  .epg-app .category-tag-order-item{gap:4px;flex-wrap:wrap;padding:6px}
+  .epg-app .category-tag-order-name{flex-basis:calc(100% - 66px)}
+  .epg-app .category-tag-order-item button{min-height:36px}
+}

@@ -137,3 +137,50 @@ class CategoryOrderSettingsTests(TestCase):
         checked = self.form(_public_source_version='1', public_show_source='on')
         self.assertTrue(checked.is_valid(), checked.errors)
         self.assertTrue(checked.cleaned_data['public_show_source'])
+
+
+class ChannelCategoryOrderTests(TestCase):
+    def setUp(self):
+        Channel.objects.create(
+            name='分类顺序测试', tvg_name='category-order-test',
+            tvg_id='category-order-test', sort='宁夏|卫视', source='cctv',
+            channel_id='<cctv:cctv1>', ineed=1, has_epg=1,
+        )
+
+    def test_widget_keeps_saved_selected_order_before_other_options(self):
+        from web.forms import GroupInput
+        context = GroupInput().get_context('sort', '宁夏|卫视', {'id': 'id_sort'})
+        self.assertEqual(
+            [group['name'] for group in context['groups'][:2]],
+            ['宁夏', '卫视'],
+        )
+        self.assertTrue(all(group['selected'] for group in context['groups'][:2]))
+        self.assertEqual(context['selected_labels'], '宁夏、卫视')
+
+    def test_submitted_list_order_is_serialized_without_sorting(self):
+        from django.http import QueryDict
+        from web.forms import CategoryField, GroupInput
+        data = QueryDict(mutable=True)
+        data.setlist('sort', ['宁夏', '卫视'])
+        value = GroupInput().value_from_datadict(data, {}, 'sort')
+        self.assertEqual(value, ['宁夏', '卫视'])
+        self.assertEqual(CategoryField().to_python(value), '宁夏|卫视')
+
+    def test_rendered_widget_contains_order_editor_and_selected_first(self):
+        from django import forms
+        from web.forms import CategoryField, GroupInput
+        class PreviewForm(forms.Form):
+            sort = CategoryField(widget=GroupInput)
+        html = str(PreviewForm(initial={'sort': '宁夏|卫视'})['sort'])
+        self.assertIn('category-tag-order', html)
+        self.assertIn('标签顺序', html)
+        self.assertLess(html.index('value="宁夏"'), html.index('value="卫视"'))
+
+    def test_bulk_group_form_preserves_posted_order(self):
+        from web.channel_groups import GroupForm
+        form = GroupForm(data={
+            'mode': 'replace',
+            'sort': ['宁夏', '卫视'],
+        })
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data['sort'], '宁夏|卫视')

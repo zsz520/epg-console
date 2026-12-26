@@ -34,6 +34,7 @@ def main():
     config=get_config()
     # Fix the task's date window even if a long crawl crosses midnight.
     run_date=timezone.localdate()
+    run_when=timezone.now()
     daily_full=bool(opts['daily_first_full_refresh'] and save_to_db and not cname
         and not os.getenv('EPG_CHANNEL_IDS') and config.last_daily_full_refresh!=run_date)
     if daily_full:
@@ -43,6 +44,16 @@ def main():
     max_crawl_days = crawl_info["max_crawl_days"]
     recrawl_days = crawl_info["recrawl_days"]
     epgs_no = 0  # 记录最大的节目单条数
+    channel_outcomes = {}
+
+    def mark_outcome(channel, success):
+        state = channel_outcomes.setdefault(channel.pk, {
+            'channel': channel, 'success': False, 'failed': False,
+        })
+        if success:
+            state['success'] = True
+        else:
+            state['failed'] = True
     # 循环获取每天的数据
     for d in range(max_crawl_days):
         ban_channels = []  # 被BAN掉的频道
@@ -107,7 +118,9 @@ def main():
                     msg5 = "稍后在本轮末尾再尝试一次，"
                 else:
                     failed_channels.append(f'{channel.pk} {channel.name}')
-                    if save_to_db and not cname:record_failure(channel,dt,ret.get('msg') or '来源持续拒绝请求。')
+                    if save_to_db and not cname:
+                        record_failure(channel,dt,ret.get('msg') or '来源持续拒绝请求。')
+                        mark_outcome(channel,False)
                     msg5 = "第二次仍被拒绝，结束此频道，"
                 log("%s,%s,%s,%s" % (log_start, msg1, msg2, msg5))
                 continue
@@ -130,17 +143,21 @@ def main():
                         log(f'{msg1} 来源 {ret["source"]}：已保存 {saved_count} 条节目。')
                         if saved_count == 1:
                             log(f'{msg1} 警告：{dt} 仅保存 1 条节目，疑似来源只返回当前节目或单条兜底，请核对来源。', level=2)
+                        mark_outcome(channel,True)
                     else:
                         log(f'{msg1}：测试模式，未保存。')
                     success_num += 1
                 except Exception as exc:
                     failed_channels.append(f'{channel.id} {channel.name}')
-                    if save_to_db and not cname:record_failure(channel,dt,exc)
+                    if save_to_db and not cname:
+                        record_failure(channel,dt,exc)
+                        mark_outcome(channel,False)
                     log(f'{msg1} 保存失败，已保留原数据：{exc}', level=2)
             else:
                 failed_channels.append(f'{channel.id} {channel.name}')
                 if save_to_db and not cname:
                     record_failure(channel,dt,ret.get('msg') or '所有来源均未返回节目。')
+                    mark_outcome(channel,False)
         if (
             cname
         ):  # 如果测试则只获取需要测试的那天数据,并不再做下面的生成xml及html等工作
@@ -164,6 +181,13 @@ def main():
         )
         log(msgn)
         # 生成xml文件
+    if channel_outcomes and save_to_db and not cname:
+        from web.channel_failure_disable import record_outcomes
+        record_outcomes([
+            (state['channel'], state['success'])
+            for state in channel_outcomes.values()
+            if state['success'] or state['failed']
+        ], when=run_when)
     for s in xmlinfo:
         xmlgen_ret = gen_xml(s)
         epgs_no1, epgsdir = xmlgen_ret[0], xmlgen_ret[1]

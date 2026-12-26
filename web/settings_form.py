@@ -43,6 +43,9 @@ SPECS=[
  ('public_stale_hours','首页多久未成功抓取视为过期（小时）',1,8760,'网页与后台'),
  ('public_coverage_gap_minutes','首页全天覆盖允许的最大空档（分钟）',0,180,'网页与后台'),
  ('auto_disable_empty_channels','连续 5 天确认无节目后关闭“是否有节目表”','bool',None,'节目与导出'),
+ ('auto_disable_failed_channels','连续抓取失败后自动停用频道','bool',None,'节目与导出'),
+ ('auto_disable_failure_days','连续失败自然日（天）',1,31,'节目与导出'),
+ ('auto_disable_failure_count','每日连续失败次数（次）',1,1000,'节目与导出'),
  ('access_log_enabled','记录网页访问日志','bool',None,'网页访问日志'),
  ('access_log_retention_days','访问日志保留天数',1,365,'网页访问日志'),
  ('access_log_max_rows','访问日志保留条数',1000,200000,'网页访问日志'),
@@ -296,6 +299,9 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['git_push_timeout_seconds'].help_text='仅限制单次 GitHub／Gitee API 请求；批量文件仍受任务超时限制。'
         self.fields['recrawl_days'].help_text='配合“每轮重抓”或原重新抓取模式使用；不超过抓取天数。'
         self.fields['auto_disable_empty_channels'].help_text='默认关闭。开启后积累正常抓取的当天空节目证据；连续 5 个已结束自然日均确认无节目，且当天及未来也没有已存节目时，自动设为否。网络、认证、配置错误和未来日期不累计；手动重新开启后从零积累，后台任务保留记录。'
+        self.fields['auto_disable_failed_channels'].help_text='默认关闭，与“连续 5 天无节目”规则相互独立。开启后按北京时间自然日记录普通节目抓取和失败补抓：同一轮任务中某频道所有目标日期均失败记 1 次失败，任一日成功则清零当天连续失败次数。连续达到设定天数且每天至少达到设定次数时，自动将“是否有节目表”设为否；手动重新启用、修改来源映射或开启本开关会清空证据。预览、单频道测试和指定日期覆盖重抓不计入。'
+        self.fields['auto_disable_failure_days'].help_text='默认 3 天；必须连续自然日，缺一天即重新计数。'
+        self.fields['auto_disable_failure_count'].help_text='默认 3 次；按频道每轮完整抓取结果计数，同一轮多个日期都失败只算一次。'
         for prefix in ('diyp','web'):
             self.fields[prefix+'_rate_limit_enabled'].help_text='按直接连接 IP 计数，同一接口跨进程共享；超过限制返回 429 和 Retry-After。反向代理后的用户可能共享同一 IP，不信任客户端转发头。'
             self.fields[prefix+'_key_required'].help_text='在侧栏“接口访问密钥”创建密钥，可分别授权 DIYP / Web API。支持 X-API-Key、Bearer 或 key 参数。网页详情首次用 key 打开后，签名 Cookie 有效 24 小时；停用或重置密钥立即失效。'
@@ -396,6 +402,8 @@ class SettingsForm(RuntimeConfigForm):
             preserve_new = preserve_new or (key in PUBLIC_CONTENT_OPTIONS and self.data.get('_public_content_version') != '1')
             preserve_new = preserve_new or (key == 'public_show_source' and self.data.get('_public_source_version') != '1')
             preserve_new = preserve_new or (key == 'public_visible_categories' and self.data.get('_public_categories_version') != '1')
+            preserve_new = preserve_new or (key in ('auto_disable_failed_channels','auto_disable_failure_days','auto_disable_failure_count')
+                                            and self.data.get('_auto_disable_failure_version') != '1')
             preserve_new = preserve_new or (key.startswith('notification_') and self.data.get('_notification_version') != '1')
             preserve_new = preserve_new or (key.startswith('git_push_') and self.data.get('_git_push_version') != '1')
             if key not in self.data and (not full or kind not in ('bool','categories','lines','sources','visible_categories','git_files') or preserve_new):
@@ -493,6 +501,7 @@ class SettingsForm(RuntimeConfigForm):
     def save(self,commit=True):
         instance=super().save(commit=False)
         reset_empty = not self.opts['auto_disable_empty_channels'] and self.cleaned_data['auto_disable_empty_channels']
+        reset_failed = not self.opts['auto_disable_failed_channels'] and self.cleaned_data['auto_disable_failed_channels']
         instance.options={**(instance.options or {}), **{key:self.cleaned_data[key] for key,*_ in SPECS}}
         if commit:
             from django.db import transaction
@@ -501,6 +510,9 @@ class SettingsForm(RuntimeConfigForm):
                 if reset_empty:
                     from .models import ChannelEmptyDay
                     ChannelEmptyDay.objects.all().delete()
+                if reset_failed:
+                    from .models import ChannelFailureDay
+                    ChannelFailureDay.objects.all().delete()
         return instance
 
     def sections(self):

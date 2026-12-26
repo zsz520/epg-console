@@ -5,6 +5,7 @@ DEFAULTS = {
     'debug_api_enabled':True, 'debug_rate_limit_per_minute':60,
     'public_stale_hours':48, 'public_coverage_gap_minutes':5,
     'auto_disable_empty_channels':False,
+    'auto_disable_failed_channels':False, 'auto_disable_failure_days':3, 'auto_disable_failure_count':3,
     'access_log_enabled':True, 'access_log_retention_days':7, 'access_log_max_rows':20000,
     'diyp_pretty_json':True, 'diyp_info_url':'',
     'diyp_enabled':True, 'web_api_enabled':True, 'diyp_regex_enabled':True,

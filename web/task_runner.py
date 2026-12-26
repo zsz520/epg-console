@@ -192,6 +192,7 @@ def main(pk):
             run_date=timezone.localdate()
             config=get_config()
             rolling=bool(task.params.get('rolling_refresh'))
+            channel_outcomes={}
             daily_full=bool(opts['daily_first_full_refresh'] and not rolling
                 and not task.params.get('channel_ids')
                 and not os.getenv('EPG_CHANNEL_IDS') and config.last_daily_full_refresh!=run_date)
@@ -249,10 +250,15 @@ def main(pk):
                         jobs.append((job_source,f'{channel.name} · {target_date}',
                             channel_job(channel.pk,run_date,target_date,output,config.task_timeout_seconds,env)))
                         job_keys.append((channel.pk,target_date))
+            def mark_outcome(channel,success):
+                state=channel_outcomes.setdefault(channel.pk,{'success':False,'failed':False})
+                if success:state['success']=True
+                else:state['failed']=True
             def fail_result(channel,target_date,reason):
                 from .failures import failed
                 if failed(channel,target_date,reason) is False:
                     raise ChannelConfigurationChanged('频道抓取配置已变更，旧失败结果已跳过。')
+                mark_outcome(channel,False)
             def save_result(index,label,result,error,elapsed):
                 if index>=len(job_keys):
                     return
@@ -285,11 +291,13 @@ def main(pk):
                             ).count()
                             if existing and len(target_rows)<existing:
                                 print(f'{label}：滚动补全返回 {len(target_rows)} 条，少于已有 {existing} 条，已保留原数据。',flush=True)
+                                mark_outcome(channel,True)
                                 return
                         result={**result,'epgs':target_rows}
                         saved=(save_programmes(channel,result,date_range=(target_date,target_date))
                                if daily_full else save_programmes(channel,result))
                         print(f'{label} 来源 {result.get("source")}：已保存 {saved} 条节目。',flush=True)
+                        mark_outcome(channel,True)
                     except ChannelConfigurationChanged:
                         raise
                     except Exception as exc:
@@ -318,6 +326,13 @@ def main(pk):
                 mode='滚动补全' if rolling else '抓取'
                 Task.objects.filter(pk=pk).update(summary=f'正在{mode} {len(jobs)} 个频道/日期；最多同时运行 {opts["source_concurrency"]} 个来源，来源内部并发按环境变量页配置')
                 run_jobs(jobs,config.task_timeout_seconds,safe_save_result,source_limit=opts['source_concurrency'])
+            if channel_outcomes:
+                from .channel_failure_disable import record_outcomes
+                record_outcomes([
+                    (channel_snapshots[channel_id],state['success'])
+                    for channel_id,state in channel_outcomes.items()
+                    if (state['success'] or state['failed']) and channel_id in channel_snapshots
+                ],when=task.started_at or timezone.now())
             if daily_full:
                 RuntimeConfig.objects.filter(pk=config.pk).update(last_daily_full_refresh=run_date)
                 print(f'{run_date} 每日首次全量重抓轮次已完成。',flush=True)

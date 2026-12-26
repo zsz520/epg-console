@@ -58,6 +58,11 @@ def run(task):
     passed=attempted=0
     skipped=len(requested)-len(ids)
     write_errors=[]
+    channel_outcomes={}
+    def mark_outcome(channel,success):
+        state=channel_outcomes.setdefault(channel.pk,{'channel':channel,'success':False,'failed':False})
+        if success:state['success']=True
+        else:state['failed']=True
     for pk in ids:
         row=eligible().select_related('channel').filter(pk=pk).first()
         if not row:
@@ -82,6 +87,7 @@ def run(task):
                 raise ValueError(result.get('msg') or '所有来源均未返回节目。')
             save_programmes(row.channel,result,date_range=(row.program_date,row.program_date))
             passed+=1
+            mark_outcome(row.channel,True)
         except ChannelConfigurationChanged:
             skipped+=1
             attempted-=1
@@ -90,11 +96,20 @@ def run(task):
                 if failed(row.channel,row.program_date,exc) is False:
                     skipped+=1
                     attempted-=1
+                else:
+                    mark_outcome(row.channel,False)
             except DatabaseError as error:
                 reason=clean_reason(error)
                 write_errors.append({'channel_id':row.channel_id,'date':row.program_date.isoformat(),
                                      'error':reason,'fetch_error':clean_reason(exc)})
                 print(f'频道 {row.channel_id} 补抓失败记录未能写入，继续其他频道：{reason}',flush=True)
+    if channel_outcomes:
+        from .channel_failure_disable import record_outcomes
+        record_outcomes([
+            (state['channel'],state['success'])
+            for state in channel_outcomes.values()
+            if state['success'] or state['failed']
+        ],when=task.started_at or timezone.now())
     if passed:
         from .xml_output import compress_xml
         for group in xmlinfo:

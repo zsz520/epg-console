@@ -283,11 +283,12 @@ class ChannelAdmin(admin.ModelAdmin):
     def enable_selected(self, request, queryset):
         from .change_history import bulk_change
         from django.db import transaction
-        from .models import ChannelEmptyDay
+        from .models import ChannelEmptyDay, ChannelFailureDay
         with transaction.atomic():
             reset_ids=list(queryset.exclude(ineed=1,has_epg=1).values_list('pk',flat=True))
             bulk_change(queryset, ['ineed','has_epg'], lambda: queryset.update(ineed=1, has_epg=1))
             ChannelEmptyDay.objects.filter(channel_id__in=reset_ids).delete()
+            ChannelFailureDay.objects.filter(channel_id__in=reset_ids).delete()
             self._queue_deleted_channels_export(request)
 
     @admin.action(description='停用选中频道', permissions=['change'])

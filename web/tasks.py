@@ -173,7 +173,9 @@ def worker():
                     last_schedule = current
                 if time.monotonic() - last_empty_check >= 60:
                     from .empty_channels import evaluate
+                    from .channel_failure_disable import evaluate as evaluate_failed_channels
                     evaluate()
+                    evaluate_failed_channels()
                     last_empty_check = time.monotonic()
                 with open(DATA / 'crawl.lock', 'w') as lock:
                     try:
