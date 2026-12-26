@@ -1,4 +1,5 @@
 import datetime
+from datetime import timedelta
 import os
 from pathlib import Path
 import subprocess
@@ -14,7 +15,6 @@ from .runtime_config import get_config
 def _epg_target_dates(run_date, opts, task):
     if task.params.get('rolling_refresh'):
         return [run_date]
-    from datetime import timedelta
     return [run_date + timedelta(days=day) for day in range(opts['crawl_days'])]
 
 

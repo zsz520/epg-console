@@ -340,6 +340,86 @@ class RollingScheduleTests(TestCase):
         self.assertEqual(task.status, 'success')
         self.assertIn('滚动补全', task.summary)
 
+    def test_epg_task_retention_uses_configured_days_without_name_error(self):
+        today = timezone.localdate()
+        old_day = today - datetime.timedelta(days=3)
+        old_start = timezone.make_aware(
+            datetime.datetime.combine(old_day, datetime.time(12))
+        )
+        Epg.objects.create(
+            channel_id=str(self.channel.pk),
+            program_date=old_day,
+            starttime=old_start,
+            endtime=old_start + datetime.timedelta(hours=1),
+            title='过期节目',
+            descr='',
+            source='hnyst',
+        )
+        config = get_config()
+        config.options.update({
+            'enable_retention': True,
+            'retain_days': 1,
+        })
+        config.save()
+        task = Task.objects.create(
+            kind='epg',
+            source='hnyst',
+            params={
+                'automatic': True,
+                'rolling_refresh': True,
+                'environment_crawl': True,
+                'channel_ids': [self.channel.pk],
+            },
+        )
+
+        def make_job(channel_id, run_date, target_date, *args, **kwargs):
+            def operation():
+                start = timezone.make_aware(
+                    datetime.datetime.combine(today, datetime.time(12))
+                )
+                return {
+                    'source': 'hnyst',
+                    'success': 1,
+                    'epgs': [{
+                        'channel_id': channel_id,
+                        'program_date': target_date,
+                        'starttime': start,
+                        'endtime': start + datetime.timedelta(hours=1),
+                        'title': '今天节目',
+                        'desc': '',
+                    }],
+                }
+            return operation
+
+        def run_jobs(jobs, timeout, callback, **kwargs):
+            for index, (_, label, operation) in enumerate(jobs):
+                callback(index, label, operation(), '', 0)
+
+        with patch('crawl.source_registry.registry',
+                   return_value=({'hnyst': rolling_source(future_days=0)}, [])), \
+                patch('web.source_concurrency.channel_job', side_effect=make_job), \
+                patch('web.source_concurrency.run_jobs', side_effect=run_jobs), \
+                patch('crawl.crawl.gen_xml', return_value=(0, '/tmp/unused.xml')), \
+                patch('web.xml_output.compress_xml'), \
+                patch('crawl.crawl.gen_test_m3u'), \
+                patch('web.git_push.queue_after_export'):
+            run_task(task.pk)
+
+        task.refresh_from_db()
+        self.assertEqual(task.status, 'success')
+        self.assertFalse(
+            Epg.objects.filter(
+                channel_id=str(self.channel.pk),
+                program_date=old_day,
+            ).exists()
+        )
+        self.assertTrue(
+            Epg.objects.filter(
+                channel_id=str(self.channel.pk),
+                program_date=today,
+            ).exists()
+        )
+
     def test_rolling_task_does_not_replace_more_complete_existing_day(self):
         today = timezone.localdate()
         for hour in (0, 1):
