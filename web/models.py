@@ -597,6 +597,11 @@ class ApiAccessKey(models.Model):
         default=False,
         help_text='仅允许读取诊断数据；不授予抓取、修改设置或读取密钥值的权限。',
     )
+    allow_write = models.BooleanField(
+        '允许管理写入 API',
+        default=False,
+        help_text='允许通过独立管理接口批量更新频道台标和 XML 导出设置；默认关闭，不授予读取密钥或修改安全配置的权限。',
+    )
     digest = models.CharField(max_length=64, unique=True, editable=False)
     fingerprint = models.CharField('密钥标识', max_length=16, editable=False)
     created_at = models.DateTimeField('创建时间', auto_now_add=True)

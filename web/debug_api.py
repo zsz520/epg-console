@@ -42,7 +42,8 @@ SAFE_CONFIG_KEYS = (
     'retries', 'retry_delay_seconds', 'fallback', 'quality_check',
     'public_page_size', 'public_show_source', 'public_visible_categories',
     'public_columns_desktop', 'public_columns_mobile',
-    'diyp_enabled', 'web_api_enabled', 'auto_disable_empty_channels',
+    'diyp_enabled', 'web_api_enabled', 'export_include_logos', 'export_include_descriptions',
+    'export_generator_info_url', 'export_include_placeholder', 'auto_disable_empty_channels',
     'auto_disable_failed_channels', 'auto_disable_failure_days', 'auto_disable_failure_count',
 )
 SENSITIVE_KEY = re.compile(
@@ -158,7 +159,7 @@ def _authorize(request):
     return key, None
 
 
-def _quota(key, request, opts):
+def _quota(key, request, opts, scope='debug'):
     limit = max(1, min(100000, int(opts['debug_rate_limit_per_minute'])))
     now = time.time()
     minute = int(now // 60)
@@ -168,7 +169,7 @@ def _quota(key, request, opts):
         ip = 'unknown'
     identity = hashlib.sha256(f'{key.pk}:{ip}'.encode('utf-8')).hexdigest()
     row, _ = ApiRateBucket.objects.get_or_create(
-        scope='debug',
+        scope=scope,
         identity=identity,
         minute=minute,
     )

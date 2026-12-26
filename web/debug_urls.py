@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import debug_api
+from . import debug_api, management_api
 
 
 urlpatterns = [
@@ -13,4 +13,6 @@ urlpatterns = [
     path('tasks/<int:pk>/log/', debug_api.task_log, name='ai-debug-task-log'),
     path('failures/', debug_api.failures, name='ai-debug-failures'),
     path('config/', debug_api.config, name='ai-debug-config'),
+    path('manage/logos/', management_api.batch_logos, name='ai-manage-logos'),
+    path('manage/settings/', management_api.update_settings, name='ai-manage-settings'),
 ]

@@ -312,7 +312,12 @@ def gen_xml(sort):
     add_info_title,add_info_desc=opts['title_suffix'],opts['description_suffix']
     if cname:  # 测试时不生成
         return 0
-    xmlhead = '<?xml version="1.0" encoding="UTF-8"?>\n<tv generator-info-name="EPG Console">\n'
+    generator_info_url = str(opts.get('export_generator_info_url') or '').strip()
+    xmlhead = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE tv SYSTEM "xmltv.dtd">\n'
+    xmlhead += '<tv generator-info-name="EPG Console"'
+    if generator_info_url:
+        xmlhead += ' generator-info-url=%s' % xml_attribute(generator_info_url)
+    xmlhead += '>\n'
     xmlbottom = "</tv>\n"
     get_days = crawl_info["gen_xml_days"]
     xmldir = "%s/%s" % (dirs["share"], xmlinfo[sort]["basename"])
@@ -394,14 +399,17 @@ def gen_xml(sort):
             id = xml_attribute(xml_ids.get(str(epg.channel_id), str(epg.channel_id)))
             title = display_text(epg.title,opts) + ('' if row.get('gap_filler') else add_info_title)
             title = xml_text(title)
-            desc = display_text(epg.descr,opts) + add_info_desc
-            desc = xml_text(desc)
+            desc = ''
+            desc_line = ''
+            if opts['export_include_descriptions']:
+                desc = display_text(epg.descr,opts) + add_info_desc
+                desc_line = ('    <desc lang="zh">%s</desc>\n' % xml_text(desc)) if desc.strip() else ''
             programinfo = (
                 '  <programme channel=%s start="%s" stop="%s">\n'
                 '    <title lang="zh">%s</title>\n'
-                '    <desc lang="zh">%s</desc>\n'
+                '%s'
                 '  </programme>\n'
-                % (id, start, end, title, desc)
+                % (id, start, end, title, desc_line)
             )
             f.write(programinfo)
     for x in range(get_days if opts['export_include_placeholder'] else 0):

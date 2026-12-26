@@ -1,0 +1,193 @@
+import datetime
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+from xml.etree import ElementTree as ET
+
+from django.test import TestCase
+from django.utils import timezone
+
+from web.models import Channel, Epg
+from web.options import options
+from web.runtime_config import get_config
+from utils.general import noepg
+
+
+class XmlOutputTests(TestCase):
+    def test_export_switches_default_to_no_logos_and_yes_descriptions(self):
+        opts = options()
+        self.assertFalse(opts['export_include_logos'])
+        self.assertTrue(opts['export_include_descriptions'])
+        self.assertEqual(opts['export_generator_info_url'], '')
+
+    def test_noepg_placeholders_are_contiguous_and_have_no_empty_desc(self):
+        day = datetime.date(2026, 12, 26)
+        root = ET.fromstring('<tv>' + noepg('noepg', '9999', day) + '</tv>')
+        rows = root.findall('programme')
+        self.assertEqual(len(rows), 24)
+        self.assertTrue(all(row.find('desc') is None for row in rows))
+        for previous, current in zip(rows, rows[1:]):
+            self.assertEqual(previous.get('stop'), current.get('start'))
+        self.assertEqual(rows[-1].get('stop'), '20261226235959 +0800')
+
+    def test_exported_xml_is_standard_without_empty_desc(self):
+        from crawl.crawl import gen_xml
+        from web.xmltv import expand
+
+        today = timezone.localdate()
+        start = timezone.make_aware(datetime.datetime.combine(today, datetime.time()))
+        channel = Channel.objects.create(
+            name='XMLTV 输出测试', tvg_name='xmltv-output-test',
+            tvg_id='xmltv-output-test', sort='测试', source='cctv',
+            channel_id='<cctv:cctv1>', ineed=1, has_epg=1,
+            logo='https://example.com/logo.png',
+        )
+        Epg.objects.create(
+            channel_id=str(channel.pk), program_date=today,
+            starttime=start, endtime=start + datetime.timedelta(hours=1),
+            title='无简介节目', descr='', source='cctv',
+        )
+        Epg.objects.create(
+            channel_id=str(channel.pk), program_date=today,
+            starttime=start + datetime.timedelta(hours=1),
+            endtime=start + datetime.timedelta(hours=2),
+            title='有简介节目', descr='节目简介', source='cctv',
+        )
+        config = get_config()
+        config.fill_programme_gaps = False
+        config.options = {**(config.options or {}), 'export_include_placeholder': True}
+        config.options['export_generator_info_url'] = 'https://epg.example.test/project'
+        config.save()
+
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict('crawl.crawl.dirs', {'share': directory}, clear=False), \
+                patch('crawl.crawl.cname', 0):
+            _, filename = gen_xml('all')
+            text = Path(filename).read_text(encoding='utf-8')
+            self.assertTrue(text.startswith(
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<!DOCTYPE tv SYSTEM "xmltv.dtd">\n'
+            ))
+            root = ET.fromstring(text)
+            self.assertEqual(root.tag, 'tv')
+            self.assertEqual(root.get('generator-info-name'), 'EPG Console')
+            self.assertEqual(
+                root.get('generator-info-url'),
+                'https://epg.example.test/project',
+            )
+            descriptions = root.findall('.//desc')
+            self.assertTrue(descriptions)
+            self.assertTrue(all((item.text or '').strip() for item in descriptions))
+
+            placeholder = [row for row in root.findall('programme')
+                           if row.get('channel') == '9999']
+            by_day = {}
+            for row in placeholder:
+                by_day.setdefault(row.get('start')[:8], []).append(row)
+            self.assertTrue(by_day)
+            for rows in by_day.values():
+                for previous, current in zip(rows, rows[1:]):
+                    self.assertEqual(previous.get('stop'), current.get('start'))
+
+            source = Path(directory) / 'import-source.xml'
+            expanded = Path(directory) / 'expanded.xml'
+            source.write_text(text, encoding='utf-8')
+            expand(source, expanded)
+            self.assertEqual(ET.parse(expanded).getroot().tag, 'tv')
+
+    def test_export_can_disable_descriptions_and_enable_logos_independently(self):
+        from crawl.crawl import gen_xml
+
+        today = timezone.localdate()
+        start = timezone.make_aware(datetime.datetime.combine(today, datetime.time()))
+        channel = Channel.objects.create(
+            name='开关测试频道', tvg_name='xmltv-switch-test',
+            tvg_id='xmltv-switch-test', sort='测试', source='cctv',
+            channel_id='<cctv:cctv1>', ineed=1, has_epg=1,
+            logo='https://example.com/logo.png',
+        )
+        Epg.objects.create(
+            channel_id=str(channel.pk), program_date=today,
+            starttime=start, endtime=start + datetime.timedelta(hours=1),
+            title='开关节目', descr='不应导出', source='cctv',
+        )
+        config = get_config()
+        config.fill_programme_gaps = False
+        config.options = {
+            **(config.options or {}),
+            'export_include_logos': True,
+            'export_include_descriptions': False,
+            'export_generator_info_url': '',
+            'export_include_placeholder': False,
+        }
+        config.save()
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict('crawl.crawl.dirs', {'share': directory}, clear=False), \
+                patch('crawl.crawl.cname', 0):
+            _, filename = gen_xml('all')
+            root = ET.parse(filename).getroot()
+            self.assertIsNone(root.get('generator-info-url'))
+            self.assertIsNotNone(root.find('.//channel/icon'))
+            self.assertEqual(root.findall('.//desc'), [])
+            self.assertIsNotNone(root.find('.//programme/title'))
+
+
+class XmlExportSettingsTests(TestCase):
+    def setUp(self):
+        self.config = get_config()
+
+    def form(self, **data):
+        from web.settings_form import SettingsForm
+        return SettingsForm(data={
+            'task_timeout_seconds': self.config.task_timeout_seconds,
+            'source_timeout_seconds': self.config.source_timeout_seconds,
+            **data,
+        }, instance=self.config)
+
+    def test_current_form_can_turn_descriptions_off(self):
+        form = self.form(
+            _settings_version='8',
+            _export_description_version='1',
+            export_include_descriptions='',
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        self.config.refresh_from_db()
+        self.assertFalse(self.config.options['export_include_descriptions'])
+
+    def test_old_form_preserves_saved_description_switch(self):
+        self.config.options = {
+            **(self.config.options or {}),
+            'export_include_descriptions': False,
+        }
+        self.config.save()
+        form = self.form(_settings_full='1', _settings_version='8')
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertFalse(form.cleaned_data['export_include_descriptions'])
+
+    def test_generator_info_url_is_optional_and_http_only(self):
+        for value in ('', 'https://epg.example.test/project', 'http://127.0.0.1:8000/'):
+            form = self.form(
+                _export_generator_info_version='1',
+                export_generator_info_url=value,
+            )
+            self.assertTrue(form.is_valid(), (value, form.errors))
+        for value in ('ftp://example.com/epg', 'https://user:pass@example.com/', 'https://example.com/#x'):
+            form = self.form(
+                _export_generator_info_version='1',
+                export_generator_info_url=value,
+            )
+            self.assertFalse(form.is_valid(), value)
+
+    def test_old_form_preserves_saved_generator_info_url(self):
+        self.config.options = {
+            **(self.config.options or {}),
+            'export_generator_info_url': 'https://epg.example.test/project',
+        }
+        self.config.save()
+        form = self.form(_settings_full='1', _settings_version='8')
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(
+            form.cleaned_data['export_generator_info_url'],
+            'https://epg.example.test/project',
+        )

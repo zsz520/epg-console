@@ -4,7 +4,8 @@ from .options import options
 from .models import Channel
 
 CUSTOM_OPTIONS={'preview_past_days','preview_future_days','backup_time','cleanup_time','failure_retry_batch_size',
-                'export_include_placeholder','export_include_logos','export_display_name','public_show_logos',
+                'export_include_placeholder','export_include_logos','export_include_descriptions','export_generator_info_url',
+                'export_display_name','public_show_logos',
                 'public_show_empty_categories','task_poll_seconds'}
 ACCESS_OPTIONS={'diyp_rate_limit_enabled','diyp_rate_limit_per_minute','diyp_key_required',
                 'web_rate_limit_enabled','web_rate_limit_per_minute','web_key_required',
@@ -100,6 +101,8 @@ SPECS=[
  ('all_filename','总表导出文件名','file',None,'节目与导出'),
  ('export_display_name','XML 频道显示名称','display_name',None,'节目与导出'),
  ('export_include_logos','XML 中导出频道台标','bool',None,'节目与导出'),
+ ('export_include_descriptions','XML 中导出节目描述','bool',None,'节目与导出'),
+ ('export_generator_info_url','XML 生成器网址（可选，默认留空）','url',500,'节目与导出'),
  ('export_include_placeholder','XML 中导出 noepg 占位频道','bool',None,'节目与导出'),
  ('cc_categories','央视/卫视导出分组','categories',None,'节目与导出'),('cc_filename','央视/卫视导出文件名','file',None,'节目与导出'),
  ('local_categories','地方频道导出分组','categories',None,'节目与导出'),('local_filename','地方导出文件名','file',None,'节目与导出'),
@@ -357,6 +360,8 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['category_navigation_order'].help_text='拖动或使用上移／下移按钮排序，保存后前台和后台分组导航共用此顺序。“全部”固定在最前；未列出的新分组按默认顺序追加。恢复默认或清空按行编辑内容可取消自定义。不改变频道行顺序或 XML 导出顺序。'
         self.fields['export_display_name'].help_text='只改变 XML 的 display-name，tvg-id 和播放器匹配 ID 保持不变。'
         self.fields['export_include_logos'].help_text='默认关闭；开启后导出频道配置中的 HTTP/HTTPS 台标地址。'
+        self.fields['export_include_descriptions'].help_text='默认开启；关闭后 XML 中的 programme 不输出 desc，节目标题和其他字段保留。'
+        self.fields['export_generator_info_url'].help_text='默认留空，此时 XML 的 tv 不输出 generator-info-url；填写 HTTP/HTTPS 地址后才会写入。'
         self.fields['export_include_placeholder'].help_text='默认开启，保留 ID 为 9999 的兼容占位频道；与缺失时段“精彩继续”补全开关独立。'
         self.fields['preview_past_days'].help_text='默认 7 天；0 表示不能选择过去日期。来源是否提供历史节目由接口决定，预览不会写入数据库。'
         self.fields['preview_future_days'].help_text='默认 7 天；0 表示不能选择未来日期。增加天数不会触发自动抓取，也不保证来源提供对应日期。'
@@ -402,6 +407,10 @@ class SettingsForm(RuntimeConfigForm):
             preserve_new = preserve_new or (key in PUBLIC_CONTENT_OPTIONS and self.data.get('_public_content_version') != '1')
             preserve_new = preserve_new or (key == 'public_show_source' and self.data.get('_public_source_version') != '1')
             preserve_new = preserve_new or (key == 'public_visible_categories' and self.data.get('_public_categories_version') != '1')
+            preserve_new = preserve_new or (key == 'export_include_descriptions'
+                                            and self.data.get('_export_description_version') != '1')
+            preserve_new = preserve_new or (key == 'export_generator_info_url'
+                                            and self.data.get('_export_generator_info_version') != '1')
             preserve_new = preserve_new or (key in ('auto_disable_failed_channels','auto_disable_failure_days','auto_disable_failure_count')
                                             and self.data.get('_auto_disable_failure_version') != '1')
             preserve_new = preserve_new or (key.startswith('notification_') and self.data.get('_notification_version') != '1')
@@ -468,6 +477,13 @@ class SettingsForm(RuntimeConfigForm):
                 data['public_base_url']=public_base(data['public_base_url'])
             except ValueError:
                 self.add_error('public_base_url','填写 http(s)://域名:端口，不包含账号、路径、查询参数或片段。')
+        generator_info_url = data.get('export_generator_info_url')
+        if generator_info_url:
+            from urllib.parse import urlsplit
+            target = urlsplit(generator_info_url)
+            if (target.scheme not in ('http', 'https') or not target.hostname
+                    or target.username or target.password or target.fragment):
+                self.add_error('export_generator_info_url','请填写不含账号密码或片段的 HTTP/HTTPS 地址。')
         if data.get('export_days',1)>data.get('crawl_days',31): self.add_error('export_days','导出天数不能超过抓取天数。')
         if data.get('recrawl_days',1)>data.get('crawl_days',31): self.add_error('recrawl_days','重新抓取天数不能超过抓取天数。')
         if data.get('xmltv_expanded_mib',4096)<data.get('xmltv_download_mib',1): self.add_error('xmltv_expanded_mib','展开上限不能小于下载上限。')

@@ -32,6 +32,8 @@ IPv6 来源沿用宿主机已有的 IPv6 路由和 NAT 配置。
 - XML：`/epg/all.xml`；总表文件名可在设置中心修改，首页展示当前地址，原地址保留兼容。
 - XML.GZ：同名 XML 地址加 `.gz`，默认 `/epg/all.xml.gz`。
 - DIYP：`/api/diyp/`，默认频道可在设置中心修改；支持 `?ch=频道名&date=YYYYMMDD`。
+- XMLTV 导出使用 UTF-8、`xmltv.dtd` 声明和标准时间偏移；`generator-info-url` 可在设置中心填写，默认留空；空节目简介不输出空 `<desc>`，`noepg` 占位节目按连续时段生成。
+- 设置中心“节目与导出”可分别控制 XML 台标和节目简介：默认不导出台标、导出节目简介；关闭简介后 programme 不输出 `<desc>`。
 
 DIYP、Web API 可分别关闭；后台预览不受这两个开关影响。右上角外观菜单支持浅色、深色、跟随系统，以及靛蓝、松绿、鸢紫、烟金、石墨、莓红六种重点色。显示模式与配色独立设置；浅色采用暖灰背景与米白卡片，深色采用石墨灰，主题色集中用于按钮、选中项和焦点。选择保存在当前浏览器，在前台、后台和快速编辑弹窗之间同步，不修改服务器全局配置。
 
@@ -97,6 +99,11 @@ Webhook 接收下面的通用 JSON 格式，HTTP 2xx 视为接收成功，不跟
 - `/api/ai/config/`：不包含密钥的安全设置摘要
 
 所有响应都带 `Cache-Control: private, no-store`，不返回代理地址、环境变量值、Token、密码、Webhook 地址、原始任务参数或任意 URL 抓取结果；日志会脱敏，错误只返回通用说明。
+
+需要让 AI 或自动化流程写入时，在“接口访问密钥”中单独勾选**“允许管理写入 API”**（默认关闭，不自动获得调试读取权限）。管理接口同样只接受 `X-API-Key` 或 `Authorization: Bearer` 请求头，并按密钥与 IP 限流：
+
+- `POST /api/ai/manage/logos/`：批量更新 1–100 个频道台标；每项填写 `channel_id` 和 `logo_url`（HTTP/HTTPS 地址，按现有规则转存到服务器 `data/logo/`）或 `logo_base64`（API 单张 1 MiB 上限）。批量更新会写入修改记录，原始地址不会回显到响应或日志。
+- `POST /api/ai/manage/settings/`：修改 `export_include_logos`、`export_include_descriptions` 和 `export_generator_info_url` 这三个 XML 导出设置；变更后会排队重新生成 XML。密钥、Token、Webhook、代理等安全配置不能通过此接口修改。
 
 ## 自动构建
 

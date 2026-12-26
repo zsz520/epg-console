@@ -93,13 +93,16 @@ def noepg(name, id, need_date):
     tz = " +0800"
     for x in range(24):
         start = datetime.datetime.combine(need_date, datetime.time(x, 0, 0))
-        end = datetime.datetime.combine(need_date, datetime.time(x, 59, 59))
+        end = (
+            datetime.datetime.combine(need_date, datetime.time(x + 1, 0, 0))
+            if x < 23
+            else datetime.datetime.combine(need_date, datetime.time(23, 59, 59))
+        )
         starttime_str = start.strftime("%Y%m%d%H%M%S") + tz
         endtime_str = end.strftime("%Y%m%d%H%M%S") + tz
         hour_epg = (
             '  <programme channel="9999" start="%s" stop="%s">\n'
             '    <title lang="zh">精彩节目-暂未提供节目预告信息</title>\n'
-            '    <desc lang="zh"></desc>\n'
             '  </programme>\n'
             % (starttime_str, endtime_str)
         )
