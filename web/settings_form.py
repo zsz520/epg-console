@@ -8,6 +8,7 @@ CUSTOM_OPTIONS={'preview_past_days','preview_future_days','backup_time','cleanup
                 'public_show_empty_categories','task_poll_seconds'}
 ACCESS_OPTIONS={'diyp_rate_limit_enabled','diyp_rate_limit_per_minute','diyp_key_required',
                 'web_rate_limit_enabled','web_rate_limit_per_minute','web_key_required',
+                'debug_api_enabled','debug_rate_limit_per_minute',
                 'public_stale_hours','public_coverage_gap_minutes','auto_disable_empty_channels'}
 PUBLIC_CONTENT_OPTIONS={'public_show_notice','public_notice_title','public_notice_text',
                         'public_show_footer','public_footer_text','public_show_admin_link',
@@ -37,6 +38,8 @@ SPECS=[
  ('web_rate_limit_enabled','启用 Web API 按 IP 限流','bool',None,'接口访问控制'),
  ('web_rate_limit_per_minute','Web API 每个 IP 每分钟最大请求数',1,100000,'接口访问控制'),
  ('web_key_required','Web API 与频道详情必须使用访问密钥','bool',None,'接口访问控制'),
+ ('debug_api_enabled','启用 AI 调试 API','bool',None,'接口访问控制'),
+ ('debug_rate_limit_per_minute','AI 调试 API 每密钥每分钟最大请求数',1,100000,'接口访问控制'),
  ('public_stale_hours','首页多久未成功抓取视为过期（小时）',1,8760,'网页与后台'),
  ('public_coverage_gap_minutes','首页全天覆盖允许的最大空档（分钟）',0,180,'网页与后台'),
  ('auto_disable_empty_channels','连续 5 天确认无节目后关闭“是否有节目表”','bool',None,'节目与导出'),
@@ -296,6 +299,8 @@ class SettingsForm(RuntimeConfigForm):
         for prefix in ('diyp','web'):
             self.fields[prefix+'_rate_limit_enabled'].help_text='按直接连接 IP 计数，同一接口跨进程共享；超过限制返回 429 和 Retry-After。反向代理后的用户可能共享同一 IP，不信任客户端转发头。'
             self.fields[prefix+'_key_required'].help_text='在侧栏“接口访问密钥”创建密钥，可分别授权 DIYP / Web API。支持 X-API-Key、Bearer 或 key 参数。网页详情首次用 key 打开后，签名 Cookie 有效 24 小时；停用或重置密钥立即失效。'
+        self.fields['debug_api_enabled'].help_text='只读诊断接口。必须使用勾选“允许 AI 调试 API”的访问密钥，并通过 X-API-Key 或 Authorization: Bearer 请求；不接受 URL 参数密钥。不返回代理、Token、环境变量值、Webhook 地址或原始日志。'
+        self.fields['debug_rate_limit_per_minute'].help_text='按访问密钥与直接连接 IP 共同计数；超过限制返回 429 和 Retry-After。'
         self.fields['public_coverage_gap_minutes'].help_text='筛选“全天覆盖不完整”时使用；按已保存的真实节目区间检查，不使用“精彩继续”补全掩盖缺口。'
         self.fields['daily_first_full_refresh'].help_text='默认关闭。开启后，每天首轮整批抓取刷新所有启用频道在抓取天数范围内的已有节目；仅该轮独立覆盖总重抓开关和频道当天重抓开关。停用频道不抓取。轮次完成后当天不再全量触发，重启不重置；手动选中频道和预览不计入首轮。'
         self.fields['daily_first_full_refresh'].help_text+=f' 最近完成日期：{self.instance.last_daily_full_refresh or "尚未执行"}。'

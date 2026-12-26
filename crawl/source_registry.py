@@ -21,6 +21,8 @@ class Source:
     channels: str | None
     argument: object = 0
     external: bool = False
+    refresh_seconds: int | None = None
+    future_days: int | None = None
 
 
 def _metadata(path):
@@ -30,7 +32,10 @@ def _metadata(path):
         if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef)): functions.add(node.name)
         if isinstance(node,ast.Assign):
             for target in node.targets:
-                if isinstance(target,ast.Name) and target.id in ('SOURCE_ID','SOURCE_NAME','SOURCE_ENABLED','SOURCE_ARGUMENT'):
+                if isinstance(target,ast.Name) and target.id in (
+                    'SOURCE_ID','SOURCE_NAME','SOURCE_ENABLED','SOURCE_ARGUMENT',
+                    'SOURCE_REFRESH_SECONDS','SOURCE_FUTURE_DAYS',
+                ):
                     try: values[target.id]=ast.literal_eval(node.value)
                     except (ValueError,TypeError): raise ValueError(f'{target.id} 必须是常量') from None
     return values,functions
@@ -43,7 +48,14 @@ def discover(builtin=None,external=None):
     # Legacy files remain supported without editing their parsing implementations.
     for key,entry in LEGACY.items():
         path=builtin/(entry['module'].split('.')[-1]+'.py')
-        if path.is_file(): sources[key]=Source(key,entry['name'],path,entry['module'],entry['epg'],entry['channels'])
+        if path.is_file():
+            sources[key]=Source(
+                key,entry['name'],path,entry['module'],entry['epg'],entry['channels'],
+                argument=entry.get('argument',0),
+                external=False,
+                refresh_seconds=entry.get('refresh_seconds'),
+                future_days=entry.get('future_days'),
+            )
     for directory,is_external in ((builtin,False),(external,True)):
         candidates={}
         if not directory.is_dir(): continue
@@ -60,6 +72,12 @@ def discover(builtin=None,external=None):
                 if not isinstance(identifier,str) or not re.fullmatch(r'[a-z0-9][a-z0-9_]{0,19}',identifier):
                     raise ValueError('SOURCE_ID 使用 1–20 位小写英文、数字、下划线，英文或数字开头')
                 if not isinstance(name,str) or not name.strip() or len(name)>80: raise ValueError('SOURCE_NAME 必须为 1–80 字名称')
+                refresh=values.get('SOURCE_REFRESH_SECONDS')
+                if refresh is not None and (type(refresh) is not int or not 60<=refresh<=86400):
+                    raise ValueError('SOURCE_REFRESH_SECONDS 必须是 60–86400 的整数秒')
+                future_days=values.get('SOURCE_FUTURE_DAYS')
+                if future_days is not None and (type(future_days) is not int or not 0<=future_days<=30):
+                    raise ValueError('SOURCE_FUTURE_DAYS 必须是 0–30 的整数')
                 epg=next((v for v in (f'get_epgs_{identifier}','get_epgs') if v in functions),None)
                 channels=next((v for v in (f'get_channels_{identifier}','get_channels') if v in functions),None)
                 # XMLTV remains a special built-in programme adapter without a remote catalogue function.
@@ -67,7 +85,10 @@ def discover(builtin=None,external=None):
                 if identifier in sources and not ((is_external and sources[identifier].path.name==path.name) or (not is_external and sources[identifier].path==path)):
                     raise ValueError(f'来源 ID {identifier} 与已注册来源重复，不覆盖原来源')
                 module='' if is_external else 'crawl.spiders.'+path.stem
-                candidates.setdefault(identifier,[]).append(Source(identifier,name.strip(),path,module,epg,channels,values.get('SOURCE_ARGUMENT',0),is_external))
+                candidates.setdefault(identifier,[]).append(Source(
+                    identifier,name.strip(),path,module,epg,channels,
+                    values.get('SOURCE_ARGUMENT',0),is_external,refresh,future_days,
+                ))
             except SyntaxError as exc: errors.append(f'{path.name}：Python 语法错误，第 {exc.lineno} 行')
             except (OSError,ValueError,TypeError) as exc: errors.append(f'{path.name}：{exc}')
         for identifier,entries in candidates.items():

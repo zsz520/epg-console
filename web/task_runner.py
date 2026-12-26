@@ -11,6 +11,22 @@ from .catalog import SOURCE_NAMES
 from .runtime_config import get_config
 
 
+def _epg_target_dates(run_date, opts, task):
+    if task.params.get('rolling_refresh'):
+        return [run_date]
+    from datetime import timedelta
+    return [run_date + timedelta(days=day) for day in range(opts['crawl_days'])]
+
+
+def _supports_target_date(source_ids, day, future_limits):
+    if day <= 0:
+        return True
+    return any(
+        future_limits.get(source_id) is None or day <= future_limits[source_id]
+        for source_id in source_ids
+    )
+
+
 def main(pk):
     from .options import apply_legacy
     opts = apply_legacy()
@@ -171,15 +187,18 @@ def main(pk):
             from django.utils import timezone
             from .models import Channel, Epg, RuntimeConfig
             from .source_concurrency import run_jobs,channel_job
+            from .catalog import parse_mapping_entries
+            from crawl.source_registry import registry
             run_date=timezone.localdate()
             config=get_config()
-            daily_full=bool(opts['daily_first_full_refresh'] and not task.params.get('channel_ids')
+            rolling=bool(task.params.get('rolling_refresh'))
+            daily_full=bool(opts['daily_first_full_refresh'] and not rolling
+                and not task.params.get('channel_ids')
                 and not os.getenv('EPG_CHANNEL_IDS') and config.last_daily_full_refresh!=run_date)
             channels=Channel.objects.filter(ineed=1,has_epg=1)
             if task.params.get('channel_ids'):
                 channels=channels.filter(pk__in=task.params['channel_ids'])
             if task.params.get('environment_crawl') and task.source:
-                from .catalog import parse_mapping_entries
                 source=task.source
                 channels=channels.filter(pk__in=[
                     channel.pk for channel in channels
@@ -190,13 +209,29 @@ def main(pk):
             from .channel_state import ChannelConfigurationChanged,require_current
             jobs=[]
             job_keys=[]
-            from datetime import timedelta
-            target_dates=[run_date+timedelta(days=day) for day in range(opts['crawl_days'])]
+            target_dates=_epg_target_dates(run_date,opts,task)
+            registered,_=registry()
+            future_limits={
+                source_id:getattr(source,'future_days',None)
+                for source_id,source in registered.items()
+            }
             output_dir=Path(os.getenv('EPG_DATA_DIR','/data'))/'tasks'
             for target_date in target_dates:
                 eligible=set(Channel.get_crawl_channels(Channel,target_date).values_list('pk',flat=True))
                 day= (target_date-run_date).days
                 for channel in channels:
+                    if day>0:
+                        if task.params.get('environment_crawl') and task.source:
+                            candidate_sources=(task.source,)
+                        else:
+                            try:
+                                candidate_sources=tuple(
+                                    source for source,_ in parse_mapping_entries(channel.channel_id)
+                                )
+                            except Exception:
+                                candidate_sources=()
+                        if not _supports_target_date(candidate_sources,day,future_limits):
+                            continue
                     if daily_full:
                         selected=True
                     else:
@@ -243,7 +278,15 @@ def main(pk):
                         from .ingest import save_programmes
                         # A provider may return several days at once. Save only
                         # this job's date, retaining prior-day context on normal runs.
-                        result={**result,'epgs':[row for row in result['epgs'] if row['program_date']==target_date]}
+                        target_rows=[row for row in result['epgs'] if row['program_date']==target_date]
+                        if rolling:
+                            existing=Epg.objects.filter(
+                                channel_id=str(channel.pk),program_date=target_date
+                            ).count()
+                            if existing and len(target_rows)<existing:
+                                print(f'{label}：滚动补全返回 {len(target_rows)} 条，少于已有 {existing} 条，已保留原数据。',flush=True)
+                                return
+                        result={**result,'epgs':target_rows}
                         saved=(save_programmes(channel,result,date_range=(target_date,target_date))
                                if daily_full else save_programmes(channel,result))
                         print(f'{label} 来源 {result.get("source")}：已保存 {saved} 条节目。',flush=True)
@@ -272,7 +315,8 @@ def main(pk):
                     write_errors.append({'channel_id':channel_id,'date':target_date.isoformat(),'error':reason})
                     print(f'{label} 数据库写入及失败记录均未完成，已保留原数据，继续其他频道：{reason}',flush=True)
             if jobs:
-                Task.objects.filter(pk=pk).update(summary=f'正在抓取 {len(jobs)} 个频道/日期；最多同时运行 {opts["source_concurrency"]} 个来源，来源内部并发按环境变量页配置')
+                mode='滚动补全' if rolling else '抓取'
+                Task.objects.filter(pk=pk).update(summary=f'正在{mode} {len(jobs)} 个频道/日期；最多同时运行 {opts["source_concurrency"]} 个来源，来源内部并发按环境变量页配置')
                 run_jobs(jobs,config.task_timeout_seconds,safe_save_result,source_limit=opts['source_concurrency'])
             if daily_full:
                 RuntimeConfig.objects.filter(pk=config.pk).update(last_daily_full_refresh=run_date)
@@ -296,8 +340,9 @@ def main(pk):
             status='success' if covered==len(ids) else ('partial' if covered or not ids else 'failed')
             if skipped_results:status='partial'
             if failures:status='partial' if covered or skipped_results else 'failed'
+            prefix='滚动补全完成；已生成 XML；今日' if rolling else '已生成 XML；今日'
             Task.objects.filter(pk=pk).update(status=status,details=write_errors+skipped_results,
-                summary=f'已生成 XML；今日 {covered}/{len(ids)} 个启用频道有节目数据。本轮失败项 {failures} 个，配置已变更跳过 {len(skipped_results)} 项。失败可在维护中心补抓，跳过项请按新配置重新抓取。XMLTV 频道读取已有本地快照，文件更新请提交独立任务。')
+                summary=f'{prefix} {covered}/{len(ids)} 个启用频道有节目数据。本轮失败项 {failures} 个，配置已变更跳过 {len(skipped_results)} 项。失败可在维护中心补抓，跳过项请按新配置重新抓取。XMLTV 频道读取已有本地快照，文件更新请提交独立任务。')
             from .git_push import queue_after_export
             queue_after_export(task)
         else:

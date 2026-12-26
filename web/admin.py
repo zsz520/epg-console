@@ -18,17 +18,17 @@ class ApiAccessKeyForm(forms.ModelForm):
 
     class Meta:
         model = ApiAccessKey
-        fields = ('name','enabled','allow_diyp','allow_web')
+        fields = ('name','enabled','allow_diyp','allow_web','allow_debug')
 
 
 @admin.register(ApiAccessKey, site=console_site)
 class ApiAccessKeyAdmin(admin.ModelAdmin):
     form = ApiAccessKeyForm
-    list_display = ('name','fingerprint','enabled','allow_diyp','allow_web','created_at','last_used_at')
-    list_filter = ('enabled','allow_diyp','allow_web')
+    list_display = ('name','fingerprint','enabled','allow_diyp','allow_web','allow_debug','created_at','last_used_at')
+    list_filter = ('enabled','allow_diyp','allow_web','allow_debug')
     search_fields = ('name',)
     readonly_fields = ('fingerprint','created_at','last_used_at')
-    fields = ('name','enabled','allow_diyp','allow_web','regenerate','fingerprint','created_at','last_used_at')
+    fields = ('name','enabled','allow_diyp','allow_web','allow_debug','regenerate','fingerprint','created_at','last_used_at')
 
     def save_model(self, request, obj, form, change):
         secret = None

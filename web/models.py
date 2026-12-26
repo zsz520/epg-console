@@ -547,7 +547,8 @@ class Task(models.Model):
         if self.params.get('sources') and self.kind != 'epg_override':
             return ' → '.join(names.get(source, source) for source in self.params['sources'])
         if self.source:
-            return names.get(self.source, self.source)
+            label = names.get(self.source, self.source)
+            return f'{label}（滚动补全）' if self.params.get('rolling_refresh') else label
         if self.kind == 'catalog':
             return '全部来源' if self.params.get('all_sources') else '按设置范围'
         if self.kind == 'xmltv':
@@ -590,6 +591,11 @@ class ApiAccessKey(models.Model):
     enabled = models.BooleanField('启用', default=True)
     allow_diyp = models.BooleanField('允许 DIYP', default=True)
     allow_web = models.BooleanField('允许 Web API 与频道详情', default=True)
+    allow_debug = models.BooleanField(
+        '允许 AI 调试 API',
+        default=False,
+        help_text='仅允许读取诊断数据；不授予抓取、修改设置或读取密钥值的权限。',
+    )
     digest = models.CharField(max_length=64, unique=True, editable=False)
     fingerprint = models.CharField('密钥标识', max_length=16, editable=False)
     created_at = models.DateTimeField('创建时间', auto_now_add=True)

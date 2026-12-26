@@ -71,6 +71,24 @@
 .epg-app .health-summary-row .badge { font-size:10px; padding:3px 6px; white-space:nowrap; }
 .epg-app .source-slots { margin-top:15px; padding-top:15px; border-top:1px solid var(--epg-border); display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:11px; color:var(--epg-muted); }
 .epg-app .source-slots a { margin-left:auto; }
+.epg-app .panel > .endpoint {
+  display:grid;
+  grid-template-columns:minmax(48px,auto) minmax(0,1fr);
+  align-items:start;
+  gap:12px;
+  margin-top:8px;
+  padding:10px 12px;
+  border:1px solid var(--epg-border);
+  border-radius:8px;
+  background:var(--epg-soft);
+  font-size:12px;
+  line-height:1.5;
+}
+.epg-app .panel > .endpoint > * { min-width:0; }
+.epg-app .panel > .endpoint > span { min-width:48px; padding-top:1px; }
+.epg-app .panel > .endpoint > a,
+.epg-app .panel > .endpoint > code { display:block; overflow-wrap:anywhere; word-break:break-word; }
+.epg-app .panel > .endpoint + .endpoint { margin-top:8px; }
 .epg-app .settings-section-nav { display:flex; flex-wrap:wrap; gap:6px; margin:16px 0; }
 .epg-app .settings-section-nav a[hidden],.epg-app .settings-center-form [hidden] { display:none; }
 .epg-app .settings-links a { font-size:13px; padding:4px; }

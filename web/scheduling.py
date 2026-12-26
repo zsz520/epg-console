@@ -1,5 +1,6 @@
 """Persistent, coalescing schedules for the single locked worker."""
 import datetime
+import hashlib
 import json
 import re
 from zoneinfo import ZoneInfo
@@ -176,6 +177,100 @@ def _tick_xmltv(now, config):
             _tick_feed(feed, config, now)
 
 
+def _rolling_sources():
+    try:
+        from crawl.source_registry import registry
+        sources, _ = registry()
+    except Exception:
+        return []
+    result = []
+    for source_id, source in sorted(sources.items()):
+        seconds = getattr(source, 'refresh_seconds', None)
+        if (
+            source_id != 'xmltv'
+            and type(seconds) is int
+            and 60 <= seconds <= 86400
+        ):
+            result.append((source_id, source.name, seconds))
+    return result
+
+
+def _rolling_channel_ids(source_id):
+    from .catalog import parse_mapping_entries
+    from .models import Channel
+    identifiers = []
+    for channel in Channel.objects.filter(ineed=1, has_epg=1).only(
+        'pk', 'channel_id'
+    ).iterator():
+        try:
+            if any(
+                source == source_id
+                for source, _ in parse_mapping_entries(channel.channel_id)
+            ):
+                identifiers.append(channel.pk)
+        except Exception:
+            continue
+    return identifiers
+
+
+def _pending_rolling_cover(source_id):
+    for task in Task.objects.filter(
+        kind='epg', status__in=['queued', 'running']
+    ).only('source', 'params').iterator():
+        if task.source == source_id:
+            return True
+        if not task.source and not task.params.get('channel_ids'):
+            return True
+    return False
+
+
+def _rolling_state_key(source_id):
+    key = f'rolling:{source_id}'
+    if len(key) <= 20:
+        return key
+    return 'roll:' + hashlib.sha1(source_id.encode('utf-8')).hexdigest()[:15]
+
+
+def _tick_rolling(now, config):
+    """Refresh sources whose upstream only publishes a rolling current day."""
+    if not config.auto_crawl:
+        for task in Task.objects.filter(kind='epg', status='queued'):
+            if not task.params.get('rolling_refresh'):
+                continue
+            task.status = 'cancelled'
+            task.summary = '自动抓取已关闭，滚动补全任务已取消。'
+            task.finished_at = now
+            task.save(update_fields=['status', 'summary', 'finished_at'])
+        return
+    for source_id, _name, seconds in _rolling_sources():
+        state_key = _rolling_state_key(source_id)
+        fingerprint = f'rolling:{seconds}'
+        with transaction.atomic():
+            state = AutoScheduleState.objects.filter(pk=state_key).first()
+            if not state or state.signature != fingerprint:
+                state, _ = AutoScheduleState.objects.update_or_create(
+                    pk=state_key,
+                    defaults={'signature': fingerprint, 'next_run': now},
+                )
+            if now < state.next_run:
+                continue
+            if not _pending_rolling_cover(source_id):
+                identifiers = _rolling_channel_ids(source_id)
+                if identifiers:
+                    Task.objects.create(
+                        kind='epg',
+                        source=source_id,
+                        params={
+                            'automatic': True,
+                            'rolling_refresh': True,
+                            'environment_crawl': True,
+                            'channel_ids': identifiers,
+                        },
+                    )
+            state.next_run = now + datetime.timedelta(seconds=seconds)
+            state.save(update_fields=['next_run'])
+
+
 def tick(now=None):
     """Called between jobs and while a child runs, never executes network I/O."""
     now = now or timezone.now()
@@ -213,7 +308,7 @@ def tick(now=None):
                 state.next_run = now + datetime.timedelta(seconds=plan['seconds'])
                 state.save(update_fields=['next_run'])
 
-
+    _tick_rolling(now, config)
     from .failures import queue_due
     from .maintenance import schedule_maintenance
     queue_due(now)
@@ -224,6 +319,31 @@ def tick(now=None):
 
 def completed(task, now=None):
     """Interval schedules wait a full interval after a whole-source job finishes."""
+    if task.kind == 'epg' and task.params.get('rolling_refresh'):
+        now = now or timezone.now()
+        seconds = next(
+            (
+                value
+                for source_id, _name, value in _rolling_sources()
+                if source_id == task.source
+            ),
+            None,
+        )
+        if seconds:
+            AutoScheduleState.objects.filter(
+                pk=_rolling_state_key(task.source),
+                signature=f'rolling:{seconds}',
+            ).update(next_run=now + datetime.timedelta(seconds=seconds))
+        return
+    if task.kind == 'epg' and not task.source and not task.params.get('channel_ids'):
+        now = now or timezone.now()
+        if task.status in ('success', 'partial'):
+            for source_id, _name, seconds in _rolling_sources():
+                AutoScheduleState.objects.filter(
+                    pk=_rolling_state_key(source_id),
+                    signature=f'rolling:{seconds}',
+                ).update(next_run=now + datetime.timedelta(seconds=seconds))
+        return
     if task.kind == 'xmltv':
         now = now or timezone.now()
         config = get_config()
@@ -305,4 +425,28 @@ def summaries(config=None, now=None):
                        'pending':pending.get_status_display() if pending else '',
                        'next_run': due.astimezone(ZONE) if due else None,
                        'waiting': bool(due and due <= now)})
+    for source_id, name, seconds in _rolling_sources():
+        state = AutoScheduleState.objects.filter(
+            pk=_rolling_state_key(source_id),
+            signature=f'rolling:{seconds}',
+        ).first()
+        pending = next(
+            (
+                task for task in Task.objects.filter(
+                    kind='epg',
+                    source=source_id,
+                    status__in=['queued', 'running'],
+                ).order_by('pk')
+                if task.params.get('rolling_refresh')
+            ),
+            None,
+        )
+        due = state.next_run if state else None
+        result.append({
+            'label': f'{name}滚动补全',
+            'enabled': bool(config.auto_crawl),
+            'pending': pending.get_status_display() if pending else '',
+            'next_run': due.astimezone(ZONE) if due else None,
+            'waiting': bool(due and due <= now),
+        })
     return result
