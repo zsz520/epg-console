@@ -123,6 +123,7 @@ html[data-theme="dark"] .epg-app .eyebrow { color:var(--epg-muted)!important; }
 .epg-app .logo-mapping-preview.is-empty { opacity:.68; }
 .epg-app .alias-tools { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
 .epg-app .alias-tools input[type=search] { width:min(380px,100%); }
+.epg-app .alias-tools select { min-width:132px; }
 .epg-app .alias-tools #alias-status { margin-left:auto; }
 .epg-app .alias-table { min-width:980px; }
 .epg-app .alias-table td { vertical-align:top; }

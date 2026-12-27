@@ -63,6 +63,34 @@ class ChannelAliasManagementTests(TestCase):
         self.assertContains(dashboard, '别名管理')
         self.assertContains(dashboard, '/admin/channel-aliases/')
 
+    def test_filter_controls_cover_group_regex_and_channel_state(self):
+        self.first.patten = r'^CCTV1$'
+        self.first.save(update_fields=['patten'])
+        self.make_channel('停用频道', '城市', enabled=False)
+        self.client.force_login(self.admin)
+
+        response = self.client.get('/admin/channel-aliases/')
+
+        self.assertContains(response, 'id="alias-search"')
+        self.assertContains(response, 'id="alias-group-filter"')
+        self.assertContains(response, 'id="alias-regex-filter"')
+        self.assertContains(response, 'id="alias-state-filter"')
+        self.assertContains(response, 'id="alias-reset"')
+        self.assertContains(response, '全部分组')
+        self.assertContains(response, '央视')
+        self.assertContains(response, '卫视')
+        self.assertContains(response, '城市')
+        self.assertContains(response, '全部正则状态')
+        self.assertContains(response, '已配置正则')
+        self.assertContains(response, '未配置正则')
+        self.assertContains(response, '全部启用状态')
+        self.assertContains(response, '启用且有节目表')
+        self.assertContains(response, '已停用')
+        self.assertContains(response, '无节目表')
+        self.assertContains(response, 'data-groups="央视"')
+        self.assertContains(response, 'data-has-epg="1"')
+        self.assertContains(response, 'data-enabled="0"')
+
     def test_bulk_save_updates_all_patterns_and_records_history(self):
         self.client.force_login(self.admin)
         with self.captureOnCommitCallbacks(execute=True):

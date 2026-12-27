@@ -2,7 +2,7 @@
 <section class="hero compact">
   <div>
     <h1>别名管理</h1>
-    <p>汇总全部频道的“本频道正则”（Channel.patten）。DIYP 查询未命中精确频道名且启用正则匹配时，会按频道顺序尝试这些规则。</p>
+    <p>汇总全部频道的“本频道正则”（Channel.patten）。可按分组、正则配置状态和启用状态组合筛选；DIYP 查询未命中精确频道名且启用正则匹配时，会按频道顺序尝试这些规则。</p>
   </div>
   {% if perms.web.view_inspectionreport and perms.web.view_channel and perms.web.view_epg %}
   <a class="button secondary" href="{% url 'admin:channel-inspection' %}">频道体检</a>
@@ -28,24 +28,28 @@
     {% csrf_token %}
     <div class="workspace-toolbar alias-tools">
       <input id="alias-search" type="search" placeholder="搜索频道名、tvg-name、tvg-id、分组或正则" aria-label="搜索频道或正则">
-      <select id="alias-filter" aria-label="筛选频道">
-        <option value="all">全部频道</option>
-        <option value="configured">已配置正则</option>
-        <option value="empty">未配置正则</option>
-        <option value="active">参与 DIYP 正则</option>
+      <select id="alias-group-filter" aria-label="筛选频道分组">
+        {% for key, label in group_options %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
       </select>
-      <span id="alias-status" class="hint" role="status" aria-live="polite"></span>
+      <select id="alias-regex-filter" aria-label="筛选正则配置状态">
+        {% for key, label in regex_filter_options %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+      </select>
+      <select id="alias-state-filter" aria-label="筛选启用状态">
+        {% for key, label in state_filter_options %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+      </select>
+      <button type="button" id="alias-reset" class="secondary" hidden>重置筛选</button>
+      <span id="alias-status" class="hint" role="status" aria-live="polite">共 {{ total }} 个频道</span>
     </div>
     <div class="table-scroll"><table class="console-table alias-table">
       <thead><tr><th>频道</th><th>状态</th><th>本频道正则</th></tr></thead>
       <tbody>
         {% for row in rows %}
-        <tr class="alias-row" data-search="{{ row.search }}" data-search-base="{{ row.base_search }}" data-configured="{% if row.configured %}1{% else %}0{% endif %}" data-active="{% if row.active %}1{% else %}0{% endif %}" data-original="{{ row.channel.patten|default:'' }}">
+        <tr class="alias-row" data-search="{{ row.search }}" data-search-base="{{ row.base_search }}" data-groups="{{ row.groups }}" data-configured="{% if row.configured %}1{% else %}0{% endif %}" data-enabled="{% if row.enabled %}1{% else %}0{% endif %}" data-has-epg="{% if row.has_epg %}1{% else %}0{% endif %}" data-active="{% if row.active %}1{% else %}0{% endif %}" data-original="{{ row.channel.patten|default:'' }}">
           <td class="alias-channel">
             {% if can_change %}<a href="{% url 'admin:web_channel_change' row.channel.pk %}"><strong>{{ row.channel.name }}</strong></a>{% else %}<strong>{{ row.channel.name }}</strong>{% endif %}
             <small>tvg-name：{{ row.channel.tvg_name }}</small>
             <small>tvg-id：{{ row.channel.tvg_id|default:'—' }}</small>
-            {% if row.channel.sort %}<small>分组：{{ row.channel.sort }}</small>{% endif %}
+            <small>分组：{{ row.group_label }}</small>
           </td>
           <td>
             <div class="alias-badges">

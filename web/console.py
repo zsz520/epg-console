@@ -61,7 +61,7 @@ class ConsoleSite(AdminSite):
                 if request.user.has_perm('web.view_channel'):
                     position=next(i+1 for i,model in enumerate(app['models'])
                         if model['object_name']=='SourceEnvironmentWorkspace')
-                    app['models'].insert(position,{'name':'LOGO 管理','object_name':'LogoWorkspace','perms':{'view':True},
+                    app['models'].insert(position,{'name':'台标管理','object_name':'LogoWorkspace','perms':{'view':True},
                         'admin_url':'/admin/logos/','add_url':None,'view_only':True})
                     position+=1
                     app['models'].insert(position,{'name':'别名管理','object_name':'AliasWorkspace','perms':{'view':True},

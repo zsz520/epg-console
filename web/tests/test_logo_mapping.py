@@ -373,6 +373,8 @@ class LogoMappingTests(TestCase):
 
         page = self.client.get('/admin/logos/')
         self.assertEqual(page.status_code, 200)
+        self.assertContains(page, '<h1>台标管理</h1>')
+        self.assertNotContains(page, 'LOGO 管理')
         self.assertNotContains(page, 'id="logo-files"')
         self.assertNotContains(page, '<h2>本地台标文件</h2>')
         self.assertContains(page, '频道台标与本地文件')
@@ -386,6 +388,11 @@ class LogoMappingTests(TestCase):
         filtered = self.client.get('/admin/logos/?q=unused.png')
         self.assertContains(filtered, 'unused.png')
         self.assertNotContains(filtered, '本地文件频道')
+
+        dashboard = self.client.get('/admin/')
+        self.assertContains(dashboard, '台标管理')
+        self.assertContains(dashboard, '/admin/logos/')
+        self.assertNotContains(dashboard, 'LOGO 管理')
 
     def test_logo_page_filters_group_and_mapping_only(self):
         cctv = self.make_channel('央视频道')

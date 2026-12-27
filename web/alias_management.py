@@ -10,6 +10,19 @@ from .models import Channel
 from .ordering import ordered_channels
 from .options import options
 
+REGEX_FILTERS = [
+    ('', '全部正则状态'),
+    ('configured', '已配置正则'),
+    ('empty', '未配置正则'),
+]
+STATE_FILTERS = [
+    ('', '全部启用状态'),
+    ('active', '启用且有节目表'),
+    ('enabled', '已启用'),
+    ('disabled', '已停用'),
+    ('no_epg', '无节目表'),
+]
+
 
 def validate_alias_pattern(value):
     value = (value or '').strip()
@@ -26,12 +39,17 @@ def _rows(channels, patterns=None, errors=None):
     for channel in channels:
         current = (channel.patten or '').strip()
         value = patterns.get(channel.pk, current) if patterns else current
+        groups = list(channel.category_names)
         rows.append({
             'channel': channel,
             'pattern': value,
             'error': errors.get(channel.pk, ''),
             'configured': bool(current),
+            'enabled': channel.ineed == 1,
+            'has_epg': channel.has_epg == 1,
             'active': channel.ineed == 1 and channel.has_epg == 1,
+            'groups': '|'.join(groups or ['__ungrouped__']),
+            'group_label': '、'.join(groups) if groups else '未分组',
             'base_search': ' '.join((
                 channel.name or '',
                 channel.tvg_name or '',
@@ -52,6 +70,19 @@ def _rows(channels, patterns=None, errors=None):
 def center(site, request):
     site.require(request, 'web.view_channel')
     channels = list(ordered_channels(Channel.objects.all()))
+    from .categories import ordered_names
+    group_names = set()
+    has_ungrouped = False
+    for channel in channels:
+        names = channel.category_names
+        if names:
+            group_names.update(names)
+        else:
+            has_ungrouped = True
+    group_options = [('', '全部分组')]
+    group_options.extend((name, name) for name in ordered_names(group_names))
+    if has_ungrouped:
+        group_options.append(('__ungrouped__', '未分组'))
     errors = {}
     posted = None
     if request.method == 'POST':
@@ -102,4 +133,7 @@ def center(site, request):
         'regex_enabled': opts.get('diyp_regex_enabled', True),
         'fuzzy_enabled': opts.get('diyp_fuzzy_enabled', True),
         'can_change': request.user.has_perm('web.change_channel'),
+        'group_options': group_options,
+        'regex_filter_options': REGEX_FILTERS,
+        'state_filter_options': STATE_FILTERS,
     })

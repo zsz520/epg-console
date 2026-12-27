@@ -35,7 +35,7 @@ def validate_logo_url(value, *, allow_empty=False):
         name = local_name(value)
         target = directory() / name if name else None
         if (not name or target.is_symlink() or not target.is_file()):
-            raise forms.ValidationError('本地台标文件不存在，请先上传或转存到 LOGO 管理。')
+            raise forms.ValidationError('本地台标文件不存在，请先上传或转存到台标管理。')
         return value
     if value.startswith('//'):
         value = 'https:' + value
@@ -496,7 +496,7 @@ def center(site, request):
     pagination_query = params.urlencode() + '&' if params else ''
     configured_count = sum(1 for entry in entries if entry.get('configured'))
     return TemplateResponse(request,'console/logos.html',{
-        **site.each_context(request),'title':'LOGO 管理','page':page,'entries':list(page),
+        **site.each_context(request),'title':'台标管理','page':page,'entries':list(page),
         'query':query,'filter':filter_value,'filter_options':ENTRY_FILTERS,
         'kind':kind_value,'kind_options':ENTRY_KINDS,
         'group':group_value,'group_options':group_options,
