@@ -24,7 +24,7 @@ docker compose up -d
 - 台标可上传或转存到 `data/logo/`，按频道名保存；侧栏“LOGO 管理”支持预览、批量下载、未使用文件清理，以及“频道名 → 台标地址”显式映射。
 - 设置中心“Git 仓库推送”可配置 GitHub 或 Gitee、仓库、分支、访问 Token、目标目录、推送文件和提交说明；支持手动“立即推送到仓库”和节目单／XML 生成后自动推送。
 
-镜像：`zsz520/epg-console:26.12.27r130`（当前版本）或 `zsz520/epg-console:latest`。
+镜像：`zsz520/epg-console:latest`（默认跟随最新构建）或 `zsz520/epg-console:26.12.27r131`（当前固定版本）。`compose.yaml` 默认使用 `latest` 并设置 `pull_policy: always`，便于 Docker 更新检测和重新拉取；需要锁定版本时再改为具体版本标签。
 
 版本号按北京时间构建日期和仓库总提交次数自动生成，格式为 `YY.MM.DDrN`，例如 `26.12.27r130`。后续推送到 `main` 后，工作流会自动构建并发布同版本 Docker 标签，同时创建对应的 Git 标签与 GitHub Release。
 IPv6 来源沿用宿主机已有的 IPv6 路由和 NAT 配置。

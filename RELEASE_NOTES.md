@@ -2,6 +2,13 @@
 
 本文件汇总各版本发布说明；最新版本置顶，历史版本保留版本差异，避免在仓库根目录维护多份分散文件。
 
+## 26.12.27r131
+
+- 默认 `compose.yaml` 改为 `zsz520/epg-console:latest` 并启用 `pull_policy: always`，Docker 更新检测和重新拉取可发现新构建；需要锁定版本时仍可使用 `26.12.27r131` 等固定标签。
+- 保留版本标签、`latest` 和 `sha-<提交号>` 同步发布，GitHub Release 自动置顶最新版本。
+
+升级保留 `/data` 映射，执行 `docker compose pull && docker compose up -d` 即可更新。支持 Linux amd64、arm64。
+
 ## 26.12.27r130
 
 - GitHub Actions 在镜像发布和 amd64/arm64 平台校验成功后，自动创建 `v日期r提交数` Git 标签和 GitHub Release，发布页不再只停留在旧版本。
