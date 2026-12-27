@@ -119,7 +119,7 @@ class XmltvFeedForm(forms.ModelForm):
 
     class Meta:
         model = XmltvFeed
-        fields = ('name', 'url', 'github_acceleration_enabled', 'github_accelerators', 'enabled', 'schedule_mode', 'schedule_times')
+        fields = ('name', 'url', 'user_agent', 'github_acceleration_enabled', 'github_accelerators', 'diyp_fallback_enabled', 'enabled', 'schedule_mode', 'schedule_times')
         widgets = {
             'github_accelerators': forms.Textarea(attrs={'rows': 4, 'placeholder': 'https://gh.112114.us.kg/https://raw.githubusercontent.com/user/repo/main/epg.xml\nhttps://another-mirror.example/https://raw.githubusercontent.com/user/repo/main/epg.xml'}),
             'schedule_times': forms.Textarea(attrs={'rows': 2, 'placeholder': '05:00,17:00'}),
@@ -127,8 +127,23 @@ class XmltvFeedForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        # An old XMLTV admin page opened before the upgrade does not contain
+        # either new field. Preserve both values instead of resetting them.
+        if (
+            self.is_bound
+            and self.instance.pk
+            and 'user_agent' not in self.data
+            and 'diyp_fallback_enabled' not in self.data
+        ):
+            self.data = self.data.copy()
+            self.data['user_agent'] = self.instance.user_agent
+            self.data['diyp_fallback_enabled'] = (
+                'on' if self.instance.diyp_fallback_enabled else ''
+            )
         self.fields['schedule_mode'].help_text = '选择“跟随全局”时，使用设置中心中的 XMLTV 更新时间与间隔。单独计划只覆盖时间；设置中心的 XMLTV 自动更新开关仍是总开关。'
         self.fields['schedule_times'].help_text = '仅用于“每天指定时间点”；北京时间，支持逗号、空格或换行分隔，最多 48 个时间点。'
+        self.fields['user_agent'].help_text = '可留空。部分来源会拒绝默认请求，可填写来源要求的浏览器 User-Agent；代理、GitHub 加速和密钥仍由环境变量与来源设置管理。'
+        self.fields['diyp_fallback_enabled'].help_text = '默认开启。仅控制 DIYP 节目单在本地启用频道没有节目时是否可用此来源兜底，与“启用自动更新”和独立台标匹配相互独立。多个来源按创建顺序依次尝试。'
         self.fields['github_accelerators'].help_text = '开启后先尝试原地址，再依次尝试加速地址。每行一个完整 URL，或填写以 / 结尾的加速前缀（仅自动拼接 raw.githubusercontent.com 原地址）。最多 20 个，自动去重；每个地址内仍按顺序切换代理。全部失败保留旧数据；总任务超时仍由设置中心控制。'
         self.fields['schedule_interval_value'].help_text = '仅用于“每隔一段时间”；新建时预填当前全局间隔，可改为 60 秒至 30 天。'
         from .runtime_config import get_config

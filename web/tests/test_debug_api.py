@@ -305,6 +305,23 @@ class DebugApiTests(TestCase):
         self.assertNotIn('192.0.2.10', response.content.decode())
         self.assertNotIn('user-agent-secret', response.content.decode())
 
+        feed = XmltvFeed.objects.get(name='测试 XMLTV')
+        feed.user_agent = 'Custom XMLTV agent secret'
+        feed.diyp_fallback_enabled = False
+        feed.save(update_fields=['user_agent', 'diyp_fallback_enabled'])
+        config = get_config()
+        config.options = {
+            **(config.options or {}),
+            'xmltv_retain_days': 11,
+        }
+        config.save()
+        response = self.client.get('/api/ai/xmltv/', **self.headers)
+        payload = response.json()
+        self.assertEqual(payload['retention_days'], 11)
+        self.assertTrue(payload['results'][0]['custom_user_agent'])
+        self.assertFalse(payload['results'][0]['diyp_fallback_enabled'])
+        self.assertNotIn('Custom XMLTV agent secret', response.content.decode())
+
         report = InspectionReport.objects.first()
         change = ChangeSet.objects.first()
         for path in (

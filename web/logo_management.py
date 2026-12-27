@@ -9,13 +9,57 @@ from pathlib import Path
 from django.contrib import messages
 from django.core import signing
 from django.core.paginator import Paginator
+from django.db import IntegrityError
+from django import forms
 from django.http import FileResponse
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
+from django.urls import reverse
 from .logos import directory, local_name, LOCAL_NAME, address, file_lock
-from .models import Channel, Channel_list
+from .models import Channel, Channel_list, LogoMapping
 
 GRACE_SECONDS = 600
+
+
+class LogoMappingForm(forms.ModelForm):
+    class Meta:
+        model = LogoMapping
+        fields = ('channel_name', 'logo_url')
+
+    def clean_channel_name(self):
+        from .catalog import name_key
+        name = (self.cleaned_data.get('channel_name') or '').strip()
+        if not name:
+            raise forms.ValidationError('请填写映射频道名。')
+        key = name_key(name)
+        matches = LogoMapping.objects.filter(normalized_name=key)
+        if self.instance.pk:
+            matches = matches.exclude(pk=self.instance.pk)
+        if matches.exists():
+            raise forms.ValidationError('该频道名与现有映射重复。')
+        return name
+
+    def clean_logo_url(self):
+        from .logos import validate_url
+        from urllib.parse import urlsplit
+        value = (self.cleaned_data.get('logo_url') or '').strip()
+        if not value:
+            raise forms.ValidationError('请填写台标地址。')
+        if value.startswith('/logo/'):
+            name = local_name(value)
+            target = directory() / name if name else None
+            if (not name or target.is_symlink() or not target.is_file()):
+                raise forms.ValidationError('本地台标文件不存在，请先上传或转存到 LOGO 管理。')
+            return value
+        try:
+            value = validate_url(value)
+        except ValueError:
+            raise forms.ValidationError(
+                '请填写 HTTP/HTTPS 台标地址，或 /logo/文件名 形式的本地地址。'
+            ) from None
+        if urlsplit(value).fragment:
+            raise forms.ValidationError('台标地址不能包含 # 片段。')
+        return value
 
 
 def references():
@@ -24,6 +68,10 @@ def references():
         name = local_name(url or '')
         if name:
             used.setdefault(name,set()).add(label)
+    for label, url in LogoMapping.objects.values_list('channel_name','logo_url'):
+        name = local_name(url or '')
+        if name:
+            used.setdefault(name,set()).add('台标映射：'+label)
     for label, url in Channel_list.objects.values_list('out_name','logo'):
         name = local_name(url or '')
         if name:
@@ -91,6 +139,38 @@ def center(site, request):
     base = base_url(request)
     error = ''
     if request.method == 'POST':
+        action = request.POST.get('action')
+        if action in ('mapping_add', 'mapping_update', 'mapping_delete'):
+            site.require(request, 'web.change_channel')
+            try:
+                if action == 'mapping_add':
+                    form = LogoMappingForm(request.POST)
+                    if not form.is_valid():
+                        raise ValueError(_form_error(form))
+                    mapping = form.save()
+                    messages.success(request, f'已添加台标映射：{mapping.channel_name}。')
+                else:
+                    raw_id = request.POST.get('mapping_id', '')
+                    if not raw_id.isdecimal():
+                        raise ValueError('台标映射编号无效，请刷新页面。')
+                    mapping = LogoMapping.objects.filter(pk=int(raw_id)).first()
+                    if mapping is None:
+                        raise ValueError('台标映射不存在或已被删除。')
+                    if action == 'mapping_delete':
+                        name = mapping.channel_name
+                        mapping.delete()
+                        messages.success(request, f'已删除台标映射：{name}。')
+                    else:
+                        form = LogoMappingForm(request.POST, instance=mapping)
+                        if not form.is_valid():
+                            raise ValueError(_form_error(form))
+                        mapping = form.save()
+                        messages.success(request, f'已更新台标映射：{mapping.channel_name}。')
+            except IntegrityError:
+                messages.error(request, '频道名与现有映射冲突，请刷新页面后重试。')
+            except ValueError as exc:
+                messages.error(request, str(exc))
+            return redirect(reverse('admin:logo-management') + '#logo-mappings')
         if request.POST.get('action') != 'download':
             site.require(request,'web.change_channel')
         try:
@@ -153,5 +233,15 @@ def center(site, request):
         **site.each_context(request),'title':'LOGO 管理','page':page,'query':query,'usage':usage,
         'total':len(rows),'used_count':sum(row['used'] for row in rows),
         'unused_count':sum(not row['used'] for row in rows),'plan':plan,'error':error,
+        'logo_mappings':list(LogoMapping.objects.order_by('channel_name','pk')[:500]),
         'pagination_query':params.urlencode()+'&' if params else '',
     })
+
+
+def _form_error(form):
+    messages = [
+        str(message)
+        for errors in form.errors.values()
+        for message in errors
+    ]
+    return '；'.join(messages) or '映射内容无效。'

@@ -324,12 +324,12 @@ class ChannelAdmin(admin.ModelAdmin):
 
 @admin.register(XmltvFeed, site=console_site)
 class XmltvFeedAdmin(admin.ModelAdmin):
-    list_display = ('name', 'enabled', 'schedule_display', 'channel_count', 'programme_count', 'last_updated', 'last_error')
-    list_filter = ('enabled',)
+    list_display = ('name', 'enabled', 'diyp_fallback_enabled', 'schedule_display', 'channel_count', 'programme_count', 'last_updated', 'last_error')
+    list_filter = ('enabled', 'diyp_fallback_enabled')
     search_fields = ('name',)
     readonly_fields = ('schedule_preview', 'channel_count', 'programme_count', 'last_updated', 'last_error')
     form = XmltvFeedForm
-    fields = ('name', 'url', 'github_acceleration_enabled', 'github_accelerators', 'enabled', 'schedule_mode', 'schedule_times', 'schedule_interval_value', 'schedule_interval_unit',
+    fields = ('name', 'url', 'user_agent', 'github_acceleration_enabled', 'github_accelerators', 'diyp_fallback_enabled', 'enabled', 'schedule_mode', 'schedule_times', 'schedule_interval_value', 'schedule_interval_unit',
               'schedule_preview', 'channel_count', 'programme_count', 'last_updated', 'last_error')
     actions = ('refresh_selected',)
 
@@ -390,11 +390,17 @@ class XmltvFeedAdmin(admin.ModelAdmin):
     def delete_model(self, request, obj):
         Channel_list.objects.filter(source='xmltv', out_channel_id__startswith=f'{obj.pk}:').update(is_alive=False)
         super().delete_model(request, obj)
+        from .xmltv import remove_history
+        remove_history(obj.pk)
 
     def delete_queryset(self, request, queryset):
-        for pk in queryset.values_list('pk', flat=True):
+        ids = list(queryset.values_list('pk', flat=True))
+        for pk in ids:
             Channel_list.objects.filter(source='xmltv', out_channel_id__startswith=f'{pk}:').update(is_alive=False)
         super().delete_queryset(request, queryset)
+        from .xmltv import remove_history
+        for pk in ids:
+            remove_history(pk)
 
     def save_model(self, request, obj, form, change):
         from django.db import transaction

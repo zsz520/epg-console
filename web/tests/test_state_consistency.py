@@ -1,7 +1,8 @@
 import datetime
 from pathlib import Path
+import sqlite3
 import tempfile
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.test import TestCase, override_settings
 from django.utils import timezone
@@ -193,3 +194,66 @@ class StateConsistencyTests(TestCase):
             self.assertFalse(list((Path(folder) / 'xmltv').glob(f'{feed.pk}-*')))
         feed.refresh_from_db()
         self.assertEqual(feed.snapshot, '')
+
+    def test_xmltv_refresh_builds_retention_history(self):
+        from web.xmltv import refresh_feed
+        feed = XmltvFeed.objects.create(
+            name='retained-xml',
+            url='https://example.test/retained.xml',
+            user_agent='Custom-EPG-Agent/1.0',
+        )
+        xml = (
+            f'<tv><channel id="one"><display-name>one</display-name>'
+            f'<display-name>One Alias</display-name></channel>'
+            f'<programme channel="one" start="{self.day:%Y%m%d}100000 +0800" '
+            f'stop="{self.day:%Y%m%d}110000 +0800">'
+            f'<title>retained show</title></programme></tv>'
+        ).encode()
+
+        def download(url, destination, **kwargs):
+            self.assertEqual(kwargs['user_agent'], 'Custom-EPG-Agent/1.0')
+            Path(destination).write_bytes(xml)
+            kwargs['validate']()
+
+        with tempfile.TemporaryDirectory() as folder, override_settings(
+            DATA_DIR=folder
+        ), patch('web.xmltv.download', side_effect=download):
+            result = refresh_feed(feed.pk)
+            history = Path(folder) / 'xmltv' / f'{feed.pk}-history.sqlite3'
+            self.assertTrue(history.is_file())
+            with sqlite3.connect(history) as db:
+                count = db.execute(
+                    'SELECT COUNT(*) FROM programmes'
+                ).fetchone()[0]
+                url = db.execute(
+                    "SELECT value FROM meta WHERE key='url'"
+                ).fetchone()[0]
+            self.assertEqual(count, 1)
+            self.assertEqual(url, feed.url)
+            self.assertEqual(result['status'], 'success')
+
+    def test_xmltv_download_sets_custom_or_default_user_agent(self):
+        from web.xmltv import DEFAULT_USER_AGENT, _download
+        session = MagicMock()
+        session.__enter__.return_value = session
+        session.headers = {}
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.iter_content.return_value = [b'<tv/>']
+        session.get.return_value = response
+        with tempfile.TemporaryDirectory() as folder, patch(
+            'web.xmltv.requests.Session', return_value=session
+        ):
+            destination = Path(folder) / 'feed.xml'
+            _download(
+                'https://example.test/feed.xml',
+                destination,
+                user_agent='Custom-EPG-Agent/2.0',
+            )
+            self.assertEqual(
+                session.headers['User-Agent'], 'Custom-EPG-Agent/2.0'
+            )
+            _download('https://example.test/feed.xml', destination)
+            self.assertEqual(
+                session.headers['User-Agent'], DEFAULT_USER_AGENT
+            )

@@ -854,6 +854,7 @@ def xmltv(request):
     feeds = XmltvFeed.objects.order_by('pk')
     from .runtime_config import get_config
     config = get_config()
+    local_options = options(config)
     results = []
     for feed in feeds:
         from urllib.parse import urlsplit
@@ -865,6 +866,8 @@ def xmltv(request):
             'id': feed.pk,
             'name': feed.name,
             'url_host': host,
+            'custom_user_agent': bool(feed.user_agent),
+            'diyp_fallback_enabled': feed.diyp_fallback_enabled,
             'enabled': feed.enabled,
             'github_acceleration_enabled': feed.github_acceleration_enabled,
             'github_accelerator_count': len([
@@ -886,6 +889,7 @@ def xmltv(request):
         'global_schedule_times': config.xmltv_schedule_times,
         'global_interval_seconds': config.xmltv_interval_seconds,
         'global_on_start': bool(config.xmltv_on_start),
+        'retention_days': local_options['xmltv_retain_days'],
         'count': len(results),
         'results': results,
     }

@@ -94,6 +94,14 @@ html[data-theme="dark"] .epg-app .eyebrow { color:var(--epg-muted)!important; }
 .epg-app .logo-filter,.epg-app .logo-actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:16px; }
 .epg-app .logo-filter input { width:min(380px,100%); }
 .epg-app .logo-table input[type=checkbox] { width:18px; height:18px; }
+.epg-app .logo-mapping-add,.epg-app .logo-mapping-row { display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; }
+.epg-app .logo-mapping-add { padding:12px; margin-bottom:14px; border:1px solid var(--epg-border); border-radius:10px; background:var(--epg-soft); }
+.epg-app .logo-mapping-add label,.epg-app .logo-mapping-row label { flex:1 1 230px; min-width:160px; display:grid; gap:6px; font-size:12px; color:var(--epg-muted); }
+.epg-app .logo-mapping-list { display:grid; gap:8px; }
+.epg-app .logo-mapping-row { align-items:center; padding:10px 0; border-top:1px solid var(--epg-border); }
+.epg-app .logo-mapping-row>span { flex:1 1 320px; display:grid; gap:4px; min-width:0; overflow-wrap:anywhere; }
+.epg-app .logo-mapping-row img { display:block; width:64px; height:44px; object-fit:contain; border:1px solid var(--epg-border); border-radius:8px; background:var(--epg-soft); }
+.epg-app .logo-mapping-preview { flex:0 0 64px; }
 .epg-app .quick-supplementary { margin:16px 0 100px; border:1px solid var(--epg-border); border-radius:12px; background:var(--epg-surface); }
 .epg-app .quick-supplementary summary { padding:14px 16px; cursor:pointer; font-weight:600; }
 .epg-app .quick-supplementary>.quick-fields { padding:0 16px 16px; }

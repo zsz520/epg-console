@@ -20,4 +20,11 @@ document.addEventListener('DOMContentLoaded',()=>{
     const text=event.submitter?.dataset.logoConfirm;
     if(text && !window.confirm(text))event.preventDefault();
   });
+  document.querySelectorAll('.logo-mapping-row').forEach(row=>{
+    row.addEventListener('submit',event=>{
+      if(event.submitter?.value==='mapping_delete' && !window.confirm('删除这个频道名与台标的映射？')){
+        event.preventDefault();
+      }
+    });
+  });
 });

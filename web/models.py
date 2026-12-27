@@ -252,8 +252,16 @@ class XmltvFeed(models.Model):
     SCHEDULE_MODES = [('inherit', '跟随全局 XMLTV 计划'), ('daily', '每天指定时间点'), ('interval', '每隔一段时间')]
     name = models.CharField('来源名称', max_length=80)
     url = models.URLField('XML / XML.GZ 地址', max_length=2000)
+    user_agent = models.CharField(
+        '自定义 User-Agent', max_length=500, blank=True, default='',
+        help_text='留空时使用内置浏览器 User-Agent。',
+    )
     github_acceleration_enabled = models.BooleanField('启用 GitHub 加速重试', default=False)
     github_accelerators = models.TextField('GitHub 加速地址', blank=True, default='')
+    diyp_fallback_enabled = models.BooleanField(
+        '用于 DIYP 节目单兜底', default=True,
+        help_text='本地频道没有节目时，允许按来源顺序查询此来源的保留库与快照；只影响节目单。',
+    )
     enabled = models.BooleanField('启用自动更新', default=True)
     schedule_mode = models.CharField('单独更新时间', max_length=10, choices=SCHEDULE_MODES, default='inherit')
     schedule_times = models.CharField('单独每天更新时间', max_length=1000, blank=True, default='')
@@ -284,6 +292,10 @@ class XmltvFeed(models.Model):
             valid_url = False
         if not valid_url:
             raise ValidationError({'url': '请填写 HTTP 或 HTTPS 文件地址。'})
+        if any(ord(char) < 32 or ord(char) == 127 for char in (self.user_agent or '')):
+            raise ValidationError({
+                'user_agent': 'User-Agent 不能包含换行或控制字符。'
+            })
         values = []
         for line_number, raw in enumerate((self.github_accelerators or '').splitlines(), 1):
             value = raw.strip()
@@ -365,8 +377,7 @@ class Epg(models.Model):
     def get_single_epg(self, channel, need_date):
         from .runtime_config import get_config
         from .options import options
-        from .programmes import project
-        from .text_processing import display_text
+        from .programmes import format_day
         config=get_config(); opts=options(config)
         query=Q(program_date=need_date)
         if config.split_midnight and need_date>datetime.date.min:
@@ -374,17 +385,13 @@ class Epg(models.Model):
             query |= Q(starttime__lt=midnight,endtime__gt=midnight)
             query |= Q(program_date=need_date-datetime.timedelta(days=1))
         records=self.objects.filter(channel_id=str(channel.pk)).filter(query).order_by('starttime','pk')
-        result=[]
-        for row in project([epg.to_dict() for epg in records],split=config.split_midnight,date=need_date,fill=config.fill_programme_gaps,channel_ids=[channel.pk]):
-            start,end=row['starttime'],row['endtime']
-            if row.get('title') == '精彩继续':
-                row['gap_filler'] = True
-            row.update(end_missing=end is None,end_next_day=bool(end and end.date()>start.date()),
-                starttime=start.strftime('%H:%M'),endtime=end.strftime('%H:%M') if end else '23:59',
-                title=display_text(row.get('title'),opts)+('' if row.get('gap_filler') else opts['title_suffix']),
-                descr=display_text(row.get('descr') or row.get('desc'),opts)+opts['description_suffix'])
-            result.append(row)
-        return result
+        return format_day(
+            [epg.to_dict() for epg in records],
+            need_date,
+            channel_id=channel.pk,
+            config=config,
+            opts=opts,
+        )
     def save_to_dbs(self, ret):
         from django.db import OperationalError
         success = 1
@@ -432,6 +439,33 @@ class Epg(models.Model):
                 program_date__lte=last_program_date,
             ).delete()
         return ret
+
+
+class LogoMapping(models.Model):
+    channel_name = models.CharField('映射频道名', max_length=100)
+    normalized_name = models.CharField(
+        '规范化频道名', max_length=100, unique=True, editable=False
+    )
+    logo_url = models.CharField('台标地址', max_length=400)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = '台标频道映射'
+        verbose_name_plural = '台标频道映射'
+        ordering = ['channel_name', 'pk']
+
+    def __str__(self):
+        return f'{self.channel_name} → {self.logo_url}'
+
+    def save(self, *args, **kwargs):
+        from .catalog import name_key
+        self.channel_name = (self.channel_name or '').strip()
+        self.logo_url = (self.logo_url or '').strip()
+        self.normalized_name = name_key(self.channel_name)
+        if not self.channel_name or not self.normalized_name:
+            raise ValueError('映射频道名不能为空。')
+        return super().save(*args, **kwargs)
 
 
 class Crawl_log(models.Model):

@@ -126,6 +126,43 @@ def project(records, split=None, date=None, strict=False, fill=None, channel_ids
     return sorted(result,key=lambda row:(row['starttime'],str(row.get('channel_id',''))))
 
 
+def format_day(records, date, *, channel_id=None, config=None, opts=None):
+    """Project raw records onto one day and format them for API/public output."""
+    if config is None:
+        from .runtime_config import get_config
+        config=get_config()
+    if opts is None:
+        from .options import options
+        opts=options(config)
+    from .text_processing import display_text
+    identifiers = (
+        [channel_id]
+        if channel_id is not None
+        else sorted({str(row.get('channel_id','')) for row in records if row.get('channel_id')})
+    )
+    result=[]
+    for row in project(
+        records,
+        split=config.split_midnight,
+        fill=config.fill_programme_gaps,
+        date=date,
+        channel_ids=identifiers,
+    ):
+        start,end=row['starttime'],row['endtime']
+        if row.get('title') == '精彩继续':
+            row['gap_filler'] = True
+        row.update(
+            end_missing=end is None,
+            end_next_day=bool(end and end.date()>start.date()),
+            starttime=start.strftime('%H:%M'),
+            endtime=end.strftime('%H:%M') if end else '23:59',
+            title=display_text(row.get('title'),opts)+('' if row.get('gap_filler') else opts['title_suffix']),
+            descr=display_text(row.get('descr') or row.get('desc'),opts)+opts['description_suffix'],
+        )
+        result.append(row)
+    return result
+
+
 def _visible_gap(start,end):
     # All public programme times are shown to the minute. Do not create a
     # placeholder whose two endpoints would both display as the same minute.

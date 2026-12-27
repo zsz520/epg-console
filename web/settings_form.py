@@ -54,6 +54,8 @@ SPECS=[
  ('diyp_info_url','DIYP 信息地址（url，留空为站点首页）','url',500,'接口访问控制'),
  ('diyp_enabled','启用 DIYP 接口','bool',None,'接口访问控制'),
  ('diyp_regex_enabled','DIYP 使用本频道正则匹配','bool',None,'接口访问控制'),
+ ('diyp_fuzzy_enabled','启用 DIYP 模糊匹配','bool',None,'接口访问控制'),
+ ('diyp_xmltv_fallback','DIYP 使用 XMLTV 节目单兜底','bool',None,'接口访问控制'),
  ('diyp_normalize_enabled','启用 DIYP 频道名称统一清理','bool',None,'DIYP 名称清理'),
  ('diyp_normalize_uppercase','将英文转为大写','bool',None,'DIYP 名称清理'),
  ('diyp_normalize_whitespace','移除名称中的空白字符','bool',None,'DIYP 名称清理'),
@@ -128,7 +130,8 @@ SPECS=[
  ('xmltv_download_mib','XMLTV 下载上限（MiB）',1,1024,'XMLTV 来源抓取'),('xmltv_expanded_mib','XMLTV 展开上限（MiB）',1,4096,'XMLTV 来源抓取'),
  ('xmltv_max_programmes','XMLTV 节目条数上限',100,10000000,'XMLTV 来源抓取'),('xmltv_download_seconds','XMLTV 文件下载总时限（秒）',5,3600,'XMLTV 来源抓取'),
  ('xmltv_connect_seconds','XMLTV 连接超时（秒）',1,120,'XMLTV 来源抓取'),('xmltv_read_seconds','XMLTV 读取超时（秒）',1,300,'XMLTV 来源抓取'),
- ('xmltv_snapshot_keep','每个文件保留的成功快照数',1,10,'XMLTV 来源抓取'),('xmltv_snapshot_grace_seconds','旧快照清理等待（秒）',60,86400,'XMLTV 来源抓取'),
+ ('xmltv_retain_days','XMLTV 节目数据保留天数',1,365,'XMLTV 来源抓取'),
+ ('xmltv_snapshot_keep','每个来源保留的原始成功快照数（回滚用）',1,10,'XMLTV 来源抓取'),('xmltv_snapshot_grace_seconds','旧快照清理等待（秒）',60,86400,'XMLTV 来源抓取'),
  ('site_name','网站名称','text',80,'网页与后台'),('admin_name','后台名称','text',80,'网页与后台'),
  ('public_base_url','站点公开地址（可留空）','url',2000,'站点侧栏与接口'),
  ('diyp_default_channel','DIYP 默认频道','channel',100,'站点侧栏与接口'),
@@ -320,6 +323,8 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['retry_delay_seconds'].help_text='同一来源连续尝试之间等待；默认 1 秒，0 表示立即重试。'
         self.fields['retain_days'].help_text='默认不清理；只有启用上方自动清理开关才删除过期节目。'
         self.fields['xmltv_download_seconds'].help_text='仅限制下载阶段；单个 XMLTV 来源的下载、解压与索引整体受下方单文件超时限制。'
+        self.fields['xmltv_retain_days'].help_text='默认 7 天，含当天。每次 XMLTV 更新后，过去日期在保留窗口内按日期合并，今天和未来日期由最新文件整体覆盖，并删除窗口之前的日期；DIYP 的 XMLTV 兜底查询会读取这些日期。原始 XML 快照仍按“成功快照数”滚动保留，避免重复占用磁盘。'
+        self.fields['xmltv_snapshot_keep'].help_text='仅用于回滚最近成功的原始 XMLTV 文件及索引，不代表节目可查询天数。'
         self.fields['catalog_bootstrap_new_sources'].help_text='默认开启。重启后发现 data/sources 中没有目录的新来源，自动排队抓取；独立于定时总开关和来源范围，不会自动新增实际频道。'
         self.fields['catalog_retry_failed_on_restart'].help_text='配合新来源首次抓取；开启后，首次抓取失败的来源下次重启再尝试，已有目录的来源不重复抓取。'
         self.fields['catalog_refresh_on_restart'].help_text='需要开启自动抓取频道列表。每次重启刷新选定范围；已有目录抓取任务排队或执行时，不重复提交整批任务。'
@@ -343,6 +348,8 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['diyp_pretty_json'].help_text='默认缩进显示并直接输出中文，保持 application/json 和原节目字段；关闭后使用紧凑 JSON。'
         self.fields['diyp_info_url'].help_text='仅控制 DIYP 返回的 url 信息字段；不是节目来源接口，也不会向此地址发起请求。'
         self.fields['diyp_regex_enabled'].help_text='默认开启。精确名称 / ID 优先；未命中时，以原始 ch 查询各启用频道的“本频道正则”（忽略大小写）。多频道同时命中时返回冲突，不任意选台；未命中再走原名称清理。'
+        self.fields['diyp_fuzzy_enabled'].help_text='默认开启。精确匹配、频道正则和清理后精确匹配均未命中时，节目单按“数据库频道名以查询名开头（较短优先）→查询名包含数据库频道名（较长优先）”匹配；台标映射、台标库和 XMLTV 台标目录按双向包含匹配。关闭后只接受精确、正则及清理后的精确名称。'
+        self.fields['diyp_xmltv_fallback'].help_text='默认开启。本地频道没有可用节目时，按来源创建顺序查询启用了“用于 DIYP 兜底”的 XMLTV 保留库与当前快照。关闭后 DIYP 只读取本地频道节目。'
         self.fields['diyp_normalize_enabled'].help_text='只用于 DIYP 在精确匹配和频道正则均未命中后的查找；不修改数据库名称、来源 ID、网页搜索、Web API 或 XML。关闭后，下方清理和别名表均不执行。'
         self.fields['diyp_normalize_remove_terms'].help_text='按普通文字匹配，忽略大小写，较长词优先；不是正则。例如每行填写“高清”“HD”“频道”。清空表示不移除任何词。'
         self.fields['diyp_normalize_replacements'].help_text='普通文字按行顺序替换，忽略大小写，例如 BTV=>北京、央视综合=>CCTV1。右侧留空表示删除；反斜杠按普通文字处理。清空表示不替换。'
@@ -377,7 +384,7 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['quality_check'].help_text='默认关闭。检查有足够旧节目的日期，数量骤减或空缺过长时保留旧节目并记录失败项。判断在入库前执行，原始节目参与比较。'
         self.fields['auto_backup'].help_text='包含数据库、账号、设置、自定义来源、XMLTV 快照和导出文件。通过后台串行任务执行；保存后按下一个时间点执行。'
         self.fields['auto_cleanup'].help_text='默认关闭。每日清理已完成任务的旧日志、过期预览缓存和超出保留份数的备份；不删频道、节目、自定义来源、XMLTV 快照。可先到维护中心预览。'
-        advanced={'catalog_retry_delay_seconds','retry_delay_seconds','quality_min_percent','quality_min_old_count','quality_gap_minutes','backup_hour','backup_keep','cleanup_log_days','cleanup_cache_days','xmltv_download_mib','xmltv_expanded_mib','xmltv_max_programmes','xmltv_download_seconds','xmltv_connect_seconds','xmltv_read_seconds','xmltv_snapshot_keep','xmltv_snapshot_grace_seconds','task_log_bytes','preview_error_cache_seconds','preview_rows','preview_concurrency'}
+        advanced={'catalog_retry_delay_seconds','retry_delay_seconds','quality_min_percent','quality_min_old_count','quality_gap_minutes','backup_hour','backup_keep','cleanup_log_days','cleanup_cache_days','xmltv_download_mib','xmltv_expanded_mib','xmltv_max_programmes','xmltv_download_seconds','xmltv_connect_seconds','xmltv_read_seconds','xmltv_retain_days','xmltv_snapshot_keep','xmltv_snapshot_grace_seconds','task_log_bytes','preview_error_cache_seconds','preview_rows','preview_concurrency'}
         for key,field in self.fields.items():
             field.is_advanced = key in advanced
             field.is_toggle = isinstance(field, forms.BooleanField)
@@ -402,7 +409,7 @@ class SettingsForm(RuntimeConfigForm):
             data['fill_programme_gaps']=self.instance.fill_programme_gaps
         for key,_,kind,_,_ in SPECS:
             new_option=key.startswith('catalog_')
-            preserve_new=(new_option and not modern) or (key.startswith('public_') and not public_modern) or (key in CUSTOM_OPTIONS and self.data.get('_settings_version') not in ('4','5','6','7','8')) or (key in ('diyp_enabled','web_api_enabled') and self.data.get('_settings_version') not in ('5','6','7','8')) or (key=='diyp_regex_enabled' and self.data.get('_settings_version') not in ('6','7','8')) or (key.startswith('diyp_normalize_') and self.data.get('_settings_version') not in ('7','8')) or (key in ('access_log_enabled','diyp_pretty_json','diyp_info_url') and self.data.get('_settings_version')!='8')
+            preserve_new=(new_option and not modern) or (key.startswith('public_') and not public_modern) or (key in CUSTOM_OPTIONS and self.data.get('_settings_version') not in ('4','5','6','7','8')) or (key in ('diyp_enabled','web_api_enabled') and self.data.get('_settings_version') not in ('5','6','7','8')) or (key=='diyp_regex_enabled' and self.data.get('_settings_version') not in ('6','7','8')) or (key=='diyp_fuzzy_enabled' and self.data.get('_diyp_fuzzy_version')!='1') or (key=='diyp_xmltv_fallback' and self.data.get('_diyp_fallback_version')!='1') or (key=='xmltv_retain_days' and self.data.get('_xmltv_retention_version')!='1') or (key.startswith('diyp_normalize_') and self.data.get('_settings_version') not in ('7','8')) or (key in ('access_log_enabled','diyp_pretty_json','diyp_info_url') and self.data.get('_settings_version')!='8')
             preserve_new = preserve_new or (key in ACCESS_OPTIONS and key not in self.data and self.data.get('_access_settings_version') != '1')
             preserve_new = preserve_new or (key in PUBLIC_CONTENT_OPTIONS and self.data.get('_public_content_version') != '1')
             preserve_new = preserve_new or (key == 'public_show_source' and self.data.get('_public_source_version') != '1')

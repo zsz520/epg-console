@@ -3,6 +3,7 @@ import base64
 from contextlib import closing
 import datetime
 import fcntl
+from functools import lru_cache
 import gzip
 import json
 import os
@@ -12,6 +13,7 @@ import shutil
 import sqlite3
 import tempfile
 import time
+from types import MappingProxyType
 import uuid
 import zlib
 import xml.etree.ElementTree as ET
@@ -26,6 +28,11 @@ from .models import Channel_list, XmltvFeed
 
 MAX_DOWNLOAD = 100 * 1024 * 1024
 MAX_XML = 512 * 1024 * 1024
+DEFAULT_USER_AGENT = (
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+    'AppleWebKit/537.36 (KHTML, like Gecko) '
+    'Chrome/120.0.0.0 Safari/537.36'
+)
 
 
 def identifier(feed_id, channel_id):
@@ -65,7 +72,7 @@ class InvalidCandidate(ValueError):
     pass
 
 
-def download(url, destination, *, accelerators='', validate=None):
+def download(url, destination, *, accelerators='', validate=None, user_agent=''):
     from crawl.source_env import scope
     from crawl.proxy_transport import only_proxy,failure_reason
     from urllib.parse import urlsplit
@@ -89,17 +96,17 @@ def download(url, destination, *, accelerators='', validate=None):
         urls = candidates(url, accelerators)
         proxies = snapshot['proxies']
         if len(urls) == 1 and not proxies and validate is None:
-            return _download(url, destination)
+            return _download(url, destination, user_agent=user_agent)
         errors = []
         for url_index, candidate in enumerate(urls):
             proxy_attempts = range(len(proxies)) if proxies else (None,)
             for proxy_index in proxy_attempts:
                 try:
                     if proxy_index is None:
-                        _download(candidate, destination)
+                        _download(candidate, destination, user_agent=user_agent)
                     else:
                         with only_proxy(proxy_index):
-                            _download(candidate, destination)
+                            _download(candidate, destination, user_agent=user_agent)
                     if validate:
                         validate()
                     return
@@ -113,7 +120,7 @@ def download(url, destination, *, accelerators='', validate=None):
         raise DownloadAttemptsFailed(f'共 {len(errors)} 次尝试均失败（'+'；'.join(shown)+'）')
 
 
-def _download(url, destination):
+def _download(url, destination, *, user_agent=''):
     from .runtime_config import get_config
     from .options import options
     config=get_config(); opts=options(config)
@@ -121,6 +128,10 @@ def _download(url, destination):
     deadline = time.monotonic() + opts['xmltv_download_seconds']
     session = requests.Session()
     session.max_redirects = 5
+    user_agent = (user_agent or '').strip()
+    if any(ord(char) < 32 or ord(char) == 127 for char in user_agent):
+        raise ValueError('User-Agent 不能包含换行或控制字符。')
+    session.headers['User-Agent'] = user_agent or DEFAULT_USER_AGENT
     with session, session.get(url, stream=True, timeout=(opts['xmltv_connect_seconds'],opts['xmltv_read_seconds'])) as response:
         response.raise_for_status()
         total = 0
@@ -201,8 +212,11 @@ def build_index(xml_file, database, feed_id):
     limit=options()['xmltv_max_programmes']
     count = skipped = 0
     with closing(sqlite3.connect(database)) as db:
-        db.executescript('CREATE TABLE channels (id TEXT PRIMARY KEY, name TEXT, logo TEXT, category TEXT);'
-            'CREATE TABLE programmes (channel TEXT, date TEXT, start TEXT, stop TEXT, title TEXT, description TEXT);')
+        db.executescript(
+            'CREATE TABLE channels (id TEXT PRIMARY KEY, name TEXT, logo TEXT, category TEXT);'
+            'CREATE TABLE channel_names (channel TEXT, name TEXT, normalized TEXT);'
+            'CREATE TABLE programmes (channel TEXT, date TEXT, start TEXT, stop TEXT, title TEXT, description TEXT);'
+        )
         root = None
         for event, element in ET.iterparse(xml_file, events=('start', 'end')):
             if root is None:
@@ -213,13 +227,26 @@ def build_index(xml_file, database, feed_id):
                 continue
             if element.tag == 'channel':
                 key = (element.get('id') or '').strip()
-                name = (element.findtext('display-name') or key).strip()
+                display_names = []
+                for node in element.findall('display-name'):
+                    value = (node.text or '').strip()
+                    if value and value not in display_names:
+                        display_names.append(value)
+                name = display_names[0] if display_names else key
                 if not key or not name or len(name) > 160:
                     raise ValueError('XMLTV 频道名称或 ID 无效。')
                 identifier(feed_id, key)
                 icon = element.find('icon')
                 db.execute('INSERT OR REPLACE INTO channels VALUES (?,?,?,?)',
                     (key, name, (icon.get('src', '') if icon is not None else '')[:500], (element.findtext('category') or '其他')[:100]))
+                for alias in display_names or [name]:
+                    alias = alias[:160]
+                    normalized = name_key(alias)
+                    if normalized:
+                        db.execute(
+                            'INSERT INTO channel_names VALUES (?,?,?)',
+                            (key, alias, normalized),
+                        )
             else:
                 try:
                     start = parse_time(element.get('start'))
@@ -241,9 +268,163 @@ def build_index(xml_file, database, feed_id):
         matched = db.execute('SELECT COUNT(*) FROM programmes p JOIN channels c ON c.id=p.channel').fetchone()[0]
         if not channel_count or not matched:
             raise ValueError('XMLTV 没有有效频道与对应节目，保留原快照。')
-        db.executescript('CREATE INDEX programme_channel_date ON programmes(channel,date,start);')
+        db.executescript(
+            'CREATE INDEX programme_channel_date ON programmes(channel,date,start);'
+            'CREATE INDEX channel_names_lookup ON channel_names(normalized,channel);'
+        )
         db.commit()
     return channel_count, count, skipped
+
+
+def history_path(feed_id):
+    return directory() / f'{int(feed_id)}-history.sqlite3'
+
+
+def remove_history(feed_id):
+    try:
+        history_path(feed_id).unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _prepare_history(destination, existing, url):
+    destination.unlink(missing_ok=True)
+    seed = False
+    if existing.is_file():
+        try:
+            with _sqlite_readonly(existing) as source, closing(
+                sqlite3.connect(destination)
+            ) as target:
+                source.backup(target)
+                target.execute('PRAGMA journal_mode=DELETE')
+                target.commit()
+            with _sqlite_readonly(destination) as db:
+                row = db.execute(
+                    "SELECT value FROM meta WHERE key='url'"
+                ).fetchone()
+            seed = bool(row and row[0] == url)
+        except sqlite3.Error:
+            destination.unlink(missing_ok=True)
+            seed = False
+    if not seed:
+        destination.unlink(missing_ok=True)
+    with closing(sqlite3.connect(destination)) as db:
+        db.executescript(
+            'CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);'
+            'CREATE TABLE IF NOT EXISTS channels '
+            '(id TEXT PRIMARY KEY, name TEXT, logo TEXT, category TEXT);'
+            'CREATE TABLE IF NOT EXISTS channel_names '
+            '(channel TEXT, name TEXT, normalized TEXT);'
+            'CREATE TABLE IF NOT EXISTS programmes '
+            '(channel TEXT, date TEXT, start TEXT, stop TEXT, title TEXT, description TEXT);'
+            'CREATE UNIQUE INDEX IF NOT EXISTS channel_names_unique '
+            'ON channel_names(channel,name);'
+            'CREATE INDEX IF NOT EXISTS channel_names_lookup '
+            'ON channel_names(normalized,channel);'
+            'CREATE INDEX IF NOT EXISTS programme_channel_date '
+            'ON programmes(channel,date,start);'
+            'CREATE INDEX IF NOT EXISTS programme_date ON programmes(date);'
+        )
+        db.commit()
+    return seed
+
+
+def build_history(feed_id, url, incoming_database, retain_days, destination):
+    """Merge a downloaded XMLTV index into a per-source daily retention cache."""
+    incoming = Path(incoming_database).resolve()
+    destination = Path(destination)
+    _prepare_history(destination, history_path(feed_id), url)
+    retain_days = max(1, min(365, int(retain_days)))
+    today = timezone.localdate()
+    cutoff = (
+        today - datetime.timedelta(days=retain_days - 1)
+    ).isoformat()
+    today_text = today.isoformat()
+    with closing(sqlite3.connect(destination)) as db:
+        db.execute('PRAGMA foreign_keys=OFF')
+        db.execute('ATTACH DATABASE ? AS incoming', (str(incoming),))
+        try:
+            tables = {
+                row[0]
+                for row in db.execute(
+                    "SELECT name FROM incoming.sqlite_master WHERE type='table'"
+                )
+            }
+            with db:
+                db.execute(
+                    'INSERT OR REPLACE INTO main.channels '
+                    'SELECT id,name,logo,category FROM incoming.channels'
+                )
+                db.execute(
+                    'DELETE FROM main.channel_names WHERE channel IN '
+                    '(SELECT id FROM incoming.channels)'
+                )
+                if 'channel_names' in tables:
+                    db.execute(
+                        'INSERT OR IGNORE INTO main.channel_names '
+                        'SELECT channel,name,normalized FROM incoming.channel_names'
+                    )
+                else:
+                    db.executemany(
+                        'INSERT OR IGNORE INTO main.channel_names VALUES (?,?,?)',
+                        [
+                            (channel_id, name, name_key(name))
+                            for channel_id, name in db.execute(
+                                'SELECT id,name FROM incoming.channels'
+                            )
+                        ],
+                    )
+                db.execute(
+                    'CREATE TEMP TABLE incoming_programme_days '
+                    '(channel TEXT, date TEXT, PRIMARY KEY(channel,date))'
+                )
+                db.execute(
+                    'INSERT OR IGNORE INTO incoming_programme_days '
+                    'SELECT DISTINCT channel,date FROM incoming.programmes'
+                )
+                # The newest snapshot is authoritative for today and every
+                # future date. Past dates remain cumulative within retention.
+                db.execute(
+                    'DELETE FROM main.programmes WHERE date>=?',
+                    (today_text,),
+                )
+                db.execute(
+                    'DELETE FROM main.programmes WHERE EXISTS ('
+                    'SELECT 1 FROM incoming_programme_days AS source '
+                    'WHERE source.channel=main.programmes.channel '
+                    'AND source.date=main.programmes.date '
+                    'AND source.date<?)',
+                    (today_text,),
+                )
+                db.execute(
+                    'INSERT INTO main.programmes '
+                    '(channel,date,start,stop,title,description) '
+                    'SELECT channel,date,start,stop,title,description '
+                    'FROM incoming.programmes WHERE date>=?',
+                    (cutoff,),
+                )
+                db.execute(
+                    'DELETE FROM main.programmes WHERE date<?', (cutoff,)
+                )
+                db.execute(
+                    'DELETE FROM main.channel_names WHERE channel NOT IN '
+                    '(SELECT DISTINCT channel FROM main.programmes)'
+                )
+                db.execute(
+                    'DELETE FROM main.channels WHERE id NOT IN '
+                    '(SELECT DISTINCT channel FROM main.programmes)'
+                )
+                db.executemany(
+                    'INSERT OR REPLACE INTO main.meta(key,value) VALUES (?,?)',
+                    [
+                        ('url', url),
+                        ('retain_days', str(retain_days)),
+                        ('updated_at', timezone.now().isoformat()),
+                    ],
+                )
+        finally:
+            db.execute('DETACH DATABASE incoming')
+            db.commit()
 
 
 def refresh_feed(pk):
@@ -251,6 +432,7 @@ def refresh_feed(pk):
     from .observability import observe
     from .options import options
     opts=options()
+    retain_days=opts['xmltv_retain_days']
     root = directory()
     with open(root / f'{pk}.lock', 'a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -282,9 +464,18 @@ def refresh_feed(pk):
                         raise
                 download(feed.url, work / 'source.download',
                          accelerators=feed.github_accelerators if feed.github_acceleration_enabled else '',
+                         user_agent=feed.user_agent,
                          validate=validate_candidate)
                 channels, programmes, skipped = indexed
                 os.remove(work / 'source.download')
+                phase = '合并 XMLTV 保留数据'
+                build_history(
+                    pk,
+                    feed.url,
+                    work / 'index.sqlite3',
+                    retain_days,
+                    work / 'history.sqlite3',
+                )
                 generation = f'{pk}-{uuid.uuid4().hex}'
                 target = root / generation
                 phase = '发布本地快照'
@@ -293,7 +484,8 @@ def refresh_feed(pk):
                     phase = '同步频道目录'
                     with closing(sqlite3.connect(target / 'index.sqlite3')) as db, transaction.atomic():
                         current = XmltvFeed.objects.select_for_update().get(pk=pk)
-                        if (current.url != feed.url or current.github_accelerators != feed.github_accelerators
+                        if (current.url != feed.url or current.user_agent != feed.user_agent
+                                or current.github_accelerators != feed.github_accelerators
                                 or current.github_acceleration_enabled != feed.github_acceleration_enabled or not current.enabled):
                             raise ValueError('来源配置已变更，请重新更新。')
                         existing = {
@@ -344,6 +536,10 @@ def refresh_feed(pk):
                         current.last_error = ''
                         current.channel_count, current.programme_count = channels, programmes
                         current.save(update_fields=['snapshot','last_updated','last_error','channel_count','programme_count'])
+                        os.replace(
+                            target / 'history.sqlite3',
+                            history_path(pk),
+                        )
                 except Exception:
                     shutil.rmtree(target)
                     raise
@@ -369,13 +565,250 @@ def source_name(value):
         return 'XMLTV 文件'
 
 
+def _snapshot_database(feed):
+    if not re.fullmatch(rf'{feed.pk}-[a-f0-9]{{32}}', feed.snapshot):
+        raise ValueError('请先更新 XMLTV 来源。')
+    root = directory().resolve()
+    database = (root / feed.snapshot / 'index.sqlite3').resolve()
+    if root not in database.parents or not database.is_file():
+        raise ValueError('XMLTV 本地快照不存在，请先更新来源。')
+    return database
+
+
+def _sqlite_readonly(database):
+    return closing(sqlite3.connect(database.resolve().as_uri() + '?mode=ro', uri=True))
+
+
+@lru_cache(maxsize=128)
+def _snapshot_channel_index(index_file, stamp):
+    del stamp
+    database = Path(index_file)
+    values = {}
+    with _sqlite_readonly(database) as db:
+        tables = {
+            row[0]
+            for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        primary = {
+            str(channel_id): (str(name), str(logo or ''))
+            for channel_id, name, logo in db.execute(
+                'SELECT id,name,logo FROM channels'
+            )
+        }
+        alias_rows = []
+        if 'channel_names' in tables:
+            alias_rows = list(db.execute(
+                'SELECT channel,name FROM channel_names ORDER BY channel,name'
+            ))
+        for channel_id, (name, logo) in primary.items():
+            values.setdefault(name_key(name), []).append(
+                (channel_id, name, name, logo)
+            )
+        for channel_id, alias in alias_rows:
+            item = primary.get(str(channel_id))
+            if item is None:
+                continue
+            name, logo = item
+            key = name_key(alias)
+            if not key:
+                continue
+            entry = (str(channel_id), name, str(alias), logo)
+            bucket = values.setdefault(key, [])
+            if entry not in bucket:
+                bucket.append(entry)
+    return MappingProxyType({
+        key: tuple(bucket)
+        for key, bucket in values.items()
+    })
+
+
+def _fallback_records(db, channel_id, day):
+    dates = [
+        (day + datetime.timedelta(days=offset)).isoformat()
+        for offset in (-1, 0, 1)
+    ]
+    rows = list(db.execute(
+        'SELECT start,stop,title,description FROM programmes '
+        'WHERE channel=? AND date IN (?,?,?) ORDER BY start',
+        (channel_id, *dates),
+    ))
+    records = []
+    for start, stop, title, description in rows:
+        try:
+            start_at = datetime.datetime.fromisoformat(start)
+            end_at = datetime.datetime.fromisoformat(stop) if stop else None
+        except (TypeError, ValueError):
+            continue
+        records.append({
+            'channel_id': 'xmltv-fallback',
+            'starttime': start_at,
+            'endtime': end_at,
+            'title': title,
+            'descr': description or '',
+            'program_date': start_at.date(),
+            'source': 'xmltv',
+        })
+    return records
+
+
+def _fallback_candidate(
+    database, feed, entry, day, config, opts, midnight, next_midnight
+):
+    channel_id, display_name, _alias, logo = entry
+    with _sqlite_readonly(database) as db:
+        records = _fallback_records(db, channel_id, day)
+    if not records:
+        return None
+    from .programmes import format_day, prepare
+    prepared = prepare(records)
+    covers_day = any(
+        row['starttime'] < next_midnight
+        and (
+            row.get('endtime') is None
+            or row['endtime'] > midnight
+        )
+        for row in prepared
+    )
+    if not covers_day:
+        return None
+    output = format_day(
+        prepared,
+        day,
+        channel_id='xmltv-fallback',
+        config=config,
+        opts=opts,
+    )
+    if not output:
+        return None
+    return {
+        'feed_id': feed.pk,
+        'channel_id': channel_id,
+        'channel_name': display_name,
+        'logo': logo,
+        'records': output,
+    }
+
+
+def _fallback_database(feed):
+    history = history_path(feed.pk)
+    if history.is_file():
+        try:
+            with _sqlite_readonly(history) as db:
+                row = db.execute(
+                    "SELECT value FROM meta WHERE key='url'"
+                ).fetchone()
+            if row and row[0] == feed.url:
+                return history.resolve()
+        except sqlite3.Error:
+            pass
+    return _snapshot_database(feed)
+
+
+def fallback_programmes(channel_names, day, *, fuzzy=True):
+    """Resolve a day's programmes from the first matching XMLTV source.
+
+    Name candidates are tried in order across sources with
+    ``diyp_fallback_enabled`` enabled, whether or not their automatic update
+    schedule is enabled. This is a read-only fallback for DIYP requests and
+    never writes into the main EPG table.
+    """
+    from .options import options
+    from .runtime_config import get_config
+
+    keys = []
+    for name in channel_names:
+        key = name_key(name)
+        if key and key not in keys:
+            keys.append(key)
+    if not keys:
+        return None
+    feeds = list(
+        XmltvFeed.objects.filter(diyp_fallback_enabled=True)
+        .exclude(snapshot='')
+        .order_by('pk')
+    )
+    if not feeds:
+        return None
+    config = get_config()
+    opts = options(config)
+    midnight = timezone.make_aware(
+        datetime.datetime.combine(day, datetime.time.min)
+    )
+    next_midnight = midnight + datetime.timedelta(days=1)
+    indexed = []
+    for feed in feeds:
+        try:
+            database = _fallback_database(feed)
+            stamp = database.stat().st_mtime_ns
+            index = _snapshot_channel_index(str(database), stamp)
+            indexed.append((feed, database, index))
+        except (OSError, sqlite3.Error, ValueError):
+            continue
+
+    # Exact matches across every XMLTV source take precedence over fuzzy ones.
+    for key in keys:
+        for feed, database, index in indexed:
+            matches = sorted(
+                index.get(key, ()),
+                key=lambda item: (
+                    0 if name_key(item[2]) == key else 1,
+                    0 if name_key(item[1]) == key else 1,
+                    item[0],
+                ),
+            )
+            for entry in matches:
+                result = _fallback_candidate(
+                    database, feed, entry, day, config, opts,
+                    midnight, next_midnight,
+                )
+                if result:
+                    return result
+
+    if not fuzzy:
+        return None
+
+    # Follow iptv-tool's ordering: database names beginning with the query
+    # (shortest first), then database names contained in the query (longest
+    # first). Untrusted snapshot contents were already parsed and capped.
+    for query_key in keys:
+        forward = []
+        reverse = []
+        for feed_rank, (feed, database, index) in enumerate(indexed):
+            for db_key, entries in index.items():
+                if not db_key or db_key == query_key:
+                    continue
+                if db_key.startswith(query_key):
+                    forward.append((len(db_key), feed_rank, feed, database, entries))
+                elif query_key.find(db_key) >= 0:
+                    reverse.append((-len(db_key), feed_rank, feed, database, entries))
+        seen = set()
+        for _length, _feed_rank, feed, database, entries in (
+            sorted(forward, key=lambda item: (item[0], item[1]))
+            + sorted(reverse, key=lambda item: (item[0], item[1]))
+        ):
+            for entry in entries:
+                identity = (feed.pk, entry[0])
+                if identity in seen:
+                    continue
+                seen.add(identity)
+                result = _fallback_candidate(
+                    database, feed, entry, day, config, opts,
+                    midnight, next_midnight,
+                )
+                if result:
+                    return result
+                if len(seen) >= 200:
+                    break
+            if len(seen) >= 200:
+                break
+    return None
+
+
 def get_programmes(channel, value, date):
     pk, external_id = split_identifier(value)
     feed = XmltvFeed.objects.get(pk=pk, enabled=True)
-    if not re.fullmatch(rf'{pk}-[a-f0-9]{{32}}', feed.snapshot):
-        raise ValueError('请先更新 XMLTV 来源。')
-    database = directory() / feed.snapshot / 'index.sqlite3'
-    with closing(sqlite3.connect(f'file:{database}?mode=ro', uri=True)) as db:
+    database = _snapshot_database(feed)
+    with _sqlite_readonly(database) as db:
         if not db.execute('SELECT 1 FROM channels WHERE id=?', (external_id,)).fetchone():
             raise ValueError('XMLTV 频道 ID 无效：当前快照未包含此频道，请检查来源目录。')
         records = list(db.execute('SELECT start,stop,title,description FROM programmes WHERE channel=? AND date=? ORDER BY start', (external_id, date.isoformat())))

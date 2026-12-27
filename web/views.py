@@ -146,45 +146,44 @@ def diyp(request):
     # Preserve a literal '+' in names such as CCTV5+, as well as encoded %2B.
     params = parse_qs(request.META.get('QUERY_STRING', '').replace('+', '%2B'), keep_blank_values=True)
     original = params.get('ch', [''])[0].strip() or opts['diyp_default_channel']
-    name = original
-    channels = Channel.objects.all()
-    channel = exact_channel(channels, name)
-    if channel is None and opts['diyp_regex_enabled']:
-        from .channel_regex import lookup
-        try:
-            matches = lookup(name)
-        except ValueError as exc:
-            return respond({'error': str(exc)}, status=400)
-        except RuntimeError as exc:
-            return respond({'error': str(exc)}, status=503)
-        if len(matches) > 1:
-            return respond({'error': '频道名称命中多个正则，请使用精确 tvg-name / tvg-id 或调整规则。'}, status=409)
-        if matches:
-            channel = channels.filter(pk=matches[0], ineed=1, has_epg=1).first()
-    if channel is None:
-        name = standardize_channel_name(original, opts)
-        if name != original:
-            channel = exact_channel(channels, name)
-    records = Epg.get_single_epg(Epg, channel, day) if channel else []
-    data = [{'start': row['starttime'], 'end': row['endtime'], 'title': row['title'], 'desc': row['descr']}
-            for row in records]
-
-    from urllib.parse import urljoin
+    name = standardize_channel_name(original, opts)
     from .logo_views import base_url
-    from .logos import validate_url
     try:
         base = base_url(request) + '/'
     except ValueError:
         base = request.build_absolute_uri('/')
-    icon = ''
-    if channel and channel.logo:
-        try:
-            icon = validate_url(urljoin(base, channel.logo))
-        except ValueError:
-            pass
+    from .diyp_matching import ChannelAmbiguous, resolve as resolve_diyp
+    try:
+        resolved = resolve_diyp(
+            original,
+            name,
+            day,
+            base=base,
+            opts=opts,
+        )
+    except ChannelAmbiguous as exc:
+        return respond({'error': str(exc)}, status=409)
+    except ValueError as exc:
+        return respond({'error': str(exc)}, status=400)
+    except RuntimeError as exc:
+        return respond({'error': str(exc)}, status=503)
+    data = [
+        {
+            'start': row['starttime'],
+            'end': row['endtime'],
+            'title': row['title'],
+            'desc': row['descr'],
+        }
+        for row in resolved['records']
+    ]
     return respond({
-        'tvg_name': original, 'tvg_date': raw_date, 'channel_name': channel.name if channel else name,
-        'date': day.isoformat(), 'url': opts['diyp_info_url'] or base, 'icon': icon, 'epg_data': data,
+        'tvg_name': original,
+        'tvg_date': raw_date,
+        'channel_name': resolved['channel_name'],
+        'date': day.isoformat(),
+        'url': opts['diyp_info_url'] or base,
+        'icon': resolved['icon'],
+        'epg_data': data,
     })
 
 
