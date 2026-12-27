@@ -285,6 +285,8 @@ def history_path(feed_id):
 
 
 def remove_history(feed_id):
+    if not feed_id:
+        return
     try:
         history_path(feed_id).unlink(missing_ok=True)
     except OSError:

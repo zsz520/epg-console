@@ -361,10 +361,11 @@ class XmltvFeedAdmin(PaginationAdminMixin, admin.ModelAdmin):
         return form
 
     def delete_model(self, request, obj):
+        feed_id = obj.pk
         Channel_list.objects.filter(source='xmltv', out_channel_id__startswith=f'{obj.pk}:').update(is_alive=False)
         super().delete_model(request, obj)
         from .xmltv import remove_history
-        remove_history(obj.pk)
+        remove_history(feed_id)
 
     def delete_queryset(self, request, queryset):
         ids = list(queryset.values_list('pk', flat=True))
