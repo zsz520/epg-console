@@ -135,15 +135,16 @@ def evaluate(now=None):
         enqueue('notify',params={'notification_outbox':True})
 
 
-def queue_test(user):
+def queue_test(user, *, actor=''):
     opts=options()
     if not opts['notification_webhook_url']:raise ValidationError('请先在设置中心保存 Webhook 地址。')
     with write_transaction():
         if AlertEvent.objects.filter(phase='test',created_at__gte=timezone.now()-datetime.timedelta(minutes=1)).exists():
             raise ValidationError('每分钟最多提交一次测试通知。')
         state,_=AlertState.objects.get_or_create(key='test')
+        submitter = user.get_username() if user is not None else (actor or 'AI 管理 API')
         event=AlertEvent.objects.create(state=state,unique_key='test:'+uuid.uuid4().hex,phase='test',
-                                        message=f'EPG 控制台测试通知，由管理员 {user.get_username()} 提交。')
+                                        message=f'EPG 控制台测试通知，由 {submitter} 提交。')
         from .tasks import enqueue
         transaction.on_commit(lambda:enqueue('notify',user=user,params={'notification_outbox':True}),robust=True)
     return event

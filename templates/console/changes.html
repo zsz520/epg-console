@@ -20,7 +20,7 @@
       <tr>
         <td class="workspace-name"><strong>{{ row.operation_label }}</strong><small>记录 #{{ row.pk }}</small></td>
         <td data-label="时间">{{ row.created_at|date:'Y-m-d H:i:s' }}</td>
-        <td data-label="操作人">{{ row.user|default:'账号已删除' }}</td>
+        <td data-label="操作人">{{ row.operator_label }}</td>
         <td data-label="涉及对象">{{ row.entries|length }} 项</td>
         <td data-label="状态">{% if row.undone_at %}<span class="badge neutral">已撤销</span>{% else %}<span class="badge success">已记录</span>{% endif %}</td>
         <td data-label="详情">{% if row.can_view %}<a href="{% url 'admin:change-detail' row.pk %}">查看详情 {% include 'partials/icon.html' with name='chevron-right' %}</a>{% else %}无查看权限{% endif %}</td>

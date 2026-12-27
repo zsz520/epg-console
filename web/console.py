@@ -63,8 +63,13 @@ class ConsoleSite(AdminSite):
                         if model['object_name']=='SourceEnvironmentWorkspace')
                     app['models'].insert(position,{'name':'LOGO 管理','object_name':'LogoWorkspace','perms':{'view':True},
                         'admin_url':'/admin/logos/','add_url':None,'view_only':True})
-                position=next((i+1 for i,model in enumerate(app['models']) if model['object_name']=='LogoWorkspace'),
-                              next(i+1 for i,model in enumerate(app['models']) if model['object_name']=='SourceEnvironmentWorkspace'))
+                    position+=1
+                    app['models'].insert(position,{'name':'别名管理','object_name':'AliasWorkspace','perms':{'view':True},
+                        'admin_url':'/admin/channel-aliases/','add_url':None,'view_only':True})
+                    position+=1
+                position=next((i+1 for i,model in enumerate(app['models']) if model['object_name']=='AliasWorkspace'),
+                              next((i+1 for i,model in enumerate(app['models']) if model['object_name']=='LogoWorkspace'),
+                                   next(i+1 for i,model in enumerate(app['models']) if model['object_name']=='SourceEnvironmentWorkspace')))
                 for permission,label,object_name,url in [
                         (('web.view_inspectionreport','web.view_channel','web.view_epg'),'频道体检','InspectionWorkspace','/admin/channel-inspection/'),
                         ('web.view_changeset','修改记录与撤销','ChangeWorkspace','/admin/changes/'),
@@ -113,6 +118,7 @@ class ConsoleSite(AdminSite):
             path('channels/logos/store/', self.admin_view(self.logo_store), name='logo-store'),
             path('channels/logos/', self.admin_view(self.logo_bulk), name='logo-bulk'),
             path('logos/', self.admin_view(self.logo_management), name='logo-management'),
+            path('channel-aliases/', self.admin_view(self.channel_aliases), name='channel-aliases'),
         ] + super().get_urls()
 
     def access_logs(self, request):
@@ -149,6 +155,10 @@ class ConsoleSite(AdminSite):
 
     def logo_management(self, request):
         from .logo_management import center
+        return center(self, request)
+
+    def channel_aliases(self, request):
+        from .alias_management import center
         return center(self, request)
 
     def source_environment(self,request,source_id=None):

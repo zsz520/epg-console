@@ -56,6 +56,7 @@ SPECS=[
  ('diyp_regex_enabled','DIYP 使用本频道正则匹配','bool',None,'接口访问控制'),
  ('diyp_fuzzy_enabled','启用 DIYP 模糊匹配','bool',None,'接口访问控制'),
  ('diyp_xmltv_fallback','DIYP 使用 XMLTV 节目单兜底','bool',None,'接口访问控制'),
+ ('diyp_default_logo_enabled','DIYP 未命中台标时使用默认台标','bool',None,'接口访问控制'),
  ('diyp_normalize_enabled','启用 DIYP 频道名称统一清理','bool',None,'DIYP 名称清理'),
  ('diyp_normalize_uppercase','将英文转为大写','bool',None,'DIYP 名称清理'),
  ('diyp_normalize_whitespace','移除名称中的空白字符','bool',None,'DIYP 名称清理'),
@@ -349,6 +350,7 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['diyp_regex_enabled'].help_text='默认开启。精确名称 / ID 优先；未命中时，以原始 ch 查询各启用频道的“本频道正则”（忽略大小写）。多频道同时命中时返回冲突，不任意选台；未命中再走原名称清理。'
         self.fields['diyp_fuzzy_enabled'].help_text='默认开启。精确匹配、频道正则和清理后精确匹配均未命中时，节目单按“数据库频道名以查询名开头（较短优先）→查询名包含数据库频道名（较长优先）”匹配；台标映射、台标库和 XMLTV 台标目录按双向包含匹配。关闭后只接受精确、正则及清理后的精确名称。'
         self.fields['diyp_xmltv_fallback'].help_text='默认开启。本地频道没有可用节目时，按来源创建顺序查询启用了“用于 DIYP 兜底”的 XMLTV 保留库与当前快照。关闭后 DIYP 只读取本地频道节目。'
+        self.fields['diyp_default_logo_enabled'].help_text='默认关闭。开启后，DIYP 在映射、频道台标、XMLTV 台标和模糊匹配都没有结果时返回 LOGO 管理中配置的默认台标；留空仍不返回。'
         self.fields['diyp_normalize_enabled'].help_text='只用于 DIYP 在精确匹配和频道正则均未命中后的查找；不修改数据库名称、来源 ID、网页搜索、Web API 或 XML。关闭后，下方名称清理规则不执行。'
         self.fields['diyp_normalize_remove_terms'].help_text='按普通文字匹配，忽略大小写，较长词优先；不是正则。例如每行填写“高清”“HD”“频道”。清空表示不移除任何词。'
         self.fields['diyp_normalize_replacements'].help_text='普通文字按行顺序替换，忽略大小写，例如 BTV=>北京、央视综合=>CCTV1。右侧留空表示删除；反斜杠按普通文字处理。清空表示不替换。'

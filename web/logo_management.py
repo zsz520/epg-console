@@ -14,14 +14,49 @@ from django import forms
 from django.http import FileResponse
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
+from django.templatetags.static import static
 from django.urls import reverse
 from .logos import directory, local_name, LOCAL_NAME, address, file_lock
 from .models import Channel, Channel_list, LogoMapping
+from .ordering import ordered_channels
 
 GRACE_SECONDS = 600
 
 
+def validate_logo_url(value, *, allow_empty=False):
+    from .logos import validate_url
+    from urllib.parse import urlsplit
+    value = (value or '').strip()
+    if not value:
+        if allow_empty:
+            return ''
+        raise forms.ValidationError('请填写台标地址。')
+    if value.startswith('/logo/'):
+        name = local_name(value)
+        target = directory() / name if name else None
+        if (not name or target.is_symlink() or not target.is_file()):
+            raise forms.ValidationError('本地台标文件不存在，请先上传或转存到 LOGO 管理。')
+        return value
+    if value.startswith('//'):
+        value = 'https:' + value
+    try:
+        value = validate_url(value)
+    except ValueError:
+        raise forms.ValidationError(
+            '请填写 HTTP/HTTPS 台标地址，或 /logo/文件名 形式的本地地址。'
+        ) from None
+    if urlsplit(value).fragment:
+        raise forms.ValidationError('台标地址不能包含 # 片段。')
+    return value
+
+
 class LogoMappingForm(forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk and not self.is_bound:
+            from .logos import readable_url
+            self.initial['logo_url'] = readable_url(self.instance.logo_url or '')
+
     class Meta:
         model = LogoMapping
         fields = ('channel_name', 'logo_url')
@@ -40,26 +75,7 @@ class LogoMappingForm(forms.ModelForm):
         return name
 
     def clean_logo_url(self):
-        from .logos import validate_url
-        from urllib.parse import urlsplit
-        value = (self.cleaned_data.get('logo_url') or '').strip()
-        if not value:
-            raise forms.ValidationError('请填写台标地址。')
-        if value.startswith('/logo/'):
-            name = local_name(value)
-            target = directory() / name if name else None
-            if (not name or target.is_symlink() or not target.is_file()):
-                raise forms.ValidationError('本地台标文件不存在，请先上传或转存到 LOGO 管理。')
-            return value
-        try:
-            value = validate_url(value)
-        except ValueError:
-            raise forms.ValidationError(
-                '请填写 HTTP/HTTPS 台标地址，或 /logo/文件名 形式的本地地址。'
-            ) from None
-        if urlsplit(value).fragment:
-            raise forms.ValidationError('台标地址不能包含 # 片段。')
-        return value
+        return validate_logo_url(self.cleaned_data.get('logo_url'))
 
 
 def references():
@@ -72,6 +88,11 @@ def references():
         name = local_name(url or '')
         if name:
             used.setdefault(name,set()).add('台标映射：'+label)
+    from .options import options
+    default_logo = options().get('diyp_default_logo') or ''
+    name = local_name(default_logo)
+    if name:
+        used.setdefault(name,set()).add('DIYP 默认台标')
     for label, url in Channel_list.objects.values_list('out_name','logo'):
         name = local_name(url or '')
         if name:
@@ -135,6 +156,7 @@ def delete_files(allowed, selected):
 
 def center(site, request):
     from .logo_views import base_url
+    from .options import options
     site.require(request,'web.view_channel')
     base = base_url(request)
     error = ''
@@ -168,6 +190,61 @@ def center(site, request):
                         messages.success(request, f'已更新台标映射：{mapping.channel_name}。')
             except IntegrityError:
                 messages.error(request, '频道名与现有映射冲突，请刷新页面后重试。')
+            except ValueError as exc:
+                messages.error(request, str(exc))
+            return redirect(reverse('admin:logo-management') + '#logo-mappings')
+        if action in ('default_logo_update', 'channel_logo_update'):
+            site.require(request, 'web.change_channel')
+            try:
+                if action == 'default_logo_update':
+                    from .runtime_config import get_config
+                    value = validate_logo_url(request.POST.get('logo_url', ''), allow_empty=True)
+                    config = get_config()
+                    current = (config.options or {}).get('diyp_default_logo', '')
+                    if value == current:
+                        messages.info(request, '默认台标没有变化。')
+                    else:
+                        config.options = {**(config.options or {}), 'diyp_default_logo': value}
+                        config.save(update_fields=['options'])
+                        messages.success(
+                            request,
+                            '已更新 DIYP 默认台标。' if value else '已清空 DIYP 默认台标。',
+                        )
+                    return redirect(reverse('admin:logo-management') + '#logo-default')
+                raw_id = request.POST.get('channel_id', '')
+                if not raw_id.isdecimal():
+                    raise ValueError('频道编号无效，请刷新页面。')
+                channel = Channel.objects.filter(pk=int(raw_id)).first()
+                if channel is None:
+                    raise ValueError('频道不存在或已被删除。')
+                raw_url = request.POST.get('logo_url', '')
+                if (raw_url or '').strip() == (channel.logo or '').strip():
+                    messages.info(request, f'频道“{channel.name}”的台标没有变化。')
+                else:
+                    value = validate_logo_url(raw_url, allow_empty=True)
+                    channel.logo = value
+                    channel.save(update_fields=['logo'])
+                    messages.success(
+                        request,
+                        f'已更新频道“{channel.name}”的台标。' if value
+                        else f'已清空频道“{channel.name}”的台标。',
+                    )
+                    if request.user.has_perm('web.add_task'):
+                        from django.db import transaction
+                        from .quick_edit import revision
+                        from .tasks import enqueue
+                        user = request.user
+                        pk = channel.pk
+                        def queue_export():
+                            current = Channel.objects.filter(pk=pk).first()
+                            if current is not None:
+                                enqueue('xml', user=user, params={
+                                    'channel_id': pk, 'revision': revision(current),
+                                })
+                        transaction.on_commit(queue_export, robust=True)
+                return redirect(reverse('admin:logo-management') + '#logo-mappings')
+            except forms.ValidationError as exc:
+                messages.error(request, '；'.join(exc.messages))
             except ValueError as exc:
                 messages.error(request, str(exc))
             return redirect(reverse('admin:logo-management') + '#logo-mappings')
@@ -229,11 +306,31 @@ def center(site, request):
     plan = signing.dumps({'user':request.user.pk,'files':[[row['name'],row['size'],row['mtime']] for row in rows]},salt='logo-management',compress=True)
     params = request.GET.copy()
     params.pop('page',None)
+    channels = list(ordered_channels(Channel.objects.all()))
+    channels_with_logo = [row for row in channels if (row.logo or '').strip()]
+    channels_without_logo = [row for row in channels if not (row.logo or '').strip()]
+    logo_mappings = list(LogoMapping.objects.order_by('channel_name','pk'))
+    from .catalog import name_key
+    from .logos import readable_url
+    for channel in channels:
+        channel.display_logo = readable_url(channel.logo or '')
+    for mapping in logo_mappings:
+        mapping.display_logo = readable_url(mapping.logo_url or '')
+    channel_names = {name_key(row.name): row.name for row in channels}
+    for mapping in logo_mappings:
+        mapping.matches_channel = channel_names.get(mapping.normalized_name, '')
     return TemplateResponse(request,'console/logos.html',{
         **site.each_context(request),'title':'LOGO 管理','page':page,'query':query,'usage':usage,
         'total':len(rows),'used_count':sum(row['used'] for row in rows),
         'unused_count':sum(not row['used'] for row in rows),'plan':plan,'error':error,
-        'logo_mappings':list(LogoMapping.objects.order_by('channel_name','pk')),
+        'logo_mappings':logo_mappings,
+        'channels_with_logo':channels_with_logo,
+        'channels_without_logo':channels_without_logo,
+        'channel_count':len(channels),
+        'configured_count':len(channels_with_logo)+len(logo_mappings),
+        'default_logo':readable_url(options().get('diyp_default_logo','')),
+        'default_logo_enabled':options().get('diyp_default_logo_enabled',False),
+        'placeholder_logo':static('console/channel-placeholder.svg'),
         'pagination_query':params.urlencode()+'&' if params else '',
     })
 

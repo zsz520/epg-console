@@ -15,7 +15,7 @@ from django.db.models import Q
 from .catalog import fuzzy_key_match, name_key
 from .models import Channel, Channel_list, Epg, LogoMapping, XmltvFeed
 from .options import options
-from .logos import validate_url
+from .logos import readable_url, validate_url
 
 
 class ChannelAmbiguous(ValueError):
@@ -154,7 +154,7 @@ def _safe_logo(value, base):
     if not value or not isinstance(value, str):
         return ''
     try:
-        return validate_url(urljoin(base, value.strip()))
+        return readable_url(validate_url(urljoin(base, value.strip())))
     except ValueError:
         return ''
 
@@ -467,7 +467,7 @@ def resolve(original, standardized, day, *, base, opts=None):
 
     xmltv_logo = fallback.get('logo', '') if fallback else ''
     icon = _resolve_icon(
-        logo_names, logo_channels, xmltv_logo, base, fuzzy,
+        logo_names, logo_channels, xmltv_logo, base, fuzzy, opts,
     )
     return {
         'channel': selected,
@@ -477,7 +477,7 @@ def resolve(original, standardized, day, *, base, opts=None):
     }
 
 
-def _resolve_icon(names, logo_channels, xmltv_logo, base, fuzzy=True):
+def _resolve_icon(names, logo_channels, xmltv_logo, base, fuzzy=True, opts=None):
     for name in names:
         icon = _mapping_logo(name, base)
         if icon:
@@ -507,4 +507,9 @@ def _resolve_icon(names, logo_channels, xmltv_logo, base, fuzzy=True):
         icon = _safe_logo(channel.logo, base)
         if icon:
             return icon
-    return _safe_logo(xmltv_logo, base)
+    icon = _safe_logo(xmltv_logo, base)
+    if icon:
+        return icon
+    if (opts or {}).get('diyp_default_logo_enabled'):
+        return _safe_logo((opts or {}).get('diyp_default_logo', ''), base)
+    return ''

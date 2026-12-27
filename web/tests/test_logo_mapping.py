@@ -4,7 +4,6 @@ import shutil
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
-from urllib.parse import quote
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
@@ -13,7 +12,7 @@ from django.utils import timezone
 
 from web.catalog import name_key
 from web.logo_management import references
-from web.models import Channel, Epg, LogoMapping, Task
+from web.models import ChangeSet, Channel, Epg, LogoMapping, Task
 from web.runtime_config import get_config
 
 
@@ -239,6 +238,7 @@ class LogoMappingTests(TestCase):
         config = get_config()
         config.options['diyp_fuzzy_enabled'] = False
         config.options['diyp_xmltv_fallback'] = False
+        config.options['diyp_default_logo_enabled'] = True
         config.options['xmltv_retain_days'] = 14
         config.save()
         from web.settings_form import SettingsForm
@@ -249,6 +249,7 @@ class LogoMappingTests(TestCase):
         self.assertTrue(form.is_valid(), form.errors)
         self.assertFalse(form.cleaned_data['diyp_fuzzy_enabled'])
         self.assertFalse(form.cleaned_data['diyp_xmltv_fallback'])
+        self.assertTrue(form.cleaned_data['diyp_default_logo_enabled'])
         self.assertEqual(form.cleaned_data['xmltv_retain_days'], 14)
 
     def test_bulk_logo_transfer_includes_mappings_without_file_conflict(self):
@@ -292,12 +293,12 @@ class LogoMappingTests(TestCase):
         self.assertEqual(conflict.logo, '/logo/source.png')
         self.assertTrue(
             mapping.logo_url.startswith(
-                'http://example.test/logo/' + quote('北京卫视4K')
+                'http://example.test/logo/北京卫视4K'
             )
         )
         self.assertNotEqual(
             mapping.logo_url,
-            'http://example.test/logo/' + quote('北京卫视4K') + '.png',
+            'http://example.test/logo/北京卫视4K.png',
         )
         self.assertEqual(task.status, 'success')
         self.assertIn('映射 1', task.summary)
@@ -318,3 +319,232 @@ class LogoMappingTests(TestCase):
         self.assertEqual(response.status_code, 302)
         params = enqueue.call_args.kwargs['params']
         self.assertIn(mapping.pk, params['mapping_ids'])
+
+    def test_logo_center_lists_channels_and_updates_channel_logo(self):
+        channel = self.make_channel('台标测试频道')
+        configured = self.make_channel('已有台标频道')
+        configured.logo = 'https://logo.test/old.png'
+        configured.save(update_fields=['logo'])
+        self.client.force_login(self.admin)
+
+        page = self.client.get('/admin/logos/')
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'DIYP 默认台标')
+        self.assertContains(page, '台标测试频道')
+        self.assertContains(page, '已有台标频道')
+        self.assertContains(page, 'data-configured="0"')
+        self.assertContains(page, 'data-configured="1"')
+        self.assertContains(page, 'logo-url-upload')
+        self.assertContains(page, 'logo-url-store')
+        self.assertContains(page, 'logo-mapping-search')
+
+        with self.captureOnCommitCallbacks(execute=True), \
+                patch('web.tasks.enqueue') as enqueue:
+            response = self.client.post('/admin/logos/', {
+                'action': 'channel_logo_update',
+                'channel_id': channel.pk,
+                'logo_url': 'https://logo.test/new.png',
+            })
+        self.assertEqual(response.status_code, 302)
+        channel.refresh_from_db()
+        self.assertEqual(channel.logo, 'https://logo.test/new.png')
+        enqueue.assert_called_once()
+        self.assertEqual(enqueue.call_args.args[0], 'xml')
+        self.assertTrue(ChangeSet.objects.filter(title='/admin/logos/').exists())
+
+        self.client.post('/admin/logos/', {
+            'action': 'channel_logo_update',
+            'channel_id': channel.pk,
+            'logo_url': '',
+        })
+        channel.refresh_from_db()
+        self.assertEqual(channel.logo, '')
+
+    def test_channel_logo_rejects_missing_local_file(self):
+        channel = self.make_channel('本地台标频道')
+        channel.logo = 'https://logo.test/keep.png'
+        channel.save(update_fields=['logo'])
+        self.client.force_login(self.admin)
+
+        response = self.client.post('/admin/logos/', {
+            'action': 'channel_logo_update',
+            'channel_id': channel.pk,
+            'logo_url': '/logo/missing.png',
+        })
+        self.assertEqual(response.status_code, 302)
+        channel.refresh_from_db()
+        self.assertEqual(channel.logo, 'https://logo.test/keep.png')
+
+    def test_default_logo_updates_config_and_protects_local_file(self):
+        logo_dir = self.data / 'logo'
+        logo_dir.mkdir()
+        (logo_dir / 'default.png').write_bytes(b'\x89PNG\r\n\x1a\n')
+        self.client.force_login(self.admin)
+
+        response = self.client.post('/admin/logos/', {
+            'action': 'default_logo_update',
+            'logo_url': '/logo/default.png',
+        })
+        self.assertEqual(response.status_code, 302)
+        config = get_config()
+        config.refresh_from_db()
+        self.assertEqual(config.options['diyp_default_logo'], '/logo/default.png')
+        self.assertIn('DIYP 默认台标', references()['default.png'])
+        page = self.client.get('/admin/logos/')
+        self.assertContains(page, '/logo/default.png')
+
+        self.client.post('/admin/logos/', {
+            'action': 'default_logo_update',
+            'logo_url': '',
+        })
+        config.refresh_from_db()
+        self.assertEqual(config.options['diyp_default_logo'], '')
+
+    def test_diyp_uses_default_logo_only_when_nothing_matches(self):
+        config = get_config()
+        config.options['diyp_default_logo'] = 'https://logo.test/default.png'
+        config.options['diyp_default_logo_enabled'] = False
+        config.save()
+
+        response = self.client.get('/api/diyp/', {'ch': '完全未匹配频道'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['icon'], '')
+
+        config.options['diyp_default_logo_enabled'] = True
+        config.save()
+        response = self.client.get('/api/diyp/', {'ch': '完全未匹配频道'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['icon'], 'https://logo.test/default.png')
+
+        channel = self.make_channel('已有频道')
+        channel.logo = '/logo/channel.png'
+        channel.save(update_fields=['logo'])
+        self.add_programme(channel, '已有节目')
+        response = self.client.get('/api/diyp/', {'ch': '已有频道'})
+        self.assertEqual(
+            response.json()['icon'],
+            'http://testserver/logo/channel.png',
+        )
+
+    def test_bulk_logo_transfer_includes_default_logo(self):
+        from web.logos import run
+
+        png = base64.b64decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk'
+            '+A8AAQUBAScY42YAAAAASUVORK5CYII='
+        )
+        logo_dir = self.data / 'logo'
+        logo_dir.mkdir()
+        (logo_dir / 'source.png').write_bytes(png)
+        config = get_config()
+        config.options['diyp_default_logo'] = '/logo/source.png'
+        config.save()
+        task = Task.objects.create(
+            kind='logo',
+            status='running',
+            requested_by=self.admin,
+            params={
+                'channel_ids': [],
+                'mapping_ids': [],
+                'default_logo': '/logo/source.png',
+                'base': 'http://example.test',
+            },
+        )
+        with patch('web.tasks.enqueue'):
+            run(task)
+
+        config.refresh_from_db()
+        task.refresh_from_db()
+        self.assertTrue(
+            config.options['diyp_default_logo'].startswith(
+                'http://example.test/logo/默认台标'
+            )
+        )
+        self.assertEqual(task.status, 'success')
+        self.assertIn('默认台标 1', task.summary)
+
+    def test_bulk_transfer_page_queues_default_logo(self):
+        config = get_config()
+        config.options['diyp_default_logo'] = 'https://logo.test/default.png'
+        config.save()
+        self.client.force_login(self.admin)
+        page = self.client.get('/admin/channels/logos/')
+        self.assertContains(page, 'DIYP 默认台标')
+        with patch('web.tasks.enqueue') as enqueue:
+            task = Task.objects.create(kind='logo', status='queued')
+            enqueue.return_value = (task, True)
+            self.client.post('/admin/channels/logos/')
+        params = enqueue.call_args.kwargs['params']
+        self.assertEqual(params['default_logo'], 'https://logo.test/default.png')
+
+    def test_viewer_cannot_update_channel_or_default_logo(self):
+        viewer = get_user_model().objects.create_user(
+            'logo-viewer', is_staff=True, password='test'
+        )
+        viewer.user_permissions.add(*Permission.objects.filter(
+            content_type__app_label='web', codename='view_channel'
+        ))
+        self.client.force_login(viewer)
+        channel = self.make_channel('只读频道')
+        self.assertEqual(self.client.post('/admin/logos/', {
+            'action': 'channel_logo_update',
+            'channel_id': channel.pk,
+            'logo_url': 'https://logo.test/no.png',
+        }).status_code, 403)
+        self.assertEqual(self.client.post('/admin/logos/', {
+            'action': 'default_logo_update',
+            'logo_url': 'https://logo.test/no.png',
+        }).status_code, 403)
+
+    def test_local_logo_urls_keep_chinese_names_and_decode_existing_links(self):
+        from web.logos import address, readable_url
+
+        self.assertEqual(
+            address('http://example.test', '北京卫视4K.png'),
+            'http://example.test/logo/北京卫视4K.png',
+        )
+        self.assertEqual(
+            readable_url(
+                'http://example.test/logo/'
+                '%E5%8C%97%E4%BA%AC%E5%8D%AB%E8%A7%864K.png?v=abc'
+            ),
+            'http://example.test/logo/北京卫视4K.png?v=abc',
+        )
+        logo_dir = self.data / 'logo'
+        logo_dir.mkdir()
+        (logo_dir / '北京卫视4K.png').write_bytes(b'\x89PNG\r\n\x1a\n')
+        self.assertEqual(
+            self.client.get('/logo/北京卫视4K.png').status_code, 200
+        )
+        self.assertEqual(
+            self.client.get(
+                '/logo/%E5%8C%97%E4%BA%AC%E5%8D%AB%E8%A7%864K.png'
+            ).status_code,
+            200,
+        )
+
+    def test_diyp_and_logo_page_display_decoded_chinese_logo_urls(self):
+        channel = self.make_channel('北京卫视')
+        channel.logo = (
+            '/logo/%E5%8C%97%E4%BA%AC%E5%8D%AB%E8%A7%86.png?v=abc'
+        )
+        channel.save(update_fields=['logo'])
+        self.add_programme(channel, '北京卫视新闻')
+        LogoMapping.objects.create(
+            channel_name='北京卫视4K',
+            logo_url=(
+                '/logo/%E5%8C%97%E4%BA%AC%E5%8D%AB%E8%A7%864K.png?v=abc'
+            ),
+        )
+
+        response = self.client.get('/api/diyp/', {'ch': '北京卫视'})
+        self.assertEqual(
+            response.json()['icon'],
+            'http://testserver/logo/北京卫视.png?v=abc',
+        )
+
+        self.client.force_login(self.admin)
+        page = self.client.get('/admin/logos/')
+        self.assertContains(page, '/logo/北京卫视.png?v=abc')
+        self.assertContains(page, '/logo/北京卫视4K.png?v=abc')
+        self.assertNotContains(page, '%E5%8C%97%E4%BA%AC')

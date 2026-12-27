@@ -65,7 +65,9 @@ def channel_mappings(pairs=None):
     return result
 
 
-def actions_for(user):
+def actions_for(user, trusted=False):
+    if trusted:
+        return dict(ACTIONS)
     if not user.has_perm('web.change_catalogchange'):
         return {}
     if not user.has_perm('web.change_channel'):
@@ -74,10 +76,10 @@ def actions_for(user):
     return {key: label for key, label in ACTIONS.items() if key != 'add_channels' or can_add}
 
 
-def plan(ids, action, user):
+def plan(ids, action, user, trusted=False):
     if action not in ACTIONS or not ids or len(ids)>200 or len(ids)!=len(set(ids)):
         raise ValidationError('请选择 1–200 条变更以及有效操作。')
-    if action not in actions_for(user):
+    if not trusted and action not in actions_for(user):
         raise PermissionDenied
     events=list(CatalogChange.objects.filter(pk__in=ids).order_by('pk'))
     if len(events)!=len(ids) or any(row.status!='pending' for row in events):
@@ -136,20 +138,20 @@ def plan(ids, action, user):
     return events,updates,creates,digest
 
 
-def preview(ids, action, user):
-    events,updates,creates,digest=plan(ids,action,user)
-    token=signing.dumps({'ids':ids,'action':action,'user':user.pk,'digest':digest},salt='catalog-change',compress=True)
+def preview(ids, action, user, trusted=False):
+    events,updates,creates,digest=plan(ids,action,user,trusted=trusted)
+    token=signing.dumps({'ids':ids,'action':action,'user':user.pk if user else 0,'digest':digest},salt='catalog-change',compress=True)
     rows=[{'name':item['channel'].name,'pk':pk,'before':item['before'],'after':item['after']} for pk,item in updates.items()]
     rows.extend({'name':item['fields']['name'],'pk':None,'before':{},'after':item['fields']} for item in creates)
     return rows,token
 
 
-def apply(token, user):
+def apply(token, user, trusted=False):
     data=signing.loads(token,salt='catalog-change',max_age=1800)
-    if data.get('user')!=user.pk:raise ValidationError('确认凭证与当前账号不符。')
+    if data.get('user')!=(user.pk if user else 0):raise ValidationError('确认凭证与当前账号不符。')
     from .db_retry import write_transaction
     with write_transaction():
-        events,updates,creates,digest=plan(data['ids'],data['action'],user)
+        events,updates,creates,digest=plan(data['ids'],data['action'],user,trusted=trusted)
         if digest!=data['digest']:raise ValidationError('频道或目录已发生变化，请重新预览。')
         for item in updates.values():
             channel=item['channel']
@@ -159,7 +161,7 @@ def apply(token, user):
             channel=Channel(**item['fields']);channel.full_clean();channel.save()
         CatalogChange.objects.filter(pk__in=data['ids']).update(
             status='dismissed' if data['action']=='dismiss' else 'applied',handled_at=timezone.now(),handled_by=user)
-        if (updates or creates) and user.has_perm('web.add_task'):
+        if (updates or creates) and (trusted or (user and user.has_perm('web.add_task'))):
             from .tasks import enqueue
             transaction.on_commit(lambda:enqueue('xml',user=user,params={'catalog_changes':data['ids']}),robust=True)
     return len(events),len(updates)+len(creates)

@@ -54,11 +54,11 @@ def record(obj, before, after, operation='update'):
 
 
 @contextmanager
-def capture(user, title):
+def capture(user, title, actor=''):
     if _current.get() is not None:
         yield
         return
-    state = {'entries': {}}
+    state = {'entries': {}, 'actor': str(actor or '')[:120]}
     token = _current.set(state)
     try:
         yield
@@ -78,7 +78,12 @@ def capture(user, title):
             if entries:
                 from .db_retry import write_transaction
                 with write_transaction():
-                    ChangeSet.objects.create(user=user, title=str(title)[:180], entries=entries)
+                    ChangeSet.objects.create(
+                        user=user,
+                        actor=state['actor'],
+                        title=str(title)[:180],
+                        entries=entries,
+                    )
         transaction.on_commit(persist)
 
 
@@ -140,6 +145,7 @@ OPERATIONS = {
     '/admin/catalog-changes/': '处理来源目录变更',
     '/admin/channels/reorder/': '调整频道顺序',
     '/admin/channels/transfer/': '导入频道',
+    '/admin/channel-aliases/': '批量更新频道别名',
     '/admin/web/channel/': '编辑频道列表',
     '/admin/web/channel/add/': '新增频道',
     '/admin/web/channel_list/': '整理来源频道',
@@ -159,6 +165,17 @@ def operation_label(title):
     return title
 
 
+def operator_label(change):
+    if getattr(change, 'actor', ''):
+        return change.actor
+    if getattr(change, 'user_id', None) and getattr(change, 'user', None):
+        return change.user.get_username() or '未知账号'
+    title = str(getattr(change, 'title', '') or '')
+    if title.startswith(('管理 API', 'AI 管理 API')):
+        return 'AI 管理 API'
+    return '账号已删除'
+
+
 def changed_fields(model, before, after):
     return [{'name': field_label(model, key), 'before': display_value(before.get(key)),
              'after': display_value(after.get(key))}
@@ -168,7 +185,12 @@ def changed_fields(model, before, after):
 def field_label(model, key):
     if key.startswith('options.'):
         from .settings_form import SPECS
-        return next((label for name,label,*_ in SPECS if name==key[8:]),key[8:])
+        return {
+            'diyp_default_logo': 'DIYP 默认台标',
+        }.get(
+            key[8:],
+            next((label for name,label,*_ in SPECS if name==key[8:]),key[8:]),
+        )
     return str(MODELS[model]._meta.get_field(key).verbose_name)
 
 
@@ -184,9 +206,9 @@ def reversible(change):
         row.get('operation') == 'update' and row.get('model') in MODELS for row in change.entries)
 
 
-def undo(change_id, user):
+def undo(change_id, user, *, actor='', trusted=False):
     from .db_retry import write_transaction
-    if not user.has_perm('web.change_changeset'):
+    if not trusted and (user is None or not user.has_perm('web.change_changeset')):
         raise PermissionDenied
     with write_transaction():
         change = ChangeSet.objects.select_for_update().get(pk=change_id)
@@ -195,7 +217,8 @@ def undo(change_id, user):
         plans = []
         for entry in change.entries:
             model = MODELS[entry['model']]
-            if not user.has_perm('web.change_' + entry['model']): raise PermissionDenied
+            if not trusted and not user.has_perm('web.change_' + entry['model']):
+                raise PermissionDenied
             obj = model.objects.select_for_update().filter(pk=entry['pk']).first()
             if obj is None: raise ValidationError('对象已删除，整次撤销已取消。')
             current = snapshot(obj)
@@ -222,13 +245,14 @@ def undo(change_id, user):
                     labels = [validation.fields[key].label if key in validation.fields else '关联参数' for key in validation.errors]
                     raise ValidationError('恢复后的设置与当前其他参数冲突，请先检查：'+'、'.join(labels))
             plans.append(obj)
-        with capture(user, '撤销修改 #' + str(change.pk)):
+        with capture(user, '撤销修改 #' + str(change.pk), actor=actor):
             for obj in plans:
                 obj.save()
         change.undone_at = timezone.now()
         change.undone_by = user
-        change.save(update_fields=['undone_at','undone_by'])
-        if user.has_perm('web.add_task'):
+        change.undone_actor = str(actor or '')[:120]
+        change.save(update_fields=['undone_at','undone_by','undone_actor'])
+        if trusted or (user is not None and user.has_perm('web.add_task')):
             from .tasks import enqueue
             transaction.on_commit(lambda: enqueue('xml', user=user, params={'undo_change':change.pk}), robust=True)
         return change

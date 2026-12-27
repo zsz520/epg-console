@@ -96,6 +96,9 @@ html[data-theme="dark"] .epg-app .eyebrow { color:var(--epg-muted)!important; }
 .epg-app .logo-table input[type=checkbox] { width:18px; height:18px; }
 .epg-app .logo-mapping-add,.epg-app .logo-mapping-row { display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; }
 .epg-app .logo-mapping-add { padding:12px; margin-bottom:14px; border:1px solid var(--epg-border); border-radius:10px; background:var(--epg-soft); }
+.epg-app .logo-default-form { display:flex; gap:12px; align-items:center; flex-wrap:wrap; padding:14px; margin:14px 0 18px; border:1px solid var(--epg-border); border-radius:12px; background:var(--epg-soft); }
+.epg-app .logo-add-heading { margin:18px 0 10px; }
+.epg-app .logo-add-heading h3 { margin:0 0 4px; font-size:14px; }
 .epg-app .logo-mapping-tools { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
 .epg-app .logo-mapping-tools input { width:min(360px,100%); }
 .epg-app .logo-mapping-tools #logo-mapping-status { margin-left:auto; }
@@ -104,8 +107,37 @@ html[data-theme="dark"] .epg-app .eyebrow { color:var(--epg-muted)!important; }
 .epg-app .logo-mapping-row { align-items:center; padding:10px 0; border-top:1px solid var(--epg-border); }
 .epg-app .logo-mapping-row[hidden],.epg-app #logo-mapping-toggle[hidden],.epg-app #logo-mapping-empty[hidden] { display:none; }
 .epg-app .logo-mapping-row>span { flex:1 1 320px; display:grid; gap:4px; min-width:0; overflow-wrap:anywhere; }
+.epg-app .logo-row-name { flex:1 1 180px!important; min-width:150px; display:grid; gap:4px; align-content:center; font-size:12px; color:var(--epg-muted); }
+.epg-app .logo-row-name>strong,.epg-app .logo-row-name>input { min-width:0; }
+.epg-app .logo-row-name>input { width:100%; }
+.epg-app .logo-row-name>small { display:block; overflow-wrap:anywhere; color:var(--epg-muted); }
+.epg-app .logo-url-field { flex:1 1 300px!important; min-width:220px; }
+.epg-app .logo-url-field input { width:100%; }
+.epg-app .logo-row-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.epg-app .logo-row-actions>button,.epg-app .logo-row-actions>a.button { min-height:38px; padding:7px 12px; }
+.epg-app .logo-row-status { flex-basis:100%; min-height:18px; }
+.epg-app .logo-readonly-value { flex:1 1 320px; display:grid; gap:4px; min-width:0; overflow-wrap:anywhere; }
+.epg-app .logo-readonly-value code { overflow-wrap:anywhere; white-space:normal; }
 .epg-app .logo-mapping-row img { display:block; width:64px; height:44px; object-fit:contain; border:1px solid var(--epg-border); border-radius:8px; background:var(--epg-soft); }
-.epg-app .logo-mapping-preview { flex:0 0 64px; }
+.epg-app .logo-mapping-preview { flex:0 0 64px; display:block; }
+.epg-app .logo-mapping-preview.is-empty { opacity:.68; }
+.epg-app .alias-tools { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.epg-app .alias-tools input[type=search] { width:min(380px,100%); }
+.epg-app .alias-tools #alias-status { margin-left:auto; }
+.epg-app .alias-table { min-width:980px; }
+.epg-app .alias-table td { vertical-align:top; }
+.epg-app .alias-channel { min-width:210px; }
+.epg-app .alias-channel strong { display:block; }
+.epg-app .alias-channel small { display:block; overflow-wrap:anywhere; color:var(--epg-muted); }
+.epg-app .alias-badges { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+.epg-app .alias-pattern { min-width:280px; }
+.epg-app .alias-pattern input { width:100%; font-family:ui-monospace,Consolas,monospace; }
+.epg-app .alias-pattern input[aria-invalid=true] { border-color:var(--epg-danger); }
+.epg-app .alias-error { display:block; color:var(--epg-danger); margin-top:6px; font-size:12px; }
+.epg-app .alias-row[hidden] { display:none; }
+.epg-app .alias-row.is-dirty td { background:var(--epg-blue-soft)!important; }
+.epg-app .alias-save-bar { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-top:16px; padding-top:16px; border-top:1px solid var(--epg-border); }
+.epg-app .alias-save-bar .hint { margin:0; }
 .epg-app .quick-supplementary { margin:16px 0 100px; border:1px solid var(--epg-border); border-radius:12px; background:var(--epg-surface); }
 .epg-app .quick-supplementary summary { padding:14px 16px; cursor:pointer; font-weight:600; }
 .epg-app .quick-supplementary>.quick-fields { padding:0 16px 16px; }

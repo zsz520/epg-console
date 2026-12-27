@@ -37,6 +37,7 @@ from .models import (
     Crawl_log,
     Epg,
     InspectionReport,
+    LogoMapping,
     SourceEnvironment,
     SourceHealth,
     Task,
@@ -523,6 +524,12 @@ def index(request):
             },
             {
                 'method': 'GET',
+                'path': '/api/ai/logo-mappings/',
+                'query': ['q', 'limit', 'offset'],
+                'description': '频道名到台标的映射与当前默认台标',
+            },
+            {
+                'method': 'GET',
                 'path': '/api/ai/channels/{channel_id}/programmes/',
                 'query': ['date', 'limit', 'offset'],
                 'description': '按后台相同规则查看单频道某日节目',
@@ -611,14 +618,98 @@ def index(request):
         'management_endpoints': [
             {
                 'method': 'POST',
+                'path': '/api/ai/manage/channels/',
+                'description': '创建、更新、删除、启停或重排频道，可提交节目单抓取任务',
+                'requires_scope': 'allow_write',
+            },
+            {
+                'method': 'POST',
+                'path': '/api/ai/manage/channel-aliases/',
+                'description': '批量校验并更新全部频道的本频道正则',
+                'requires_scope': 'allow_write',
+            },
+            {
+                'method': 'POST',
                 'path': '/api/ai/manage/logos/',
                 'description': '批量更新 1–100 个频道台标',
                 'requires_scope': 'allow_write',
             },
             {
                 'method': 'POST',
+                'path': '/api/ai/manage/logo-mappings/',
+                'description': '新增、更新或删除频道名到台标的映射',
+                'requires_scope': 'allow_write',
+            },
+            {
+                'method': 'POST',
+                'path': '/api/ai/manage/default-logo/',
+                'description': '上传、转存或清空 DIYP 默认台标',
+                'requires_scope': 'allow_write',
+            },
+            {
+                'method': 'POST',
+                'path': '/api/ai/manage/logo-transfer/',
+                'description': '提交频道、映射和默认台标的批量转存任务',
+                'requires_scope': 'allow_write',
+            },
+            {
+                'method': 'POST',
+                'path': '/api/ai/manage/logo-cleanup/',
+                'description': '预览或清理未被引用的本地台标文件',
+                'requires_scope': 'allow_write',
+            },
+            {
+                'method': 'POST',
+                'path': '/api/ai/manage/xmltv/',
+                'description': '新增、更新、删除或刷新 XMLTV 来源',
+                'requires_scope': 'allow_write',
+            },
+            {
+                'method': 'POST',
+                'path': '/api/ai/manage/tasks/',
+                'description': '创建、预览、取消或重试后台任务',
+                'requires_scope': 'allow_write',
+            },
+            {
+                'method': 'POST',
+                'path': '/api/ai/manage/source-environments/',
+                'description': '保存、测试来源代理与环境变量，或提交来源抓取任务',
+                'requires_scope': 'allow_write',
+            },
+            {
+                'method': 'POST',
+                'path': '/api/ai/manage/inspections/',
+                'description': '运行频道体检或重抓报告中的异常频道',
+                'requires_scope': 'allow_write',
+            },
+            {
+                'method': 'POST',
+                'path': '/api/ai/manage/maintenance/',
+                'description': '提交备份、失败补抓或清理任务',
+                'requires_scope': 'allow_write',
+            },
+            {
+                'method': 'POST',
+                'path': '/api/ai/manage/catalog-changes/',
+                'description': '预览、应用或忽略来源目录变更',
+                'requires_scope': 'allow_write',
+            },
+            {
+                'method': 'POST',
+                'path': '/api/ai/manage/changes/{change_id}/undo/',
+                'description': '撤销一条可逆的修改记录',
+                'requires_scope': 'allow_write',
+            },
+            {
+                'method': 'POST',
+                'path': '/api/ai/manage/notifications/test/',
+                'description': '提交一条测试通知',
+                'requires_scope': 'allow_write',
+            },
+            {
+                'method': 'POST',
                 'path': '/api/ai/manage/settings/',
-                'description': '修改安全范围内的 XML 导出设置',
+                'description': '按后台同样规则修改设置中心选项（密钥只写不回显）',
                 'requires_scope': 'allow_write',
             },
         ],
@@ -714,6 +805,8 @@ def channels(request):
                 'enabled': bool(row.ineed),
                 'has_epg': bool(row.has_epg),
                 'logo_configured': bool(row.logo),
+                'logo': _display_logo(row.logo),
+                'patten': row.patten or '',
                 'today_programmes': counts.get(str(row.pk), 0),
                 'latest_programme_date': row.last_program_date,
                 'last_crawl_at': row.last_crawl_dt,
@@ -734,9 +827,53 @@ def _channel_payload(row):
         'enabled': bool(row.ineed),
         'has_epg': bool(row.has_epg),
         'logo_configured': bool(row.logo),
+        'logo': _display_logo(row.logo),
+        'patten': row.patten or '',
         'recrawl': bool(row.recrawl),
         'last_program_date': row.last_program_date,
         'last_crawl_at': row.last_crawl_dt,
+    }
+
+
+def _display_logo(value):
+    from .logos import display_url
+    return display_url(value)
+
+
+@debug_view
+def logo_mappings(request):
+    from .catalog import name_key
+    query = (request.GET.get('q') or '').strip().lower()
+    limit = _int_arg(request, 'limit', 100, 1, 200)
+    offset = _int_arg(request, 'offset', 0, 0, 10000)
+    rows = LogoMapping.objects.all()
+    if query:
+        rows = rows.filter(
+            Q(channel_name__icontains=query) | Q(logo_url__icontains=query)
+        )
+    total = rows.count()
+    page = rows.order_by('channel_name', 'pk')[offset:offset + limit]
+    channel_names = {
+        name_key(name): name
+        for name in Channel.objects.values_list('name', flat=True)
+    }
+    return {
+        'count': total,
+        'limit': limit,
+        'offset': offset,
+        'default_logo': _display_logo(options().get('diyp_default_logo', '')),
+        'default_logo_enabled': bool(options().get('diyp_default_logo_enabled', False)),
+        'results': [
+            {
+                'id': row.pk,
+                'channel_name': row.channel_name,
+                'logo_url': _display_logo(row.logo_url),
+                'matches_channel': channel_names.get(
+                    name_key(row.channel_name), ''
+                ),
+            }
+            for row in page
+        ],
     }
 
 
@@ -1065,13 +1202,17 @@ def inspection_detail(request, pk):
 
 def _change_payload(row, include_entries=False):
     entries = list(row.entries or [])
+    from .change_history import operator_label
     payload = {
         'id': row.pk,
         'created_at': row.created_at,
         'title': redact(row.title, 300),
         'user': _username(row.user),
+        'actor': row.actor,
+        'operator': operator_label(row),
         'undone_at': row.undone_at,
         'undone_by': _username(row.undone_by),
+        'undone_actor': row.undone_actor,
         'entry_count': len(entries),
         'models': sorted({
             str(entry.get('model'))
@@ -1094,6 +1235,7 @@ def changes(request):
         rows = rows.filter(
             Q(title__icontains=query)
             | Q(user__username__icontains=query)
+            | Q(actor__icontains=query)
         )
     total = rows.count()
     page = rows.order_by('-pk')[offset:offset + limit]
@@ -1291,7 +1433,11 @@ def config(request):
     opts = options(config_obj)
     from .scheduling import summaries
     safe_options = {
-        key: _safe_value(opts.get(key))
+        key: (
+            _display_logo(opts.get(key))
+            if key == 'diyp_default_logo'
+            else _safe_value(opts.get(key))
+        )
         for key in sorted(opts)
         if not SENSITIVE_KEY.search(key)
     }

@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import tempfile
 import time
-from urllib.parse import urljoin, urlsplit, quote, unquote
+from urllib.parse import urljoin, urlsplit, urlunsplit, quote, unquote
 import xml.etree.ElementTree as ET
 
 import requests
@@ -16,6 +16,7 @@ from django.http import FileResponse, Http404
 
 MAX_BYTES = 5 * 1024 * 1024
 LOCAL_NAME = re.compile(r'[^/\\<>:"|?*\x00-\x1f]{1,120}\.(?:png|jpg|gif|webp|ico|bmp|svg)\Z')
+NON_ASCII_ESCAPED = re.compile(r'(?:%[89A-Fa-f][0-9A-Fa-f])+')
 TYPES = {'png': 'image/png', 'jpg': 'image/jpeg', 'gif': 'image/gif',
          'webp': 'image/webp', 'ico': 'image/x-icon', 'bmp': 'image/bmp',
          'svg': 'image/svg+xml'}
@@ -96,10 +97,54 @@ def validate_url(url):
 
 
 def address(base, name):
-    result = base + '/logo/' + quote(name)
+    result = base + '/logo/' + url_path(name)
     if len(result) > 400:
         raise ValueError('服务器地址过长，生成的台标地址超过频道字段上限。')
     return result
+
+
+def url_path(name):
+    """Quote URL-reserved ASCII while keeping readable Chinese file names."""
+    encoded = quote(name)
+    def decode_unicode(match):
+        try:
+            return bytes.fromhex(match.group(0).replace('%', '')).decode('utf-8')
+        except (ValueError, UnicodeDecodeError):
+            return match.group(0)
+    return NON_ASCII_ESCAPED.sub(decode_unicode, encoded)
+
+
+def readable_url(url):
+    """Return a local logo URL with Chinese file names decoded for display."""
+    if not url:
+        return ''
+    parts = urlsplit(url)
+    if not parts.path.startswith('/logo/'):
+        return url
+    name = unquote(parts.path.removeprefix('/logo/'))
+    if not LOCAL_NAME.fullmatch(name):
+        return url
+    return urlunsplit((
+        parts.scheme,
+        parts.netloc,
+        '/logo/' + url_path(name),
+        parts.query,
+        parts.fragment,
+    ))
+
+
+def display_url(url):
+    """Readable local logo URL; remote URLs omit query and credentials."""
+    readable = readable_url((url or '').strip())
+    if not readable:
+        return ''
+    parts = urlsplit(readable)
+    if not parts.scheme or parts.path.startswith('/logo/'):
+        return readable
+    host = parts.hostname or ''
+    if parts.port:
+        host += f':{parts.port}'
+    return urlunsplit((parts.scheme, host, parts.path, '', ''))
 
 
 def store(url, base, channel_name='', channel_pk=None):
@@ -226,11 +271,12 @@ def run(task):
         raise PermissionError('台标转存需要有效管理员及频道修改权限。')
     channel_ids = task.params.get('channel_ids') or []
     mapping_ids = task.params.get('mapping_ids') or []
-    total = len(channel_ids) + len(mapping_ids)
+    default_logo = (task.params.get('default_logo') or '').strip()
+    total = len(channel_ids) + len(mapping_ids) + (1 if default_logo else 0)
     results = []
     cached = {}
     done = skipped = failed = 0
-    channel_done = mapping_done = 0
+    channel_done = mapping_done = default_done = 0
     for pk in channel_ids:
         if Task.objects.filter(pk=task.pk, cancel_requested=True).exists():
             break
@@ -308,13 +354,63 @@ def run(task):
         Task.objects.filter(pk=task.pk).update(
             summary=f'已处理 {done+skipped+failed}/{total}；成功 {done}，跳过 {skipped}，失败 {failed}。',
             details=results[-200:])
+    if default_logo:
+        if Task.objects.filter(pk=task.pk, cancel_requested=True).exists():
+            pass
+        else:
+            try:
+                from .runtime_config import get_config
+                config = get_config()
+                if (config.options or {}).get('diyp_default_logo', '').strip() != default_logo:
+                    skipped += 1
+                    results.append({
+                        'source': '默认台标', 'status': 'skipped',
+                        'message': '默认台标已被修改，保留新值',
+                    })
+                else:
+                    url, downloaded = store(
+                        default_logo,
+                        task.params['base'],
+                        '默认台标',
+                    )
+                    config.refresh_from_db()
+                    if (config.options or {}).get('diyp_default_logo', '').strip() != default_logo:
+                        skipped += 1
+                        results.append({
+                            'source': '默认台标', 'status': 'skipped',
+                            'message': '默认台标已被修改，保留新值',
+                        })
+                    else:
+                        config.options = {
+                            **(config.options or {}),
+                            'diyp_default_logo': url,
+                        }
+                        config.save(update_fields=['options'])
+                        done += 1
+                        default_done += 1
+                        results.append({
+                            'source': '默认台标', 'status': 'success',
+                            'message': '已转存' if downloaded else '已在本地',
+                        })
+            except (ValueError, OSError) as exc:
+                message = str(exc) if isinstance(exc, ValueError) else '本地台标文件无法写入。'
+                failed += 1
+                results.append({
+                    'source': '默认台标', 'status': 'failed',
+                    'error': message,
+                })
+            Task.objects.filter(pk=task.pk).update(
+                summary=f'已处理 {done+skipped+failed}/{total}；成功 {done}，跳过 {skipped}，失败 {failed}。',
+                details=results[-200:])
     if channel_done:
         enqueue('xml', user=user, params={'after_logo':task.pk})
     cancelled = Task.objects.filter(pk=task.pk, cancel_requested=True).exists()
     Task.objects.filter(pk=task.pk).update(
         status='cancelled' if cancelled else ('partial' if failed and done else 'failed' if failed else 'success'),
         summary=(
-            f'台标转存：成功 {done}（频道 {channel_done}，映射 {mapping_done}），'
+            f'台标转存：成功 {done}（频道 {channel_done}，映射 {mapping_done}'
+            + (f'，默认台标 {default_done}' if default_done else '')
+            + f'），'
             f'跳过 {skipped}，失败 {failed}；失败项保留原地址。'
             + ('XML 更新已排队。' if channel_done else '')
         ),

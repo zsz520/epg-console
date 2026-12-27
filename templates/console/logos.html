@@ -1,50 +1,175 @@
 {% extends 'admin/base_site.html' %}{% load static %}{% block content_title %}{% endblock %}{% block content %}
-<section class="hero compact"><div><h1>LOGO 管理</h1><p>本地共 {{ total }} 个台标 · 使用中 {{ used_count }} · 未引用 {{ unused_count }}</p></div><a class="button secondary" href="{% url 'admin:logo-bulk' %}">转存全部台标</a></section>
+<section class="hero compact">
+  <div>
+    <h1>LOGO 管理</h1>
+    <p>本地共 {{ total }} 个台标 · 使用中 {{ used_count }} · 未引用 {{ unused_count }} · 频道 {{ channel_count }} · 已配置 {{ configured_count }}</p>
+  </div>
+  <a class="button secondary" href="{% url 'admin:logo-bulk' %}">转存全部台标</a>
+</section>
 {% if error %}<p class="errornote" role="alert">{{ error }}</p>{% endif %}
-<section class="panel" id="logo-mappings">
+
+<section class="panel" id="logo-mappings" data-logo-placeholder="{{ placeholder_logo }}">
   <div class="workspace-heading">
     <div>
-      <h2>频道名 → 台标映射</h2>
-      <p class="hint">DIYP 查询会优先使用这里的精确映射；模糊匹配先匹配频道名前缀，再匹配请求名包含的频道名。适合“北京卫视4K”共用“北京卫视”节目单但使用独立 4K 台标的情况。</p>
+      <h2>频道台标与默认台标</h2>
+      <p class="hint">集中查看全部数据库频道、频道名映射和 DIYP 默认台标。默认只显示前 12 项，搜索会查全部频道；点击“全部显示”可展开尚未配置台标的频道。频道名映射优先于频道台标；开启设置中心的默认台标开关后，默认台标才会在 DIYP 完全没有命中台标时使用。</p>
     </div>
   </div>
+
+  <form method="post" class="logo-default-form" id="logo-default" data-logo-store-url="{% url 'admin:logo-store' %}" data-channel-name="默认台标">
+    {% csrf_token %}<input type="hidden" name="action" value="default_logo_update">
+    <a class="logo-mapping-preview{% if not default_logo %} is-empty{% endif %}" href="{% if default_logo %}{{ default_logo }}{% else %}#{% endif %}" target="_blank" rel="noopener">
+      <img loading="lazy" src="{% if default_logo %}{{ default_logo }}{% else %}{{ placeholder_logo }}{% endif %}" data-logo-fallback="{{ placeholder_logo }}" alt="默认台标">
+    </a>
+    <span class="logo-row-name"><span class="badge">默认台标</span><strong>DIYP 默认台标</strong><small>所有台标匹配都未命中时使用；留空表示不返回默认台标。当前开关：{% if default_logo_enabled %}<span class="badge success">已开启</span>{% else %}<span class="badge">已关闭</span>{% endif %}{% if perms.web.view_runtimeconfig %} <a href="{% url 'admin:settings-center' %}">前往设置中心</a>{% endif %}</small></span>
+    {% if perms.web.change_channel %}
+    <label class="logo-url-field">台标地址<input class="logo-url-input" type="text" name="logo_url" value="{{ default_logo }}" maxlength="400" placeholder="/logo/文件名 或 https://..."></label>
+    <div class="logo-row-actions">
+      <button type="button" class="secondary logo-url-store">转存</button>
+      <button type="button" class="secondary logo-url-upload">上传</button>
+      <input class="logo-file-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/x-icon,image/bmp,image/svg+xml" hidden>
+      <button type="submit" class="primary">保存默认台标</button>
+    </div>
+    <span class="logo-row-status hint" role="status" aria-live="polite"></span>
+    {% else %}
+    <span class="logo-readonly-value"><small>台标地址</small><code>{{ default_logo|default:'未设置' }}</code></span>
+    {% endif %}
+  </form>
+
   {% if perms.web.change_channel %}
-  <form method="post" class="logo-mapping-add">
+  <div class="logo-add-heading">
+    <h3>频道名 → 台标映射</h3>
+    <p class="hint">适合“北京卫视4K”共用“北京卫视”节目单但使用独立台标，或为没有数据库频道的请求单独配置台标。</p>
+  </div>
+  <form method="post" class="logo-mapping-add" data-logo-store-url="{% url 'admin:logo-store' %}">
     {% csrf_token %}<input type="hidden" name="action" value="mapping_add">
     <label>映射频道名<input type="text" name="channel_name" maxlength="100" placeholder="例如：北京卫视4K" required></label>
-    <label>台标地址<input type="text" name="logo_url" maxlength="400" placeholder="/logo/xxx.png 或 https://..." required></label>
-    <button type="submit" class="primary">添加映射</button>
+    <label>台标地址<input class="logo-url-input" type="text" name="logo_url" maxlength="400" placeholder="/logo/xxx.png 或 https://..." required></label>
+    <div class="logo-row-actions">
+      <button type="button" class="secondary logo-url-store">转存</button>
+      <button type="button" class="secondary logo-url-upload">上传</button>
+      <input class="logo-file-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/x-icon,image/bmp,image/svg+xml" hidden>
+      <button type="submit" class="primary">添加映射</button>
+    </div>
+    <span class="logo-row-status hint" role="status" aria-live="polite"></span>
   </form>
   {% endif %}
+
   <div class="logo-mapping-tools">
-    <input id="logo-mapping-search" type="search" placeholder="搜索频道名或台标地址" aria-label="搜索频道映射">
+    <input id="logo-mapping-search" type="search" placeholder="搜索频道名、tvg-name、分组或台标地址" aria-label="搜索频道台标">
     <button id="logo-mapping-toggle" type="button" class="secondary" hidden>全部显示</button>
     <span id="logo-mapping-status" class="hint"></span>
   </div>
   <div class="logo-mapping-list">
-    {% for mapping in logo_mappings %}
-    <form method="post" class="logo-mapping-row" data-search="{{ mapping.channel_name|lower }} {{ mapping.logo_url|lower }}">
-      {% csrf_token %}<input type="hidden" name="mapping_id" value="{{ mapping.pk }}">
-      <a class="logo-mapping-preview" href="{{ mapping.logo_url }}" target="_blank" rel="noopener"><img loading="lazy" src="{{ mapping.logo_url }}" alt="{{ mapping.channel_name }}台标"></a>
+    {% for channel in channels_with_logo %}
+    <form method="post" class="logo-mapping-row logo-channel-row" data-search="{{ channel.name|lower }} {{ channel.tvg_name|lower }} {{ channel.tvg_id|lower }} {{ channel.sort|lower }} {{ channel.display_logo|default:''|lower }}" data-configured="1" data-logo-store-url="{% url 'admin:logo-store' %}" data-channel-name="{{ channel.name }}" data-channel-pk="{{ channel.pk }}">
+      {% csrf_token %}<input type="hidden" name="action" value="channel_logo_update"><input type="hidden" name="channel_id" value="{{ channel.pk }}">
+      <a class="logo-mapping-preview" href="{{ channel.display_logo }}" target="_blank" rel="noopener"><img loading="lazy" src="{{ channel.display_logo }}" data-logo-fallback="{{ placeholder_logo }}" alt="{{ channel.name }}台标"></a>
+      <span class="logo-row-name"><span class="badge">频道</span><strong>{% if perms.web.change_channel %}<a href="{% url 'admin:web_channel_change' channel.pk %}">{{ channel.name }}</a>{% else %}{{ channel.name }}{% endif %}</strong><small>{{ channel.tvg_name }}{% if channel.sort %} · {{ channel.sort }}{% endif %}{% if channel.ineed and channel.has_epg %} · 启用{% else %} · 停用{% endif %}</small></span>
       {% if perms.web.change_channel %}
-      <label>频道名<input type="text" name="channel_name" value="{{ mapping.channel_name }}" maxlength="100" required></label>
-      <label>台标地址<input type="text" name="logo_url" value="{{ mapping.logo_url }}" maxlength="400" required></label>
-      <button type="submit" name="action" value="mapping_update" class="secondary">保存</button>
-      <button type="submit" name="action" value="mapping_delete" class="danger">删除</button>
+      <label class="logo-url-field">台标地址<input class="logo-url-input" type="text" name="logo_url" value="{{ channel.display_logo }}" maxlength="400" placeholder="/logo/文件名 或 https://..."></label>
+      <div class="logo-row-actions">
+        <button type="button" class="secondary logo-url-store">转存</button>
+        <button type="button" class="secondary logo-url-upload">上传</button>
+        <input class="logo-file-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/x-icon,image/bmp,image/svg+xml" hidden>
+        <button type="submit" class="primary">保存</button>
+        <a class="button secondary" href="{% url 'admin:web_channel_change' channel.pk %}">编辑频道</a>
+      </div>
+      <span class="logo-row-status hint" role="status" aria-live="polite"></span>
       {% else %}
-      <span><strong>{{ mapping.channel_name }}</strong><small>{{ mapping.logo_url }}</small></span>
+      <span class="logo-readonly-value"><small>台标地址</small><code>{{ channel.display_logo }}</code></span>
       {% endif %}
     </form>
-    {% empty %}
-    <p class="empty">暂无频道名映射。未命中映射时会继续匹配频道台标、XMLTV 目录台标和已解析频道台标。</p>
     {% endfor %}
-    <p id="logo-mapping-empty" class="empty" hidden>没有匹配的频道映射。</p>
+
+    {% for mapping in logo_mappings %}
+    <form method="post" class="logo-mapping-row logo-mapping-custom-row" data-search="{{ mapping.channel_name|lower }} {{ mapping.display_logo|lower }}" data-configured="1" data-logo-store-url="{% url 'admin:logo-store' %}" data-channel-name="{{ mapping.channel_name }}">
+      {% csrf_token %}<input type="hidden" name="mapping_id" value="{{ mapping.pk }}">
+      <a class="logo-mapping-preview" href="{{ mapping.display_logo }}" target="_blank" rel="noopener"><img loading="lazy" src="{{ mapping.display_logo }}" data-logo-fallback="{{ placeholder_logo }}" alt="{{ mapping.channel_name }}台标"></a>
+      {% if perms.web.change_channel %}
+      <label class="logo-row-name">频道名<input type="text" name="channel_name" value="{{ mapping.channel_name }}" maxlength="100" required><small>{% if mapping.matches_channel %}覆盖频道“{{ mapping.matches_channel }}”的台标{% else %}自定义频道映射{% endif %}</small></label>
+      <label class="logo-url-field">台标地址<input class="logo-url-input" type="text" name="logo_url" value="{{ mapping.display_logo }}" maxlength="400" required></label>
+      <div class="logo-row-actions">
+        <button type="button" class="secondary logo-url-store">转存</button>
+        <button type="button" class="secondary logo-url-upload">上传</button>
+        <input class="logo-file-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/x-icon,image/bmp,image/svg+xml" hidden>
+        <button type="submit" name="action" value="mapping_update" class="primary">保存</button>
+        <button type="submit" name="action" value="mapping_delete" class="danger">删除</button>
+      </div>
+      <span class="logo-row-status hint" role="status" aria-live="polite"></span>
+      {% else %}
+      <span class="logo-row-name"><span class="badge">映射</span><strong>{{ mapping.channel_name }}</strong><small>{{ mapping.display_logo }}</small></span>
+      {% endif %}
+    </form>
+    {% endfor %}
+
+    {% for channel in channels_without_logo %}
+    <form method="post" class="logo-mapping-row logo-channel-row" data-search="{{ channel.name|lower }} {{ channel.tvg_name|lower }} {{ channel.tvg_id|lower }} {{ channel.sort|lower }}" data-configured="0" data-logo-store-url="{% url 'admin:logo-store' %}" data-channel-name="{{ channel.name }}" data-channel-pk="{{ channel.pk }}">
+      {% csrf_token %}<input type="hidden" name="action" value="channel_logo_update"><input type="hidden" name="channel_id" value="{{ channel.pk }}">
+      <a class="logo-mapping-preview is-empty" href="#" target="_blank" rel="noopener"><img loading="lazy" src="{{ placeholder_logo }}" data-logo-fallback="{{ placeholder_logo }}" alt="{{ channel.name }}台标"></a>
+      <span class="logo-row-name"><span class="badge">频道</span><strong>{% if perms.web.change_channel %}<a href="{% url 'admin:web_channel_change' channel.pk %}">{{ channel.name }}</a>{% else %}{{ channel.name }}{% endif %}</strong><small>{{ channel.tvg_name }}{% if channel.sort %} · {{ channel.sort }}{% endif %}{% if channel.ineed and channel.has_epg %} · 启用{% else %} · 停用{% endif %}</small></span>
+      {% if perms.web.change_channel %}
+      <label class="logo-url-field">台标地址<input class="logo-url-input" type="text" name="logo_url" value="" maxlength="400" placeholder="尚未配置，可填写地址或上传"></label>
+      <div class="logo-row-actions">
+        <button type="button" class="secondary logo-url-store">转存</button>
+        <button type="button" class="secondary logo-url-upload">上传</button>
+        <input class="logo-file-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/x-icon,image/bmp,image/svg+xml" hidden>
+        <button type="submit" class="primary">保存</button>
+        <a class="button secondary" href="{% url 'admin:web_channel_change' channel.pk %}">编辑频道</a>
+      </div>
+      <span class="logo-row-status hint" role="status" aria-live="polite"></span>
+      {% else %}
+      <span class="logo-readonly-value"><small>台标地址</small><code>未设置</code></span>
+      {% endif %}
+    </form>
+    {% endfor %}
+    <p id="logo-mapping-empty" class="empty" hidden>没有匹配的频道或台标映射。</p>
   </div>
 </section>
-<section class="panel"><form method="get" class="logo-filter"><input type="search" name="q" value="{{ query }}" placeholder="搜索文件名或频道名" aria-label="搜索台标"><select name="usage" aria-label="使用状态"><option value="">全部状态</option><option value="used"{% if usage == 'used' %} selected{% endif %}>使用中</option><option value="unused"{% if usage == 'unused' %} selected{% endif %}>未引用</option></select><button type="submit" class="secondary">筛选</button></form>
-<p class="hint">引用包含频道、来源目录和已生成 XML。最近 10 分钟创建的文件暂不清理，方便完成正在编辑的频道；批量下载最多 200 张、50 MiB。</p>
-<form method="post" class="logo-management-form">{% csrf_token %}<input type="hidden" name="plan" value="{{ plan }}">
-<div class="logo-actions"><button type="submit" name="action" value="download" class="secondary" data-logo-selection>下载选中</button>{% if perms.web.change_channel %}<button type="submit" name="action" value="delete_selected" class="secondary" data-logo-selection data-logo-confirm="删除所选文件中未被引用且创建超过 10 分钟的台标？">删除选中未使用台标</button><button type="submit" name="action" value="delete_unused" class="danger" data-logo-confirm="清理全部未被引用且创建超过 10 分钟的台标？">一键删除未使用台标</button>{% endif %}<span class="logo-selection-status hint" role="status" aria-live="polite"></span></div>
-<div class="table-scroll"><table class="console-table logo-table"><thead><tr><th><input type="checkbox" class="logo-select-all" aria-label="选择本页全部台标"></th><th>预览</th><th>文件名 / 频道</th><th>使用状态</th><th>大小</th><th>更新时间</th></tr></thead><tbody>{% for row in page %}<tr><td><input type="checkbox" name="selected" value="{{ row.name }}" aria-label="选择 {{ row.name }}"></td><td><a href="{{ row.url }}" target="_blank" rel="noopener"><img loading="lazy" src="{{ row.url }}" alt="{{ row.name }}"></a></td><td><strong>{{ row.name }}</strong>{% for label in row.labels|slice:':5' %}<small>{{ label }}</small>{% endfor %}</td><td>{% if row.used %}<span class="badge success">使用中</span>{% else %}<span class="badge">未引用</span>{% endif %}{% if row.recent %}<small>最近创建，暂保留</small>{% endif %}</td><td>{{ row.size|filesizeformat }}</td><td>{{ row.updated|date:'Y-m-d H:i' }}</td></tr>{% empty %}<tr><td colspan="6">暂无匹配台标。</td></tr>{% endfor %}</tbody></table></div></form>
-<nav class="channel-pagination" aria-label="台标分页">{% if page.has_previous %}<a href="?{{ pagination_query }}page={{ page.previous_page_number }}">上一页</a>{% endif %}<span>第 {{ page.number }} / {{ page.paginator.num_pages }} 页</span>{% if page.has_next %}<a href="?{{ pagination_query }}page={{ page.next_page_number }}">下一页</a>{% endif %}</nav>
-</section><script src="{% static 'console/logo-management.js' %}" defer></script>{% endblock %}
+
+<section class="panel" id="logo-files">
+  <div class="workspace-heading">
+    <div>
+      <h2>本地台标文件</h2>
+      <p class="hint">引用包含频道、频道映射、默认台标、来源目录和已生成 XML。最近 10 分钟创建的文件暂不清理，方便完成正在编辑的频道；批量下载最多 200 张、50 MiB。</p>
+    </div>
+  </div>
+  <form method="get" class="logo-filter">
+    <input type="search" name="q" value="{{ query }}" placeholder="搜索文件名或频道名" aria-label="搜索台标">
+    <select name="usage" aria-label="使用状态">
+      <option value="">全部状态</option>
+      <option value="used"{% if usage == 'used' %} selected{% endif %}>使用中</option>
+      <option value="unused"{% if usage == 'unused' %} selected{% endif %}>未引用</option>
+    </select>
+    <button type="submit" class="secondary">筛选</button>
+  </form>
+  <form method="post" class="logo-management-form">{% csrf_token %}<input type="hidden" name="plan" value="{{ plan }}">
+    <div class="logo-actions">
+      <button type="submit" name="action" value="download" class="secondary" data-logo-selection>下载选中</button>
+      {% if perms.web.change_channel %}
+      <button type="submit" name="action" value="delete_selected" class="secondary" data-logo-selection data-logo-confirm="删除所选文件中未被引用且创建超过 10 分钟的台标？">删除选中未使用台标</button>
+      <button type="submit" name="action" value="delete_unused" class="danger" data-logo-confirm="清理全部未被引用且创建超过 10 分钟的台标？">一键删除未使用台标</button>
+      {% endif %}
+      <span class="logo-selection-status hint" role="status" aria-live="polite"></span>
+    </div>
+    <div class="table-scroll"><table class="console-table logo-table">
+      <thead><tr><th><input type="checkbox" class="logo-select-all" aria-label="选择本页全部台标"></th><th>预览</th><th>文件名 / 频道</th><th>使用状态</th><th>大小</th><th>更新时间</th></tr></thead>
+      <tbody>
+        {% for row in page %}
+        <tr>
+          <td><input type="checkbox" name="selected" value="{{ row.name }}" aria-label="选择 {{ row.name }}"></td>
+          <td><a href="{{ row.url }}" target="_blank" rel="noopener"><img loading="lazy" src="{{ row.url }}" alt="{{ row.name }}"></a></td>
+          <td><strong>{{ row.name }}</strong>{% for label in row.labels|slice:':5' %}<small>{{ label }}</small>{% endfor %}</td>
+          <td>{% if row.used %}<span class="badge success">使用中</span>{% else %}<span class="badge">未引用</span>{% endif %}{% if row.recent %}<small>最近创建，暂保留</small>{% endif %}</td>
+          <td>{{ row.size|filesizeformat }}</td>
+          <td>{{ row.updated|date:'Y-m-d H:i' }}</td>
+        </tr>
+        {% empty %}<tr><td colspan="6">暂无匹配台标。</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </form>
+  <nav class="channel-pagination" aria-label="台标分页">{% if page.has_previous %}<a href="?{{ pagination_query }}page={{ page.previous_page_number }}">上一页</a>{% endif %}<span>第 {{ page.number }} / {{ page.paginator.num_pages }} 页</span>{% if page.has_next %}<a href="?{{ pagination_query }}page={{ page.next_page_number }}">下一页</a>{% endif %}</nav>
+</section>
+<script src="{% static 'console/logo-fallback.js' %}" defer></script>
+<script src="{% static 'console/logo-management.js' %}" defer></script>
+{% endblock %}

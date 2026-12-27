@@ -21,10 +21,11 @@ docker compose up -d
 - 数据保存在本地 `./data`，升级保留原目录映射。
 - 抓取计划及其他功能在后台设置中心配置。
 - 后台“环境变量”可分别设置来源代理和环境变量，保存后下次调用生效，支持代理测试、顺序回退和立即抓取；配置随完整备份保存。
-- 台标可上传或转存到 `data/logo/`，按频道名保存；侧栏“LOGO 管理”支持预览、批量下载、未使用文件清理，以及“频道名 → 台标地址”显式映射。
+- 台标可上传或转存到 `data/logo/`，按频道名保存并使用中文文件名；侧栏“LOGO 管理”统一维护默认台标、全部频道台标和“频道名 → 台标地址”映射，支持搜索、全部显示、行内上传/转存、批量转存、本地文件下载和未使用文件清理。
+- 侧栏“别名管理”汇总全部频道的“本频道正则”（`Channel.patten`），支持搜索、筛选、批量校验和一次性保存；仅同时启用“是否需获取”和“是否有节目表”的频道参与 DIYP 正则匹配。
 - 设置中心“Git 仓库推送”可配置 GitHub 或 Gitee、仓库、分支、访问 Token、目标目录、推送文件和提交说明；支持手动“立即推送到仓库”和节目单／XML 生成后自动推送。
 
-镜像：`zsz520/epg-console:latest`（默认跟随最新构建）或 `zsz520/epg-console:26.12.27r136`（当前固定版本）。`compose.yaml` 默认使用 `latest` 并设置 `pull_policy: always`，便于 Docker 更新检测和重新拉取；需要锁定版本时再改为具体版本标签。
+镜像：`zsz520/epg-console:latest`（默认跟随最新构建）或 `zsz520/epg-console:26.12.27r137`（当前固定版本）。`compose.yaml` 默认使用 `latest` 并设置 `pull_policy: always`，便于 Docker 更新检测和重新拉取；需要锁定版本时再改为具体版本标签。
 
 版本号按北京时间构建日期和仓库总提交次数自动生成，格式为 `YY.MM.DDrN`，例如 `26.12.27r130`。后续推送到 `main` 后，工作流会自动构建并发布同版本 Docker 标签，同时创建对应的 Git 标签与 GitHub Release。
 IPv6 来源沿用宿主机已有的 IPv6 路由和 NAT 配置。
@@ -33,7 +34,7 @@ IPv6 来源沿用宿主机已有的 IPv6 路由和 NAT 配置。
 
 - XML：`/epg/all.xml`；总表文件名可在设置中心修改，首页展示当前地址，原地址保留兼容。
 - XML.GZ：同名 XML 地址加 `.gz`，默认 `/epg/all.xml.gz`。
-- DIYP：`/api/diyp/`，默认频道可在设置中心修改；支持 `?ch=频道名&date=YYYYMMDD`。节目单和台标分别匹配：节目单优先使用已启用频道的本地真实节目，未命中时按来源顺序查询“用于 DIYP 节目单兜底”的 XMLTV 保留库（最近 1–365 天可配置）及当前快照；台标优先使用 LOGO 管理中的“频道名 → 台标地址”映射，再查频道台标与 XMLTV 台标目录。设置中心可单独关闭“DIYP 模糊匹配”或“DIYP 使用 XMLTV 兜底”；开启模糊匹配时，节目单遵循“数据库名以查询名开头（较短优先）→查询名包含数据库名（较长优先）”，台标遵循双向包含匹配。
+- DIYP：`/api/diyp/`，默认频道可在设置中心修改；支持 `?ch=频道名&date=YYYYMMDD`。节目单和台标分别匹配：节目单优先使用已启用频道的本地真实节目，未命中时按来源顺序查询“用于 DIYP 节目单兜底”的 XMLTV 保留库（最近 1–365 天可配置）及当前快照；台标优先使用 LOGO 管理中的“频道名 → 台标地址”映射，再查频道台标与 XMLTV 台标目录。设置中心可单独关闭“DIYP 模糊匹配”“DIYP 使用 XMLTV 兜底”和“DIYP 未命中台标时使用默认台标”；默认台标开关默认关闭，开启后才会在完全没有命中台标时返回 LOGO 管理中保存的默认台标。开启模糊匹配时，节目单遵循“数据库名以查询名开头（较短优先）→查询名包含数据库名（较长优先）”，台标遵循双向包含匹配。本地台标 URL 保留中文文件名，旧数据中的百分号编码中文地址在 API 返回和管理页面显示时也会还原为中文。
 - XMLTV 导出使用 UTF-8、`xmltv.dtd` 声明和标准时间偏移；`generator-info-url` 可在设置中心填写，默认留空；空节目简介不输出空 `<desc>`，`noepg` 占位节目按连续时段生成。
 - 设置中心“节目与导出”可分别控制 XML 台标和节目简介：默认不导出台标、导出节目简介；关闭简介后 programme 不输出 `<desc>`。
 
@@ -88,7 +89,7 @@ Webhook 接收下面的通用 JSON 格式，HTTP 2xx 视为接收成功，不跟
 
 ## AI 调试 API
 
-后台侧栏“接口访问密钥”可创建专用密钥并勾选“允许 AI 调试 API”。请求使用 `X-API-Key` 或 `Authorization: Bearer` 请求头，不接受 URL 参数中的密钥。调试 API 只读，默认限流为每个密钥与直接连接 IP 每分钟 60 次，可在“设置中心 → 接口访问控制”调整或关闭。
+后台侧栏“接口访问密钥”可创建专用密钥并勾选“允许 AI 调试 API”。请求使用 `X-API-Key` 或 `Authorization: Bearer` 请求头，不接受 URL 参数中的密钥。调试 API 的 GET 接口只读，默认限流为每个密钥与直接连接 IP 每分钟 60 次，可在“设置中心 → 接口访问控制”调整或关闭。
 
 可用 GET 接口：
 
@@ -97,9 +98,10 @@ Webhook 接收下面的通用 JSON 格式，HTTP 2xx 视为接收成功，不跟
 - `/api/ai/status/`：版本与构建信息、服务器时间、数据库、worker 心跳和频道/节目/任务统计
 - `/api/ai/sources/`：已注册来源、频道数、日期能力、最近健康状态和环境配置摘要
 - `/api/ai/sources/<来源ID>/`：单个来源的详细健康记录和最近任务
-- `/api/ai/channels/`：按名称、来源、启用状态查询频道及当天节目数
+- `/api/ai/channels/`：按名称、来源、启用状态查询频道及当天节目数、台标地址和本频道正则
 - `/api/ai/channels/<频道ID>/`：频道配置、来源映射、节目日期覆盖和未解决失败
 - `/api/ai/channels/<频道ID>/programmes/?date=YYYY-MM-DD`：按后台相同规则查看单频道某日节目
+- `/api/ai/logo-mappings/`：频道名到台标的映射、默认台标和启用状态
 - `/api/ai/xmltv/`：XMLTV 来源状态、全局计划和各来源独立计划
 - `/api/ai/tasks/`、`/api/ai/tasks/<ID>/`、`/api/ai/tasks/<ID>/log/`：任务列表、脱敏详情和日志尾部
 - `/api/ai/failures/`：未解决抓取失败项
@@ -116,10 +118,28 @@ Webhook 接收下面的通用 JSON 格式，HTTP 2xx 视为接收成功，不跟
 
 自动抓取等运行时开关统一在“设置中心”修改；“任务中心”只负责任务提交、筛选和查看，不再重复提供设置表单。
 
-需要让 AI 或自动化流程写入时，在“接口访问密钥”中单独勾选**“允许管理写入 API”**（默认关闭，不自动获得调试读取权限）。管理接口同样只接受 `X-API-Key` 或 `Authorization: Bearer` 请求头，并按密钥与 IP 限流：
+需要让 AI 或自动化流程写入时，在“接口访问密钥”中单独勾选**“允许管理写入 API”**（默认关闭，不自动获得调试读取权限）。管理接口同样只接受 `X-API-Key` 或 `Authorization: Bearer` 请求头，使用 `POST` + JSON 对象，按密钥与 IP 限流；删除、覆盖、清理、撤销等破坏性操作必须显式传入 `"confirm": true`。AI 写入的修改记录会显示“AI 管理 API · 密钥名称”，不会显示成“账号已删除”。
 
-- `POST /api/ai/manage/logos/`：批量更新 1–100 个频道台标；每项填写 `channel_id` 和 `logo_url`（HTTP/HTTPS 地址，按现有规则转存到服务器 `data/logo/`）或 `logo_base64`（API 单张 1 MiB 上限）。批量更新会写入修改记录，原始地址不会回显到响应或日志。
-- `POST /api/ai/manage/settings/`：修改 `export_include_logos`、`export_include_descriptions` 和 `export_generator_info_url` 这三个 XML 导出设置；变更后会排队重新生成 XML。密钥、Token、Webhook、代理等安全配置不能通过此接口修改。
+可用管理接口：
+
+- `POST /api/ai/manage/channels/`：`action` 支持 `create`、`update`、`enable`、`disable`、`delete`、`reorder`；`create` 必填 `name` 和来源映射 `mapping`（如 `<cctv:cctv1>`），`update` 用 `id`，`enable`/`disable` 可用 `ids`，`reorder` 提交全部频道 `ids`。支持 `tvg_name`、`tvg_id`、`sort`、`sort_order`、`source`、`enabled`、`has_epg`、`recrawl`、`logo`/`logo_base64`、`patten`、`descr`、`remark`、`last_program_date`。频道变更会按后台规则写入修改记录并按需排队更新 XML。
+- `POST /api/ai/manage/channel-aliases/`：批量更新“本频道正则”，提交 `{"items":[{"channel_id":1,"pattern":"^(CCTV|央视)1$"}]}`，全部校验通过才原子保存；语法错误返回 400 且不写入任何频道。
+- `POST /api/ai/manage/logos/`：批量更新 1–100 个频道台标；每项填写 `channel_id` 和 `logo_url`（HTTP/HTTPS 地址，按现有规则转存到服务器 `data/logo/`）或 `logo_base64`（API 单张 1 MiB 上限）。
+- `POST /api/ai/manage/logo-mappings/`：`action` 支持 `create`、`update`、`delete`；提交 `channel_name` 与 `logo_url` 或 `logo_base64`，删除时提交 `id` 和 `confirm: true`。
+- `POST /api/ai/manage/default-logo/`：上传、转存或清空 DIYP 默认台标（`logo_url`、`logo_base64` 或 `clear: true`）；是否启用仍由设置中心的 `diyp_default_logo_enabled` 开关控制。
+- `POST /api/ai/manage/logo-transfer/`：提交批量转存任务，`scope` 支持 `all`、`channels`、`mappings`、`default`，可用 `channel_ids`/`mapping_ids` 限定范围。
+- `POST /api/ai/manage/logo-cleanup/`：`action=preview` 预览未使用台标，`action=delete` + `confirm: true` 按“引用保护 + 10 分钟宽限期”清理。
+- `POST /api/ai/manage/xmltv/`：`action` 支持 `create`、`update`、`delete`、`refresh`；支持名称、URL、User-Agent、GitHub 加速、DIYP 兜底开关、启用状态和独立/全局计划。
+- `POST /api/ai/manage/tasks/`：`action=create` 支持 `epg`、`catalog`、`xml`、`xmltv`、`epg_override`、`logo`、`backup`、`cleanup`、`retry`、`purge`、`push`；`action=preview` 预览覆盖重抓，`action=cancel` 取消任务，`action=retry_failed` 重试覆盖重抓失败项。
+- `POST /api/ai/manage/source-environments/`：保存或测试来源代理/环境变量（响应只返回脱敏代理和环境变量名），`action=crawl` 或 `override` 提交对应来源任务。
+- `POST /api/ai/manage/inspections/`：`action=run` 运行频道体检，`action=crawl` 重抓报告中的异常频道（`override: true` 时使用覆盖重抓）。
+- `POST /api/ai/manage/maintenance/`：`action=backup` 提交完整备份，`action=retry` 补抓失败项，`action=cleanup_preview`/`cleanup` 预览或清理旧日志与缓存。
+- `POST /api/ai/manage/catalog-changes/`：提交 `ids` 与 `action`（`replace_ids`、`sync_names`、`disable_removed`、`add_channels`、`dismiss`）；`dry_run: true` 只预览，实际应用需 `confirm: true`。
+- `POST /api/ai/manage/changes/<记录ID>/undo/`：`confirm: true` 撤销可逆修改记录；API 撤销来源同样写入修改记录。
+- `POST /api/ai/manage/notifications/test/`：提交测试通知（需已配置 Webhook，每分钟最多一次）。
+- `POST /api/ai/manage/settings/`：按设置中心同样的字段类型和跨字段校验修改任意设置；支持 `export_include_logos`、`diyp_default_logo_enabled`、调度、来源、通知、Git 推送等全部设置项。`notification_webhook_url`、`git_push_token` 等密钥只写不回显，传 `null` 可清空；密钥、Token、Webhook 的值不会出现在响应、日志或修改记录中。
+
+管理 API 返回的远程 URL 会去掉查询参数，避免把 Token 或签名回显；本地台标保留中文文件名。备份恢复仍只允许在后台维护中心上传 ZIP 并确认，避免 JSON API 误触整库替换；接口访问密钥本身也仍只在后台管理，防止写入密钥自行扩权。
 
 ## 自动构建
 

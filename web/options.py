@@ -16,6 +16,7 @@ DEFAULTS = {
     'diyp_normalize_remove_terms':['超高清','超清','高清','蓝光','频道','标清','FHD','HD','HEVC','HDR','-'],
     'diyp_normalize_replacements':['BTV=>北京','BRTV=>北京','CQTV=>重庆'],
     'public_base_url':'', 'diyp_default_channel':'CCTV1', 'public_page_size':100,
+    'diyp_default_logo':'', 'diyp_default_logo_enabled':False,
     'public_show_logos':True, 'public_show_empty_categories':True,
     'public_show_source':False,
     'public_visible_categories':None,

@@ -687,10 +687,12 @@ class ChannelFailureDay(models.Model):
 class ChangeSet(models.Model):
     created_at = models.DateTimeField(default=timezone.now, db_index=True)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')
+    actor = models.CharField('操作来源', max_length=120, blank=True, default='')
     title = models.CharField(max_length=180)
     entries = models.JSONField(default=list)
     undone_at = models.DateTimeField(null=True, blank=True)
     undone_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    undone_actor = models.CharField('撤销来源', max_length=120, blank=True, default='')
 
     class Meta:
         verbose_name = '修改记录'

@@ -78,9 +78,17 @@ def inspection(site, request):
 
 def changes(site, request, pk=None):
     site.require(request,'web.view_changeset')
-    from .change_history import OPERATIONS, reversible, undo, changed_fields, operation_label
+    from .change_history import (
+        OPERATIONS, reversible, undo, changed_fields, operation_label, operator_label,
+    )
     if pk is not None:
         row=get_object_or_404(ChangeSet,pk=pk)
+        row.operator_label=operator_label(row)
+        row.undone_label = (
+            row.undone_by.get_username()
+            if row.undone_by_id and row.undone_by
+            else (row.undone_actor or '已删除的账号')
+        )
         models = {entry['model'] for entry in row.entries}
         for model in models:
             site.require(request, 'web.view_' + model)
@@ -121,6 +129,7 @@ def changes(site, request, pk=None):
     items = page(request, rows)
     for item in items:
         item.operation_label = operation_label(item.title)
+        item.operator_label = operator_label(item)
         item.can_view = request.user.has_perms({'web.view_' + entry['model'] for entry in item.entries})
     return TemplateResponse(request,'console/changes.html',{**context(site,request,'修改记录与撤销'),'rows':items,'query':query})
 

@@ -40,25 +40,33 @@ def bulk(site, request):
     site.require(request, 'web.change_channel','web.add_task','web.view_task')
     if request.method == 'POST':
         from .tasks import enqueue
+        from .options import request_options
         ids = list(Channel.objects.order_by('pk').values_list('pk',flat=True))
         mapping_ids = list(
             LogoMapping.objects.order_by('pk').values_list('pk', flat=True)
         )
-        task, _ = enqueue('logo',user=request.user,params={
+        default_logo = (request_options(request).get('diyp_default_logo') or '').strip()
+        params = {
             'channel_ids':ids,
             'mapping_ids':mapping_ids,
             'base':base_url(request),
-        })
+        }
+        if default_logo:
+            params['default_logo'] = default_logo
+        task, _ = enqueue('logo',user=request.user,params=params)
         return redirect('admin:operation-detail',pk=task.pk)
     if request.method != 'GET':
         from django.http import HttpResponseNotAllowed
         return HttpResponseNotAllowed(['GET','POST'])
     channel_count = Channel.objects.count()
     mapping_count = LogoMapping.objects.count()
+    from .options import request_options
+    has_default = bool((request_options(request).get('diyp_default_logo') or '').strip())
     return TemplateResponse(request,'console/logo_transfer.html',{
         **site.each_context(request),'title':'转存全部台标',
-        'count':channel_count + mapping_count,
+        'count':channel_count + mapping_count + (1 if has_default else 0),
         'channel_count':channel_count,
         'mapping_count':mapping_count,
+        'has_default':has_default,
         'base':base_url(request),
     })
