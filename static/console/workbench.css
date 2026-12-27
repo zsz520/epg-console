@@ -51,18 +51,20 @@
 .epg-app .dashboard-stats { grid-template-columns:repeat(4,minmax(0,1fr)); }
 .epg-app .stat-label { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .epg-app .stat-label .epg-icon { color:var(--epg-blue); padding:5px; box-sizing:content-box; background:var(--epg-soft); border-radius:7px; }
-.epg-app .dashboard-layout { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(270px,1fr); gap:20px; align-items:start; }
-.epg-app .dashboard-layout>.panel { align-self:start; margin-bottom:0; }
-.epg-app .dashboard-preview-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; margin-bottom:18px; }
-.epg-app .dashboard-preview-card { align-self:start; margin:0; min-width:0; }
+.epg-app .dashboard-layout { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(270px,1fr); gap:20px; align-items:stretch; }
+.epg-app .dashboard-layout>.panel { display:flex; flex-direction:column; align-self:stretch; margin-bottom:0; }
+.epg-app .dashboard-layout>.panel:first-child .work-actions { flex:1; }
+.epg-app .dashboard-layout>.panel:last-child .source-slots { margin-top:auto; }
+.epg-app .dashboard-preview-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; align-items:stretch; margin-bottom:18px; }
+.epg-app .dashboard-preview-card { display:flex; flex-direction:column; align-self:stretch; margin:0; min-width:0; }
 .epg-app .dashboard-preview-card .panel-head { margin-bottom:12px; padding-bottom:10px; }
 .epg-app .preview-coverage-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:10px; }
 .epg-app .preview-coverage-head strong { font-size:28px; line-height:1.2; color:var(--epg-text); font-variant-numeric:tabular-nums; }
 .epg-app .preview-coverage-head span { color:var(--epg-muted); font-size:11px; text-align:right; }
 .epg-app .preview-coverage-bar { height:8px; margin-bottom:14px; overflow:hidden; border-radius:999px; background:var(--epg-soft); }
 .epg-app .preview-coverage-bar>span { display:block; height:100%; min-width:0; border-radius:inherit; background:var(--epg-blue); }
-.epg-app .preview-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
-.epg-app .preview-metrics.preview-metrics-4 { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.epg-app .preview-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+.epg-app .preview-coverage-card .preview-metrics { margin-top:auto; }
 .epg-app .preview-metrics>div { min-width:0; padding:8px 10px; border:1px solid var(--epg-border); border-radius:8px; background:var(--epg-soft); }
 .epg-app .preview-metrics span { display:block; color:var(--epg-muted); font-size:10px; }
 .epg-app .preview-metrics strong { display:block; color:var(--epg-text); font-size:16px; line-height:1.5; font-variant-numeric:tabular-nums; }
@@ -73,11 +75,11 @@
 .epg-app .preview-list small { grid-column:1/-1; color:var(--epg-muted); font-size:11px; }
 .epg-app .preview-list li.hint { display:block; }
 .epg-app .work-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
-.epg-app .work-action { padding:18px; border:1px solid var(--epg-border); border-radius:9px; background:var(--epg-soft); min-width:0; }
+.epg-app .work-action { display:flex; flex-direction:column; padding:18px; border:1px solid var(--epg-border); border-radius:9px; background:var(--epg-soft); min-width:0; }
 .epg-app .work-action>.epg-icon { color:var(--epg-blue); margin-bottom:12px; }
 .epg-app .work-action h3 { font-size:14px; margin:0; }
 .epg-app .work-action p { font-size:12px; margin:6px 0 15px; }
-.epg-app .work-action .action-form { display:flex; flex-direction:column; gap:8px; }
+.epg-app .work-action .action-form { display:flex; flex-direction:column; gap:8px; margin-top:auto; }
 .epg-app .work-action label { font-size:11px; color:var(--epg-muted); }
 .epg-app .work-action :is(button,select) { max-width:100%; min-width:0; width:100%; font-size:12px; }
 .epg-app .work-secondary { display:flex; align-items:center; flex-wrap:wrap; gap:10px; border-top:1px solid var(--epg-border); margin-top:17px; padding-top:16px; }

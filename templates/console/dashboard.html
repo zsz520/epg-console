@@ -19,14 +19,15 @@
 <div class="stat"><span class="stat-label">脚本来源 {% include 'partials/icon.html' with name='code' %}</span><strong>{{ source_count }}</strong><small>含内置与外部来源</small></div>
 </div>
 <div class="dashboard-preview-grid">
-  <section class="panel dashboard-preview-card">
+  <section class="panel dashboard-preview-card preview-coverage-card">
     <div class="panel-head">
       <h2>今日节目覆盖</h2>
       {% if perms.web.view_inspectionreport and perms.web.view_channel and perms.web.view_epg %}<a href="{% url 'admin:channel-inspection' %}?kind=missing">查看缺失</a>{% endif %}
     </div>
     <div class="preview-coverage-head"><strong>{{ today_coverage.percent|floatformat:'-1' }}%</strong><span>{{ today_coverage.covered }} / {{ today_coverage.enabled }} 个启用频道已有真实节目</span></div>
     <div class="preview-coverage-bar" role="img" aria-label="今日节目覆盖 {{ today_coverage.percent|floatformat:'-1' }}%"><span style="width:{{ today_coverage.percent|floatformat:'-1' }}%"></span></div>
-    <div class="preview-metrics">
+    <div class="preview-metrics preview-metrics-4">
+      <div><span>启用频道</span><strong>{{ today_coverage.enabled }}</strong></div>
       <div><span>已覆盖</span><strong>{{ today_coverage.covered }}</strong></div>
       <div><span>无节目</span><strong>{{ today_coverage.missing }}</strong></div>
       <div><span>节目过少</span><strong>{{ sparse_programme_count }}</strong></div>
