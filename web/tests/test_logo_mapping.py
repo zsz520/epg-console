@@ -1,5 +1,6 @@
 import base64
 import datetime
+import os
 import shutil
 import tempfile
 from pathlib import Path
@@ -187,7 +188,7 @@ class LogoMappingTests(TestCase):
         self.assertContains(page, '频道名 → 台标映射')
         self.assertContains(page, '北京卫视 4K')
         self.assertContains(page, 'logo-mapping-search')
-        self.assertContains(page, '全部显示')
+        self.assertContains(page, '仅单独映射')
         self.assertContains(page, 'data-search=')
 
         self.client.post('/admin/logos/', {
@@ -359,6 +360,119 @@ class LogoMappingTests(TestCase):
         })
         channel.refresh_from_db()
         self.assertEqual(channel.logo, '')
+
+    def test_logo_page_merges_local_files_without_duplicate_panel(self):
+        logo_dir = self.data / 'logo'
+        logo_dir.mkdir()
+        (logo_dir / 'channel-a.png').write_bytes(b'\x89PNG\r\n\x1a\n')
+        (logo_dir / 'unused.png').write_bytes(b'\x89PNG\r\n\x1a\n')
+        channel = self.make_channel('本地文件频道')
+        channel.logo = '/logo/channel-a.png'
+        channel.save(update_fields=['logo'])
+        self.client.force_login(self.admin)
+
+        page = self.client.get('/admin/logos/')
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, 'id="logo-files"')
+        self.assertNotContains(page, '<h2>本地台标文件</h2>')
+        self.assertContains(page, '频道台标与本地文件')
+        self.assertContains(page, 'channel-a.png')
+        self.assertContains(page, 'unused.png')
+        self.assertContains(page, 'form="logo-files-form"')
+        self.assertContains(page, 'logo-select-all')
+        self.assertContains(page, '未引用')
+        self.assertContains(page, '下载选中')
+
+        filtered = self.client.get('/admin/logos/?q=unused.png')
+        self.assertContains(filtered, 'unused.png')
+        self.assertNotContains(filtered, '本地文件频道')
+
+    def test_logo_page_filters_group_and_mapping_only(self):
+        cctv = self.make_channel('央视频道')
+        cctv.sort = '央视'
+        cctv.save(update_fields=['sort'])
+        satellite = self.make_channel('卫视频道')
+        satellite.sort = '卫视'
+        satellite.save(update_fields=['sort'])
+        LogoMapping.objects.create(
+            channel_name='央视频道',
+            logo_url='https://logo.test/cctv.png',
+        )
+        LogoMapping.objects.create(
+            channel_name='卫视频道',
+            logo_url='https://logo.test/satellite.png',
+        )
+        LogoMapping.objects.create(
+            channel_name='自定义映射',
+            logo_url='https://logo.test/custom.png',
+        )
+        self.client.force_login(self.admin)
+
+        response = self.client.get(
+            '/admin/logos/?kind=mapping&group=央视'
+        )
+        self.assertContains(response, '覆盖频道“央视频道”')
+        self.assertNotContains(response, '覆盖频道“卫视频道”')
+        self.assertNotContains(response, '自定义映射')
+        self.assertNotContains(response, 'logo-channel-row')
+
+        all_mappings = self.client.get('/admin/logos/?kind=mapping')
+        self.assertContains(all_mappings, '自定义映射')
+        self.assertContains(all_mappings, '覆盖频道“卫视频道”')
+
+        grouped = self.client.get('/admin/logos/?group=央视')
+        self.assertContains(grouped, '央视频道')
+        self.assertNotContains(grouped, '卫视频道')
+
+    def test_logo_page_paginates_fifty_entries(self):
+        for index in range(55):
+            self.make_channel(f'分页频道{index + 1:02d}')
+        self.client.force_login(self.admin)
+
+        first = self.client.get('/admin/logos/')
+        self.assertEqual(first.status_code, 200)
+        self.assertContains(first, '分页频道01')
+        self.assertNotContains(first, '分页频道55')
+        self.assertContains(first, '第 1 / 2 页')
+
+        second = self.client.get('/admin/logos/?page=2')
+        self.assertContains(second, '分页频道55')
+        self.assertNotContains(second, '分页频道01')
+        self.assertContains(second, '第 2 / 2 页')
+
+    def test_merged_logo_page_bulk_delete_keeps_referenced_files(self):
+        logo_dir = self.data / 'logo'
+        logo_dir.mkdir()
+        used = logo_dir / 'used.png'
+        unused = logo_dir / 'unused.png'
+        used.write_bytes(b'\x89PNG\r\n\x1a\n')
+        unused.write_bytes(b'\x89PNG\r\n\x1a\n')
+        os.utime(used, (315532800, 315532800))
+        os.utime(unused, (315532800, 315532800))
+        channel = self.make_channel('保留台标频道')
+        channel.logo = '/logo/used.png'
+        channel.save(update_fields=['logo'])
+        self.client.force_login(self.admin)
+
+        page = self.client.get('/admin/logos/')
+        response = self.client.post('/admin/logos/', {
+            'action': 'delete_selected',
+            'plan': page.context['plan'],
+            'selected': ['unused.png', 'used.png'],
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(unused.exists())
+        self.assertTrue(used.exists())
+
+        page = self.client.get('/admin/logos/')
+        download = self.client.post('/admin/logos/', {
+            'action': 'download',
+            'plan': page.context['plan'],
+            'selected': ['used.png'],
+        })
+        self.assertEqual(download.status_code, 200)
+        self.assertEqual(download['Content-Type'], 'application/zip')
+        download.close()
 
     def test_channel_logo_rejects_missing_local_file(self):
         channel = self.make_channel('本地台标频道')

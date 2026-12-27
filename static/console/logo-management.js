@@ -2,15 +2,16 @@ document.addEventListener('DOMContentLoaded',()=>{
   const managementForm=document.querySelector('.logo-management-form');
   if(managementForm){
     const all=managementForm.querySelector('.logo-select-all');
-    const boxes=[...managementForm.querySelectorAll('[name=selected]')];
+    const boxes=[...document.querySelectorAll('[form="logo-files-form"][name=selected]')];
     const update=()=>{
-      const count=boxes.filter(box=>box.checked).length;
+      const count=new Set(boxes.filter(box=>box.checked).map(box=>box.value)).size;
+      const total=new Set(boxes.map(box=>box.value)).size;
       all.disabled=boxes.length===0;
-      all.checked=boxes.length>0 && count===boxes.length;
-      all.indeterminate=count>0 && count<boxes.length;
+      all.checked=total>0 && count===total;
+      all.indeterminate=count>0 && count<total;
       managementForm.querySelectorAll('[data-logo-selection]').forEach(button=>button.disabled=count===0);
       const status=managementForm.querySelector('.logo-selection-status');
-      if(status)status.textContent=`已选 ${count} 个 / 本页 ${boxes.length} 个`;
+      if(status)status.textContent=`已选 ${count} 个 / 本页 ${total} 个`;
     };
     all.addEventListener('change',()=>{boxes.forEach(box=>{box.checked=all.checked;});update();});
     boxes.forEach(box=>box.addEventListener('change',update));
@@ -93,7 +94,6 @@ document.addEventListener('DOMContentLoaded',()=>{
       }
       rowStatus(form,`${data.message}；请点击保存生效。`);
       refreshPreview(form);
-      document.dispatchEvent(new CustomEvent('logo-row-updated'));
     }catch(error){
       rowStatus(form,error.message || '台标转存失败，请稍后重试。');
     }finally{
@@ -118,48 +118,11 @@ document.addEventListener('DOMContentLoaded',()=>{
     refreshPreview(form);
   });
 
-  document.querySelectorAll('.logo-mapping-row').forEach(row=>{
+  document.querySelectorAll('form.logo-mapping-row').forEach(row=>{
     row.addEventListener('submit',event=>{
       if(event.submitter?.value==='mapping_delete' && !window.confirm('删除这个频道名与台标的映射？')){
         event.preventDefault();
       }
     });
   });
-
-  const rows=[...document.querySelectorAll('.logo-mapping-row')];
-  const search=document.querySelector('#logo-mapping-search');
-  const toggle=document.querySelector('#logo-mapping-toggle');
-  const status=document.querySelector('#logo-mapping-status');
-  const empty=document.querySelector('#logo-mapping-empty');
-  let updateList=null;
-  if(search && status && rows.length){
-    const defaultLimit=12;
-    let expanded=false;
-    updateList=()=>{
-      const query=search.value.trim().toLowerCase();
-      const matched=rows.filter(row=>(row.dataset.search || '').toLowerCase().includes(query));
-      const limit=(expanded || query)?matched.length:Math.min(defaultLimit,matched.length);
-      rows.forEach(row=>{row.hidden=true;});
-      matched.slice(0,limit).forEach(row=>{row.hidden=false;});
-      if(empty)empty.hidden=matched.length>0;
-      if(toggle){
-        toggle.hidden=!!query || rows.length<=defaultLimit;
-        toggle.textContent=expanded?'仅显示已配置':'全部显示';
-      }
-      const configured=rows.filter(row=>row.dataset.configured==='1').length;
-      status.textContent=`显示 ${Math.min(limit,matched.length)} / ${matched.length}${query?'（搜索）':''} · 共 ${rows.length} 条 · 已配置 ${configured}`;
-    };
-    search.addEventListener('input',()=>{
-      if(search.value.trim())expanded=false;
-      updateList();
-    });
-    toggle?.addEventListener('click',()=>{
-      expanded=!expanded;
-      updateList();
-    });
-    document.addEventListener('logo-row-updated',updateList);
-    updateList();
-  }else if(empty){
-    empty.hidden=false;
-  }
 });

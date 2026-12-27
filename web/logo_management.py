@@ -154,6 +154,119 @@ def delete_files(allowed, selected):
         return removed, skipped
 
 
+ENTRY_FILTERS = (
+    ('', '全部条目'),
+    ('configured', '已配置台标'),
+    ('missing', '未配置台标'),
+    ('used', '使用中'),
+    ('unused', '未引用文件'),
+)
+
+ENTRY_KINDS = (
+    ('', '全部类型'),
+    ('channel', '频道'),
+    ('mapping', '仅单独映射'),
+    ('file', '本地文件'),
+)
+
+
+def unified_entries(channels, mappings, inventory_rows, default_logo):
+    """Build one paginated list for channels, mappings and local files."""
+    from .catalog import name_key
+    from .logos import readable_url
+
+    file_by_name = {row['name']: row for row in inventory_rows}
+    default_name = local_name(default_logo or '')
+    default_file = file_by_name.get(default_name) if default_name else None
+    covered = set()
+    for channel in channels:
+        name = local_name(channel.logo or '')
+        if name:
+            covered.add(name)
+    for mapping in mappings:
+        name = local_name(mapping.logo_url or '')
+        if name:
+            covered.add(name)
+    if default_name:
+        covered.add(default_name)
+
+    channel_names = {name_key(row.name): row for row in channels}
+    entries = []
+
+    def add_channel(channel, configured):
+        name = local_name(channel.logo or '')
+        file_row = file_by_name.get(name) if name else None
+        labels = file_row['labels'] if file_row else []
+        search = ' '.join((
+            channel.name or '', channel.tvg_name or '', channel.tvg_id or '',
+            channel.sort or '', channel.display_logo or '', name or '',
+            ' '.join(labels),
+        )).casefold()
+        entries.append({
+            'kind': 'channel',
+            'key': f'channel-{channel.pk}',
+            'channel': channel,
+            'configured': configured,
+            'categories': channel.category_names,
+            'local_file_name': name or '',
+            'file': file_row,
+            'display_logo': channel.display_logo,
+            'name': channel.name,
+            'search': search,
+        })
+
+    for channel in channels:
+        if (channel.logo or '').strip():
+            add_channel(channel, True)
+    for mapping in mappings:
+        name = local_name(mapping.logo_url or '')
+        file_row = file_by_name.get(name) if name else None
+        labels = file_row['labels'] if file_row else []
+        matched_channel = channel_names.get(mapping.normalized_name)
+        entries.append({
+            'kind': 'mapping',
+            'key': f'mapping-{mapping.pk}',
+            'mapping': mapping,
+            'configured': True,
+            'matched_channel': matched_channel,
+            'categories': matched_channel.category_names if matched_channel else [],
+            'local_file_name': name or '',
+            'file': file_row,
+            'display_logo': mapping.display_logo,
+            'name': mapping.channel_name,
+            'matches_channel': matched_channel.name if matched_channel else '',
+            'search': ' '.join((
+                mapping.channel_name or '', mapping.logo_url or '',
+                mapping.display_logo or '', name or '', ' '.join(labels),
+            )).casefold(),
+        })
+    for channel in channels:
+        if not (channel.logo or '').strip():
+            add_channel(channel, False)
+    for file_row in inventory_rows:
+        if file_row['name'] in covered:
+            continue
+        entries.append({
+            'kind': 'file',
+            'key': f'file-{file_row["name"]}',
+            'configured': False,
+            'categories': [],
+            'used': file_row['used'],
+            'local_file_name': file_row['name'],
+            'file': file_row,
+            'display_logo': file_row['url'],
+            'name': file_row['name'],
+            'search': ' '.join((
+                file_row['name'], ' '.join(file_row['labels']),
+            )).casefold(),
+        })
+
+    default_checkbox = bool(default_file)
+    for entry in entries:
+        entry['checkbox'] = bool(entry['local_file_name'])
+    return entries, default_file, default_checkbox
+
+
 def center(site, request):
     from .logo_views import base_url
     from .options import options
@@ -299,39 +412,104 @@ def center(site, request):
     except (ValueError, OSError) as exc:
         error = str(exc) if isinstance(exc,ValueError) else '无法读取 data/logo，请检查目录权限。'
     query = request.GET.get('q','').strip()[:100]
-    usage = request.GET.get('usage','')
-    filtered = [row for row in rows if (not query or query.casefold() in (row['name']+' '+' '.join(row['labels'])).casefold())
-                and (usage not in ('used','unused') or row['used']==(usage=='used'))]
-    page = Paginator(filtered,50).get_page(request.GET.get('page'))
-    plan = signing.dumps({'user':request.user.pk,'files':[[row['name'],row['size'],row['mtime']] for row in rows]},salt='logo-management',compress=True)
-    params = request.GET.copy()
-    params.pop('page',None)
+    filter_value = request.GET.get('filter', '').strip()
+    usage = request.GET.get('usage', '').strip()
+    if not filter_value and usage in ('used', 'unused'):
+        filter_value = usage
+    allowed_filters = {key for key, _label in ENTRY_FILTERS}
+    if filter_value not in allowed_filters:
+        filter_value = ''
+    kind_value = request.GET.get('kind', '').strip()
+    if kind_value == 'mapping_only':
+        kind_value = 'mapping'
+    if kind_value not in {key for key, _label in ENTRY_KINDS}:
+        kind_value = ''
+    group_value = request.GET.get('group', '').strip()[:50]
     channels = list(ordered_channels(Channel.objects.all()))
-    channels_with_logo = [row for row in channels if (row.logo or '').strip()]
-    channels_without_logo = [row for row in channels if not (row.logo or '').strip()]
     logo_mappings = list(LogoMapping.objects.order_by('channel_name','pk'))
-    from .catalog import name_key
     from .logos import readable_url
     for channel in channels:
         channel.display_logo = readable_url(channel.logo or '')
     for mapping in logo_mappings:
         mapping.display_logo = readable_url(mapping.logo_url or '')
-    channel_names = {name_key(row.name): row.name for row in channels}
-    for mapping in logo_mappings:
-        mapping.matches_channel = channel_names.get(mapping.normalized_name, '')
+    option_values = options()
+    default_raw = option_values.get('diyp_default_logo', '')
+    default_logo = readable_url(default_raw)
+    entries, default_file, default_checkbox = unified_entries(
+        channels, logo_mappings, rows, default_raw,
+    )
+    from .categories import ordered_names
+    category_names = set()
+    has_ungrouped = False
+    for channel in channels:
+        names = channel.category_names
+        if names:
+            category_names.update(names)
+        else:
+            has_ungrouped = True
+    group_names = ordered_names(category_names)
+    group_options = [('', '全部分组')]
+    group_options.extend((name, name) for name in group_names)
+    if has_ungrouped or any(not entry['categories'] for entry in entries if entry['kind'] == 'channel'):
+        group_options.append(('__ungrouped__', '未分组'))
+    if group_value and group_value not in {key for key, _label in group_options}:
+        group_value = ''
+    filtered = []
+    for entry in entries:
+        if kind_value and entry['kind'] != kind_value:
+            continue
+        if group_value:
+            if entry['kind'] == 'file':
+                continue
+            categories = entry.get('categories') or []
+            if group_value == '__ungrouped__':
+                if entry['kind'] == 'mapping' and not entry.get('matched_channel'):
+                    continue
+                if categories:
+                    continue
+            elif group_value not in categories:
+                continue
+        if filter_value == 'configured' and not entry.get('configured'):
+            continue
+        if filter_value == 'missing' and not (
+            entry['kind'] == 'channel' and not entry.get('configured')
+        ):
+            continue
+        if filter_value == 'unused' and not (
+            entry['kind'] == 'file' and not entry.get('used')
+        ):
+            continue
+        if filter_value == 'used' and not (
+            entry.get('configured') or entry.get('used')
+        ):
+            continue
+        if query and query.casefold() not in entry['search']:
+            continue
+        filtered.append(entry)
+    page = Paginator(filtered, 50).get_page(request.GET.get('page'))
+    plan = signing.dumps({
+        'user': request.user.pk,
+        'files': [[row['name'], row['size'], row['mtime']] for row in rows],
+    }, salt='logo-management', compress=True)
+    params = request.GET.copy()
+    params.pop('page', None)
+    pagination_query = params.urlencode() + '&' if params else ''
+    configured_count = sum(1 for entry in entries if entry.get('configured'))
     return TemplateResponse(request,'console/logos.html',{
-        **site.each_context(request),'title':'LOGO 管理','page':page,'query':query,'usage':usage,
+        **site.each_context(request),'title':'LOGO 管理','page':page,'entries':list(page),
+        'query':query,'filter':filter_value,'filter_options':ENTRY_FILTERS,
+        'kind':kind_value,'kind_options':ENTRY_KINDS,
+        'group':group_value,'group_options':group_options,
+        'total_entries':len(entries),'filtered_entries':len(filtered),
         'total':len(rows),'used_count':sum(row['used'] for row in rows),
         'unused_count':sum(not row['used'] for row in rows),'plan':plan,'error':error,
+        'channel_count':len(channels),'configured_count':configured_count,
         'logo_mappings':logo_mappings,
-        'channels_with_logo':channels_with_logo,
-        'channels_without_logo':channels_without_logo,
-        'channel_count':len(channels),
-        'configured_count':len(channels_with_logo)+len(logo_mappings),
-        'default_logo':readable_url(options().get('diyp_default_logo','')),
-        'default_logo_enabled':options().get('diyp_default_logo_enabled',False),
+        'default_logo':default_logo,'default_file':default_file,
+        'default_checkbox':default_checkbox,
+        'default_logo_enabled':option_values.get('diyp_default_logo_enabled',False),
         'placeholder_logo':static('console/channel-placeholder.svg'),
-        'pagination_query':params.urlencode()+'&' if params else '',
+        'pagination_query':pagination_query,
     })
 
 
