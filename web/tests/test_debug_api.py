@@ -260,7 +260,7 @@ class DebugApiTests(TestCase):
     def test_version_reads_image_build_metadata(self):
         with tempfile.TemporaryDirectory(prefix='epg-build-info-') as directory:
             base = Path(directory)
-            (base / 'VERSION').write_text('26.12.27r132\n', encoding='utf-8')
+            (base / 'VERSION').write_text('26.12.27r133\n', encoding='utf-8')
             (base / 'build-info.json').write_text(
                 json.dumps({
                     'revision': 'abcdef1234567890abcdef1234567890abcdef12',
@@ -277,7 +277,7 @@ class DebugApiTests(TestCase):
                 response = self.client.get('/api/ai/version/', **self.headers)
         self.assertEqual(response.status_code, 200)
         payload = response.json()
-        self.assertEqual(payload['version'], '26.12.27r132')
+        self.assertEqual(payload['version'], '26.12.27r133')
         self.assertEqual(payload['revision_source'], 'image')
         self.assertEqual(payload['short_revision'], 'abcdef123456')
         self.assertEqual(payload['built_at'], '2026-12-27T03:00:00Z')

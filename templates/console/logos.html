@@ -16,9 +16,14 @@
     <button type="submit" class="primary">添加映射</button>
   </form>
   {% endif %}
+  <div class="logo-mapping-tools">
+    <input id="logo-mapping-search" type="search" placeholder="搜索频道名或台标地址" aria-label="搜索频道映射">
+    <button id="logo-mapping-toggle" type="button" class="secondary" hidden>全部显示</button>
+    <span id="logo-mapping-status" class="hint"></span>
+  </div>
   <div class="logo-mapping-list">
     {% for mapping in logo_mappings %}
-    <form method="post" class="logo-mapping-row">
+    <form method="post" class="logo-mapping-row" data-search="{{ mapping.channel_name|lower }} {{ mapping.logo_url|lower }}">
       {% csrf_token %}<input type="hidden" name="mapping_id" value="{{ mapping.pk }}">
       <a class="logo-mapping-preview" href="{{ mapping.logo_url }}" target="_blank" rel="noopener"><img loading="lazy" src="{{ mapping.logo_url }}" alt="{{ mapping.channel_name }}台标"></a>
       {% if perms.web.change_channel %}
@@ -33,6 +38,7 @@
     {% empty %}
     <p class="empty">暂无频道名映射。未命中映射时会继续匹配频道台标、XMLTV 目录台标和已解析频道台标。</p>
     {% endfor %}
+    <p id="logo-mapping-empty" class="empty" hidden>没有匹配的频道映射。</p>
   </div>
 </section>
 <section class="panel"><form method="get" class="logo-filter"><input type="search" name="q" value="{{ query }}" placeholder="搜索文件名或频道名" aria-label="搜索台标"><select name="usage" aria-label="使用状态"><option value="">全部状态</option><option value="used"{% if usage == 'used' %} selected{% endif %}>使用中</option><option value="unused"{% if usage == 'unused' %} selected{% endif %}>未引用</option></select><button type="submit" class="secondary">筛选</button></form>

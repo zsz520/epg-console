@@ -184,6 +184,9 @@ class LogoMappingTests(TestCase):
         page = self.client.get('/admin/logos/')
         self.assertContains(page, '频道名 → 台标映射')
         self.assertContains(page, '北京卫视 4K')
+        self.assertContains(page, 'logo-mapping-search')
+        self.assertContains(page, '全部显示')
+        self.assertContains(page, 'data-search=')
 
         self.client.post('/admin/logos/', {
             'action': 'mapping_delete',

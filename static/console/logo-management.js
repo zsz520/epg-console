@@ -27,4 +27,35 @@ document.addEventListener('DOMContentLoaded',()=>{
       }
     });
   });
+  const mappingRows=[...document.querySelectorAll('.logo-mapping-row')];
+  const mappingSearch=document.querySelector('#logo-mapping-search');
+  const mappingToggle=document.querySelector('#logo-mapping-toggle');
+  const mappingStatus=document.querySelector('#logo-mapping-status');
+  const mappingEmpty=document.querySelector('#logo-mapping-empty');
+  if(mappingSearch && mappingStatus && mappingRows.length){
+    const defaultLimit=12;
+    let expanded=false;
+    const updateMappings=()=>{
+      const query=mappingSearch.value.trim().toLowerCase();
+      const matched=mappingRows.filter(row=>(row.dataset.search||'').toLowerCase().includes(query));
+      const limit=(expanded||query)?matched.length:Math.min(defaultLimit,matched.length);
+      mappingRows.forEach(row=>{row.hidden=true;});
+      matched.slice(0,limit).forEach(row=>{row.hidden=false;});
+      if(mappingEmpty)mappingEmpty.hidden=matched.length>0;
+      if(mappingToggle){
+        mappingToggle.hidden=!!query || mappingRows.length<=defaultLimit;
+        mappingToggle.textContent=expanded?'收起':'全部显示';
+      }
+      mappingStatus.textContent=`显示 ${Math.min(limit,matched.length)} / ${matched.length}${query?'（搜索）':''} · 共 ${mappingRows.length} 条`;
+    };
+    mappingSearch.addEventListener('input',()=>{
+      if(mappingSearch.value.trim())expanded=false;
+      updateMappings();
+    });
+    mappingToggle?.addEventListener('click',()=>{
+      expanded=!expanded;
+      updateMappings();
+    });
+    updateMappings();
+  }
 });

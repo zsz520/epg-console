@@ -233,7 +233,7 @@ def center(site, request):
         **site.each_context(request),'title':'LOGO 管理','page':page,'query':query,'usage':usage,
         'total':len(rows),'used_count':sum(row['used'] for row in rows),
         'unused_count':sum(not row['used'] for row in rows),'plan':plan,'error':error,
-        'logo_mappings':list(LogoMapping.objects.order_by('channel_name','pk')[:500]),
+        'logo_mappings':list(LogoMapping.objects.order_by('channel_name','pk')),
         'pagination_query':params.urlencode()+'&' if params else '',
     })
 
