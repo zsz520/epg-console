@@ -95,7 +95,15 @@ html[data-theme="dark"] .epg-app .eyebrow { color:var(--epg-muted)!important; }
 .epg-app .logo-select-all-label :is(input),.epg-app .logo-file-select input { width:18px; height:18px; margin:0; }
 .epg-app .logo-mapping-add,.epg-app .logo-mapping-row { display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; }
 .epg-app .logo-mapping-add { padding:12px; margin-bottom:14px; border:1px solid var(--epg-border); border-radius:10px; background:var(--epg-soft); }
+.epg-app .logo-default-details { margin:14px 0 18px; }
+.epg-app .logo-default-details>summary { display:inline-flex; align-items:center; gap:8px; width:fit-content; min-height:38px; padding:7px 12px; list-style:none; cursor:pointer; user-select:none; }
+.epg-app .logo-default-details>summary::-webkit-details-marker { display:none; }
+.epg-app .logo-default-details>summary>.epg-icon { color:var(--epg-muted); transition:transform .15s ease; }
+.epg-app .logo-default-details[open]>summary>.epg-icon { transform:rotate(180deg); }
+.epg-app .logo-default-details>summary .badge { padding:2px 8px; font-size:11px; font-weight:600; }
+.epg-app .logo-default-details>summary:focus-visible { outline:3px solid #aebfff; outline-offset:2px; }
 .epg-app .logo-default-form { display:flex; gap:12px; align-items:center; flex-wrap:wrap; padding:14px; margin:14px 0 18px; border:1px solid var(--epg-border); border-radius:12px; background:var(--epg-soft); }
+.epg-app .logo-default-details>.logo-default-form { margin:10px 0 0; }
 .epg-app .logo-add-heading { margin:18px 0 10px; }
 .epg-app .logo-add-heading h3 { margin:0 0 4px; font-size:14px; }
 .epg-app .logo-mapping-tools { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
