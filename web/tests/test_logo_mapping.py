@@ -1,7 +1,9 @@
+import base64
 import datetime
 import shutil
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
@@ -10,7 +12,7 @@ from django.utils import timezone
 
 from web.catalog import name_key
 from web.logo_management import references
-from web.models import Channel, Epg, LogoMapping
+from web.models import Channel, Epg, LogoMapping, Task
 from web.runtime_config import get_config
 
 
@@ -247,3 +249,71 @@ class LogoMappingTests(TestCase):
         self.assertFalse(form.cleaned_data['diyp_fuzzy_enabled'])
         self.assertFalse(form.cleaned_data['diyp_xmltv_fallback'])
         self.assertEqual(form.cleaned_data['xmltv_retain_days'], 14)
+
+    def test_bulk_logo_transfer_includes_mappings_without_file_conflict(self):
+        from web.logos import run
+
+        png = base64.b64decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk'
+            '+A8AAQUBAScY42YAAAAASUVORK5CYII='
+        )
+        logo_dir = self.data / 'logo'
+        logo_dir.mkdir()
+        (logo_dir / 'source.png').write_bytes(png)
+        mapping = LogoMapping.objects.create(
+            channel_name='北京卫视4K',
+            logo_url='/logo/source.png',
+        )
+        conflict = self.make_channel(f'mapping-{mapping.pk}')
+        conflict.logo = '/logo/source.png'
+        conflict.save(update_fields=['logo'])
+        channel = self.make_channel('转存测试频道')
+        channel.logo = '/logo/source.png'
+        channel.save(update_fields=['logo'])
+        task = Task.objects.create(
+            kind='logo',
+            status='running',
+            requested_by=self.admin,
+            params={
+                'channel_ids': [channel.pk],
+                'mapping_ids': [mapping.pk],
+                'base': 'http://example.test',
+            },
+        )
+        with patch('web.tasks.enqueue'):
+            run(task)
+
+        channel.refresh_from_db()
+        conflict.refresh_from_db()
+        mapping.refresh_from_db()
+        task.refresh_from_db()
+        self.assertTrue(channel.logo.startswith('http://example.test/logo/'))
+        self.assertEqual(conflict.logo, '/logo/source.png')
+        self.assertTrue(
+            mapping.logo_url.startswith(
+                f'http://example.test/logo/mapping-{mapping.pk}'
+            )
+        )
+        self.assertNotEqual(
+            mapping.logo_url,
+            f'http://example.test/logo/mapping-{mapping.pk}.png',
+        )
+        self.assertEqual(task.status, 'success')
+        self.assertIn('映射 1', task.summary)
+
+    def test_bulk_transfer_page_queues_mapping_ids(self):
+        mapping = LogoMapping.objects.create(
+            channel_name='北京卫视4K',
+            logo_url='https://logo.test/4k.png',
+        )
+        self.client.force_login(self.admin)
+        page = self.client.get('/admin/channels/logos/')
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'mapping-编号')
+        with patch('web.tasks.enqueue') as enqueue:
+            task = Task.objects.create(kind='logo', status='queued')
+            enqueue.return_value = (task, True)
+            response = self.client.post('/admin/channels/logos/')
+        self.assertEqual(response.status_code, 302)
+        params = enqueue.call_args.kwargs['params']
+        self.assertIn(mapping.pk, params['mapping_ids'])

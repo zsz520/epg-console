@@ -219,16 +219,19 @@ def serve(request, name):
 
 
 def run(task):
-    from .models import Channel, Task
+    from .models import Channel, LogoMapping, Task
     from .tasks import enqueue
     user = task.requested_by
     if not user or not user.is_active or not user.is_staff or not user.has_perm('web.change_channel'):
         raise PermissionError('台标转存需要有效管理员及频道修改权限。')
-    total = len(task.params['channel_ids'])
+    channel_ids = task.params.get('channel_ids') or []
+    mapping_ids = task.params.get('mapping_ids') or []
+    total = len(channel_ids) + len(mapping_ids)
     results = []
     cached = {}
     done = skipped = failed = 0
-    for pk in task.params['channel_ids']:
+    channel_done = mapping_done = 0
+    for pk in channel_ids:
         if Task.objects.filter(pk=task.pk, cancel_requested=True).exists():
             break
         row = Channel.objects.filter(pk=pk).first()
@@ -249,6 +252,7 @@ def run(task):
                 changed = bulk_change(current, ['logo'], lambda: current.update(logo=url))
                 if changed:
                     done += 1
+                    channel_done += 1
                 else:
                     skipped += 1
                 results.append({'source':row.name,'status':'success' if changed else 'skipped',
@@ -261,10 +265,60 @@ def run(task):
         Task.objects.filter(pk=task.pk).update(
             summary=f'已处理 {done+skipped+failed}/{total}；成功 {done}，跳过 {skipped}，失败 {failed}。',
             details=results[-200:])
-    if done:
+    for pk in mapping_ids:
+        if Task.objects.filter(pk=task.pk, cancel_requested=True).exists():
+            break
+        mapping = LogoMapping.objects.filter(pk=pk).first()
+        if mapping is None or not (mapping.logo_url or '').strip():
+            skipped += 1
+        else:
+            old_url = mapping.logo_url
+            try:
+                # Keep mapping files in their own namespace. Even when a
+                # channel is named "mapping-<pk>", write_image adds a suffix
+                # rather than overwriting the channel's file.
+                url, downloaded = store(
+                    old_url,
+                    task.params['base'],
+                    f'mapping-{mapping.pk}',
+                )
+                changed = LogoMapping.objects.filter(
+                    pk=mapping.pk, logo_url=old_url
+                ).update(logo_url=url)
+                if changed:
+                    done += 1
+                    mapping_done += 1
+                    results.append({
+                        'source': '台标映射：' + mapping.channel_name,
+                        'status': 'success',
+                        'message': '已转存' if downloaded else '已在本地',
+                    })
+                else:
+                    skipped += 1
+                    results.append({
+                        'source': '台标映射：' + mapping.channel_name,
+                        'status': 'skipped',
+                        'message': '映射地址已被修改，保留新值',
+                    })
+            except (ValueError, OSError) as exc:
+                message = str(exc) if isinstance(exc, ValueError) else '本地台标文件无法写入。'
+                failed += 1
+                results.append({
+                    'source': '台标映射：' + mapping.channel_name,
+                    'status': 'failed',
+                    'error': message,
+                })
+        Task.objects.filter(pk=task.pk).update(
+            summary=f'已处理 {done+skipped+failed}/{total}；成功 {done}，跳过 {skipped}，失败 {failed}。',
+            details=results[-200:])
+    if channel_done:
         enqueue('xml', user=user, params={'after_logo':task.pk})
     cancelled = Task.objects.filter(pk=task.pk, cancel_requested=True).exists()
     Task.objects.filter(pk=task.pk).update(
         status='cancelled' if cancelled else ('partial' if failed and done else 'failed' if failed else 'success'),
-        summary=f'台标转存：成功 {done}，跳过 {skipped}，失败 {failed}；失败项保留原地址。' + ('XML 更新已排队。' if done else ''),
+        summary=(
+            f'台标转存：成功 {done}（频道 {channel_done}，映射 {mapping_done}），'
+            f'跳过 {skipped}，失败 {failed}；失败项保留原地址。'
+            + ('XML 更新已排队。' if channel_done else '')
+        ),
         details=results[-200:])

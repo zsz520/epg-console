@@ -4,7 +4,7 @@ from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.views.decorators.http import require_POST
 
-from .models import Channel
+from .models import Channel, LogoMapping
 
 
 def base_url(request):
@@ -41,12 +41,24 @@ def bulk(site, request):
     if request.method == 'POST':
         from .tasks import enqueue
         ids = list(Channel.objects.order_by('pk').values_list('pk',flat=True))
-        task, _ = enqueue('logo',user=request.user,params={'channel_ids':ids,'base':base_url(request)})
+        mapping_ids = list(
+            LogoMapping.objects.order_by('pk').values_list('pk', flat=True)
+        )
+        task, _ = enqueue('logo',user=request.user,params={
+            'channel_ids':ids,
+            'mapping_ids':mapping_ids,
+            'base':base_url(request),
+        })
         return redirect('admin:operation-detail',pk=task.pk)
     if request.method != 'GET':
         from django.http import HttpResponseNotAllowed
         return HttpResponseNotAllowed(['GET','POST'])
+    channel_count = Channel.objects.count()
+    mapping_count = LogoMapping.objects.count()
     return TemplateResponse(request,'console/logo_transfer.html',{
-        **site.each_context(request),'title':'转存全部频道台标',
-        'count':Channel.objects.count(),'base':base_url(request),
+        **site.each_context(request),'title':'转存全部台标',
+        'count':channel_count + mapping_count,
+        'channel_count':channel_count,
+        'mapping_count':mapping_count,
+        'base':base_url(request),
     })
