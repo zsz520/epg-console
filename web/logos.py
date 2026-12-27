@@ -274,13 +274,10 @@ def run(task):
         else:
             old_url = mapping.logo_url
             try:
-                # Keep mapping files in their own namespace. Even when a
-                # channel is named "mapping-<pk>", write_image adds a suffix
-                # rather than overwriting the channel's file.
                 url, downloaded = store(
                     old_url,
                     task.params['base'],
-                    f'mapping-{mapping.pk}',
+                    mapping.channel_name,
                 )
                 changed = LogoMapping.objects.filter(
                     pk=mapping.pk, logo_url=old_url

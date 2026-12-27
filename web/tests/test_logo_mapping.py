@@ -4,6 +4,7 @@ import shutil
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
+from urllib.parse import quote
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
@@ -264,7 +265,7 @@ class LogoMappingTests(TestCase):
             channel_name='北京卫视4K',
             logo_url='/logo/source.png',
         )
-        conflict = self.make_channel(f'mapping-{mapping.pk}')
+        conflict = self.make_channel('北京卫视4K')
         conflict.logo = '/logo/source.png'
         conflict.save(update_fields=['logo'])
         channel = self.make_channel('转存测试频道')
@@ -291,12 +292,12 @@ class LogoMappingTests(TestCase):
         self.assertEqual(conflict.logo, '/logo/source.png')
         self.assertTrue(
             mapping.logo_url.startswith(
-                f'http://example.test/logo/mapping-{mapping.pk}'
+                'http://example.test/logo/' + quote('北京卫视4K')
             )
         )
         self.assertNotEqual(
             mapping.logo_url,
-            f'http://example.test/logo/mapping-{mapping.pk}.png',
+            'http://example.test/logo/' + quote('北京卫视4K') + '.png',
         )
         self.assertEqual(task.status, 'success')
         self.assertIn('映射 1', task.summary)
@@ -309,7 +310,7 @@ class LogoMappingTests(TestCase):
         self.client.force_login(self.admin)
         page = self.client.get('/admin/channels/logos/')
         self.assertEqual(page.status_code, 200)
-        self.assertContains(page, 'mapping-编号')
+        self.assertContains(page, '同名频道时自动追加后缀')
         with patch('web.tasks.enqueue') as enqueue:
             task = Task.objects.create(kind='logo', status='queued')
             enqueue.return_value = (task, True)

@@ -2,7 +2,7 @@
 <section class="hero compact"><div><h1>转存全部台标</h1><p>将当前 {{ channel_count }} 个频道和 {{ mapping_count }} 条频道映射的台标下载到 data/logo，成功后替换为本服务器地址。</p></div></section>
 <section class="panel"><form method="post">{% csrf_token %}
 <p>生成地址：<code>{{ base }}/logo/图片文件名</code></p>
-<p>包含启用和停用的频道。频道台标按频道名保存，映射台标使用 <code>mapping-编号</code> 独立文件名，避免与频道台标冲突；空地址跳过，下载失败或转存期间已被修改的台标保留原地址。频道台标变化后自动更新 XML。</p>
+<p>包含启用和停用的频道。频道台标和映射台标都按频道名保存；遇到同名频道时自动追加后缀，避免覆盖原文件。空地址跳过，下载失败或转存期间已被修改的台标保留原地址。频道台标变化后自动更新 XML。</p>
 <p>文件随完整备份保存。迁移服务器时，可设置“站点公开地址”并再次执行转存，更新地址。</p>
 <div class="button-stack"><button type="submit" class="primary">一键转存全部台标</button><a class="button secondary" href="{% url 'admin:web_channel_changelist' %}">返回频道列表</a></div>
 </form></section>{% endblock %}
