@@ -630,6 +630,47 @@ class DiypSeparateMatchingTests(TestCase):
             [row['title'] for row in payload['epg_data']],
         )
 
+    def test_xmltv_fuzzy_rejects_bare_generic_from_regional_query(self):
+        self.add_xmltv(
+            'generic-news',
+            [('news', '新闻综合', '')],
+            [(
+                'news',
+                f'{self.day:%Y%m%d}190000 +0800',
+                f'{self.day:%Y%m%d}200000 +0800',
+                '通用新闻节目',
+            )],
+        )
+
+        response = self.client.get('/api/diyp/', {'ch': '邢台新闻综合'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['channel_name'], '邢台新闻综合')
+        self.assertEqual(response.json()['epg_data'], [])
+
+    def test_fuzzy_channel_logo_rejects_generic_regional_mix(self):
+        self.set_logo(
+            self.make_channel('成都新闻综合'),
+            '/logo/chengdu-news.png',
+        )
+
+        response = self.client.get('/api/diyp/', {'ch': '新闻综合'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['icon'], '')
+
+    def test_fuzzy_channel_logo_rejects_bare_generic_for_regional_query(self):
+        self.set_logo(
+            self.make_channel('新闻综合'),
+            '/logo/generic-news.png',
+        )
+
+        response = self.client.get('/api/diyp/', {'ch': '邢台新闻综合'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['channel_name'], '邢台新闻综合')
+        self.assertEqual(response.json()['icon'], '')
+
     def test_xmltv_fuzzy_prefix_prefers_shortest_channel_name(self):
         self.add_xmltv(
             'fuzzy-prefix',

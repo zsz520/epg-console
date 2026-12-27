@@ -22,7 +22,11 @@ from django.core.exceptions import ValidationError
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
-from .catalog import fuzzy_key_match, name_key
+from .catalog import (
+    fuzzy_key_match,
+    generic_channel_conflict,
+    name_key,
+)
 from .catalog_identifiers import searchable_identifier
 from .models import Channel_list, XmltvFeed
 
@@ -778,6 +782,8 @@ def fallback_programmes(channel_names, day, *, fuzzy=True):
                 if not db_key or db_key == query_key:
                     continue
                 if '4k' in db_key and '4k' not in query_key:
+                    continue
+                if generic_channel_conflict(query_key, db_key):
                     continue
                 if fuzzy_key_match(query_key, db_key, prefix_only=True):
                     forward.append((len(db_key), feed_rank, feed, database, entries))

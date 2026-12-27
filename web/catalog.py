@@ -65,6 +65,42 @@ def name_key(value):
     return re.sub(r'\s+', '', unicodedata.normalize('NFKC', cht_to_chs(value or ''))).casefold()
 
 
+_FORMAT_SUFFIXES = (
+    '超高清', '超清', '高清', '标清', '蓝光', 'fhd', 'hd', '4k', '8k',
+)
+_GENERIC_CHANNEL_NAMES = frozenset({
+    '新闻', '新闻综合', '综合', '资讯', '热点', '问政',
+    '都市', '城市', '民生', '公共', '经济', '经济生活', '生活',
+    '文旅', '文化旅游', '文化', '旅游', '影视', '影视剧',
+    '电影', '电视剧', '电视剧场', '影院', '体育', '少儿',
+    '少儿动画', '少儿动漫', '动画', '动漫', '科教', '科技',
+    '教育', '法治', '政法', '音乐', '文艺', '综艺', '戏曲',
+    '购物', '健康', '养生', '农业', '农林', '乡村', '交通',
+    '气象', '纪录', '纪录片', '纪实', '财经', '卫视',
+})
+
+
+def is_generic_channel_name(value):
+    """Return True for bare genre names that do not identify a locality."""
+    key = name_key(value)
+    while key:
+        before = key
+        if key.endswith('频道'):
+            key = key[:-2]
+        for suffix in _FORMAT_SUFFIXES:
+            if key.endswith(suffix):
+                key = key[:-len(suffix)]
+                break
+        if key == before:
+            break
+    return key in _GENERIC_CHANNEL_NAMES
+
+
+def generic_channel_conflict(left, right):
+    """Do not fuzzy-match a bare genre name against a qualified channel."""
+    return is_generic_channel_name(left) != is_generic_channel_name(right)
+
+
 def _digit_boundary_safe(query, candidate, start):
     end = start + len(query)
     if start > 0 and query[0].isdigit() and candidate[start - 1].isdigit():

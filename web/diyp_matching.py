@@ -12,7 +12,11 @@ from urllib.parse import urljoin
 
 from django.db.models import Q
 
-from .catalog import fuzzy_key_match, name_key
+from .catalog import (
+    fuzzy_key_match,
+    generic_channel_conflict,
+    name_key,
+)
 from .models import Channel, Channel_list, Epg, LogoMapping, XmltvFeed
 from .options import options
 from .logos import readable_url, validate_url
@@ -71,6 +75,7 @@ def _fuzzy_rows(
             compatible_keys = [
                 key for key in keys
                 if not ('4k' in key and '4k' not in query_key)
+                and not generic_channel_conflict(query_key, key)
             ]
             forward_lengths = [
                 len(key)
