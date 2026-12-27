@@ -22,9 +22,23 @@ class ContainerRuntimeTests(SimpleTestCase):
         backend, frontend = commands
         self.assertIn('unix:/tmp/epg-nginx/gunicorn.sock', backend)
         self.assertNotIn('0.0.0.0:8000', backend)
+        self.assertEqual(backend[backend.index('--workers') + 1], '2')
+        self.assertEqual(backend[backend.index('--threads') + 1], '4')
         self.assertEqual(frontend[0], '/usr/sbin/nginx')
         self.assertIn('/app/docker/nginx.conf', frontend)
         self.assertEqual(frontend[-1], 'daemon off;')
+
+    def test_web_process_counts_are_bounded_and_configurable(self):
+        with patch.dict(os.environ, {
+            'EPG_WEB_WORKERS': '4',
+            'EPG_WEB_THREADS': '3',
+        }):
+            self.assertEqual(web_runtime.web_process_counts(), (4, 3))
+        with patch.dict(os.environ, {
+            'EPG_WEB_WORKERS': '999',
+            'EPG_WEB_THREADS': 'bad',
+        }):
+            self.assertEqual(web_runtime.web_process_counts(), (8, 4))
 
     def test_container_supervisor_monitors_gunicorn_nginx_and_scheduler(self):
         with patch('docker.supervisor.supervise', return_value=0) as supervise:

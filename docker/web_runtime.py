@@ -1,10 +1,28 @@
 """Container web process layout: Nginx front, Gunicorn over a Unix socket."""
+import os
 from pathlib import Path
 
 
 NGINX_RUNTIME = Path('/tmp/epg-nginx')
 BACKEND_SOCKET = NGINX_RUNTIME / 'gunicorn.sock'
 BACKEND_BIND = f'unix:{BACKEND_SOCKET}'
+DEFAULT_WORKERS = 2
+DEFAULT_THREADS = 4
+
+
+def _bounded_env(name, default, minimum, maximum):
+    try:
+        value = int(os.getenv(name, default))
+    except (TypeError, ValueError):
+        return default
+    return max(minimum, min(maximum, value))
+
+
+def web_process_counts():
+    return (
+        _bounded_env('EPG_WEB_WORKERS', DEFAULT_WORKERS, 1, 8),
+        _bounded_env('EPG_WEB_THREADS', DEFAULT_THREADS, 1, 32),
+    )
 
 
 def prepare_runtime(root=NGINX_RUNTIME):
@@ -14,15 +32,16 @@ def prepare_runtime(root=NGINX_RUNTIME):
 
 
 def web_commands():
+    workers, threads = web_process_counts()
     backend = [
         'gunicorn',
         'epg.wsgi:application',
         '--bind',
         BACKEND_BIND,
         '--workers',
-        '1',
+        str(workers),
         '--threads',
-        '8',
+        str(threads),
         '--keep-alive',
         '30',
         '--timeout',
