@@ -137,4 +137,4 @@ docker compose up -d --remove-orphans
 
 ## 许可
 
-[BSD 3-Clause](./LICENSE)
+本项目采用 [BSD 3-Clause License](./LICENSE)。允许使用、修改、商用和再分发；再发布源码或二进制时需保留版权声明、许可文本及免责声明，未经许可不得使用作者或贡献者名称为衍生产品背书。
