@@ -1,0 +1,10 @@
+<details class="task-source-menu epg-override-menu" data-override-menu="{{ menu.key }}" hidden>
+  <summary><span class="override-menu-label">{{ menu.summary }}</span> <small class="override-selected-count"></small></summary>
+  <div class="task-source-menu-body">
+    {% if menu.search_placeholder %}<input type="search" class="task-source-search override-search" placeholder="{{ menu.search_placeholder }}" aria-label="{{ menu.search_label }}">{% endif %}
+    <div class="task-source-options">
+      {% for option in menu.options %}<label class="task-source-option"><input type="checkbox" name="{{ menu.input_name }}" value="{{ option.value }}"><span>{{ option.label }}{% if option.meta %} <small>{{ option.meta }}</small>{% endif %}</span></label>{% endfor %}
+    </div>
+    {% if menu.empty_text %}<p class="task-source-empty" hidden>{{ menu.empty_text }}</p>{% endif %}
+  </div>
+</details>

@@ -8,7 +8,6 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from django.contrib import messages
 from django.core import signing
-from django.core.paginator import Paginator
 from django.db import IntegrityError
 from django import forms
 from django.http import FileResponse
@@ -19,6 +18,7 @@ from django.urls import reverse
 from .logos import directory, local_name, LOCAL_NAME, address, file_lock
 from .models import Channel, Channel_list, LogoMapping
 from .ordering import ordered_channels
+from .pagination import paginate
 
 GRACE_SECONDS = 600
 
@@ -486,14 +486,11 @@ def center(site, request):
         if query and query.casefold() not in entry['search']:
             continue
         filtered.append(entry)
-    page = Paginator(filtered, 50).get_page(request.GET.get('page'))
+    page = paginate(request, filtered)
     plan = signing.dumps({
         'user': request.user.pk,
         'files': [[row['name'], row['size'], row['mtime']] for row in rows],
     }, salt='logo-management', compress=True)
-    params = request.GET.copy()
-    params.pop('page', None)
-    pagination_query = params.urlencode() + '&' if params else ''
     configured_count = sum(1 for entry in entries if entry.get('configured'))
     return TemplateResponse(request,'console/logos.html',{
         **site.each_context(request),'title':'台标管理','page':page,'entries':list(page),
@@ -509,7 +506,6 @@ def center(site, request):
         'default_checkbox':default_checkbox,
         'default_logo_enabled':option_values.get('diyp_default_logo_enabled',False),
         'placeholder_logo':static('console/channel-placeholder.svg'),
-        'pagination_query':pagination_query,
     })
 
 

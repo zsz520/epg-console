@@ -1,4 +1,4 @@
-{% extends 'admin/base_site.html' %}{% load static %}{% block content_title %}{% endblock %}{% block content %}
+{% extends 'admin/base_site.html' %}{% load static management_pagination %}{% block content_title %}{% endblock %}{% block content %}
 <section class="hero compact">
   <div>
     <h1>台标管理</h1>
@@ -12,7 +12,7 @@
   <div class="workspace-heading">
     <div>
       <h2>频道台标与本地文件</h2>
-      <p class="hint">频道、频道名映射、默认台标和本地台标文件统一在这里管理。可按分组、条目类型（含“仅单独映射”）和使用状态筛选，每页显示 50 条。频道名映射优先于频道台标；本地文件按频道、映射、默认台标、来源目录和已生成 XML 核对引用。最近 10 分钟创建的文件暂不清理；批量下载最多 200 张、50 MiB。</p>
+      <p class="hint">频道、频道名映射、默认台标和本地台标文件统一在这里管理。可按分组、条目类型（含“仅单独映射”）和使用状态筛选，每页条数可统一选择 25/50/100/200/500 条。频道名映射优先于频道台标；本地文件按频道、映射、默认台标、来源目录和已生成 XML 核对引用。最近 10 分钟创建的文件暂不清理；批量下载最多 200 张、50 MiB。</p>
     </div>
   </div>
 
@@ -155,11 +155,7 @@
     {% endfor %}
   </div>
 
-  <nav class="channel-pagination" aria-label="台标分页">
-    {% if page.has_previous %}<a href="?{{ pagination_query }}page={{ page.previous_page_number }}">上一页</a>{% endif %}
-    <span>第 {{ page.number }} / {{ page.paginator.num_pages }} 页</span>
-    {% if page.has_next %}<a href="?{{ pagination_query }}page={{ page.next_page_number }}">下一页</a>{% endif %}
-  </nav>
+  {% management_pagination page label='条' %}
 </section>
 <script src="{% static 'console/logo-fallback.js' %}" defer></script>
 <script src="{% static 'console/logo-management.js' %}" defer></script>

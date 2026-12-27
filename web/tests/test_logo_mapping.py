@@ -441,11 +441,25 @@ class LogoMappingTests(TestCase):
         self.assertContains(first, '分页频道01')
         self.assertNotContains(first, '分页频道55')
         self.assertContains(first, '第 1 / 2 页')
+        self.assertContains(first, '共 55 条 · 第 1 / 2 页')
+        self.assertContains(first, 'data-page-size-select')
+        self.assertContains(first, '25 条')
+        self.assertContains(first, '500 条')
+        self.assertNotContains(first, '15 条')
 
         second = self.client.get('/admin/logos/?page=2')
         self.assertContains(second, '分页频道55')
         self.assertNotContains(second, '分页频道01')
         self.assertContains(second, '第 2 / 2 页')
+
+        compact = self.client.get('/admin/logos/?per_page=25&page=2')
+        self.assertContains(compact, '分页频道26')
+        self.assertNotContains(compact, '分页频道01')
+        self.assertContains(compact, '第 2 / 3 页')
+
+        invalid = self.client.get('/admin/logos/?per_page=15')
+        self.assertContains(invalid, 'selected>50 条')
+        self.assertNotContains(invalid, 'selected>15 条')
 
     def test_merged_logo_page_bulk_delete_keeps_referenced_files(self):
         logo_dir = self.data / 'logo'

@@ -1,0 +1,21 @@
+{% if total %}
+<nav class="management-pagination{% if extra_class %} {{ extra_class }}{% endif %}" aria-label="分页" data-pagination-position="{{ position }}">
+  <div class="management-pagination-links">
+    {% if has_previous %}<a href="{{ first_url }}" aria-label="首页">首页</a><a href="{{ previous_url }}">上一页</a>{% endif %}
+    {% for item in page_links %}
+      {% if item.ellipsis %}<span class="management-pagination-ellipsis" aria-hidden="true">…</span>
+      {% elif item.current %}<span class="management-pagination-page is-current" aria-current="page">{{ item.number }}</span>
+      {% else %}<a class="management-pagination-page" href="{{ item.url }}">{{ item.number }}</a>{% endif %}
+    {% endfor %}
+    {% if has_next %}<a href="{{ next_url }}">下一页</a><a href="{{ last_url }}" aria-label="末页">末页</a>{% endif %}
+  </div>
+  <span class="management-pagination-summary">共 {{ total }} {{ label }} · 第 {{ number }} / {{ num_pages }} 页</span>
+  <label class="management-pagination-size">每页
+    <select data-page-size-select aria-label="每页显示条数">
+      {% for item in page_sizes %}<option value="{{ item.url }}"{% if item.active %} selected{% endif %}>{{ item.size }} 条</option>{% endfor %}
+    </select>
+  </label>
+  {% if show_all_url %}<a class="showall" href="{{ show_all_url }}">显示全部</a>{% endif %}
+  {% if position == 'bottom' and cl.formset and total %}<input type="submit" name="_save" class="default" value="保存">{% endif %}
+</nav>
+{% endif %}

@@ -6,6 +6,7 @@ from .console import console_site
 from .forms import ChannelForm, ChannelListForm, XmltvFeedForm
 from .tasks import enqueue
 from .ordering import CHANNEL_ORDERING
+from .pagination import PaginationAdminMixin
 from django.contrib.auth.models import User, Group
 from django.contrib.auth.admin import UserAdmin, GroupAdmin
 from django import forms
@@ -22,7 +23,7 @@ class ApiAccessKeyForm(forms.ModelForm):
 
 
 @admin.register(ApiAccessKey, site=console_site)
-class ApiAccessKeyAdmin(admin.ModelAdmin):
+class ApiAccessKeyAdmin(PaginationAdminMixin, admin.ModelAdmin):
     form = ApiAccessKeyForm
     list_display = ('name','fingerprint','enabled','allow_diyp','allow_web','allow_debug','allow_write','created_at','last_used_at')
     list_filter = ('enabled','allow_diyp','allow_web','allow_debug','allow_write')
@@ -54,7 +55,7 @@ class ChannelCategoryFilter(admin.SimpleListFilter):
 
 
 @admin.register(Channel, site=console_site)
-class ChannelAdmin(admin.ModelAdmin):
+class ChannelAdmin(PaginationAdminMixin, admin.ModelAdmin):
     form = ChannelForm
     change_form_template = 'admin/web/channel/change_form.html'
     list_display = ('display_number', 'logo_preview', 'name', 'tvg_id', 'tvg_name', 'sort', 'source', 'source_count', 'has_epg', 'ineed', 'recrawl', 'last_program_date', 'drag_handle', 'quick_edit')
@@ -63,7 +64,7 @@ class ChannelAdmin(admin.ModelAdmin):
     change_list_template = 'admin/web/channel/change_list.html'
     list_filter = ('ineed', 'has_epg', 'source', ChannelCategoryFilter)
     search_fields = ('name', 'tvg_id', 'tvg_name', 'channel_id')
-    list_per_page = 50
+    pagination_ignored_lookup_params = ('per_page', 'category')
     ordering = CHANNEL_ORDERING
     save_on_top = True
     fieldsets = (
@@ -132,10 +133,6 @@ class ChannelAdmin(admin.ModelAdmin):
             'selected_count': len(rows), 'first_id': rows[0].pk,
             'group_token': token, 'error': error,
         })
-
-    def get_list_per_page(self):
-        from .options import options
-        return options()['list_per_page']
 
     @admin.display(description='序号', ordering='sort_order')
     def display_number(self, obj):
@@ -218,30 +215,6 @@ class ChannelAdmin(admin.ModelAdmin):
     def lookup_allowed(self, lookup, value, request=None):
         return lookup == 'category' or super().lookup_allowed(lookup, value, request)
 
-    def get_changelist(self, request, **kwargs):
-        from django.contrib.admin.views.main import ChangeList
-        class CategoryChangeList(ChangeList):
-            def __init__(self,*args,**kwargs):
-                # list_per_page is passed positionally by Django ModelAdmin.
-                values=list(args)
-                default=self_admin.get_list_per_page()
-                try:
-                    requested=int(args[0].GET.get('per_page',default))
-                except (TypeError,ValueError):
-                    requested=default
-                sizes=sorted({25,50,100,200,500,default})
-                values[8]=requested if requested in sizes else default
-                super().__init__(*values,**kwargs)
-                self.epg_page_sizes=[{'size':size,'active':size==self.list_per_page,
-                    'url':self.get_query_string({'per_page':size},remove=['p','all'])} for size in sizes]
-            def get_filters_params(self, params=None):
-                values = super().get_filters_params(params)
-                values.pop('category', None)
-                values.pop('per_page', None)
-                return values
-        self_admin=self
-        return CategoryChangeList
-
     @admin.display(description='来源数')
     def source_count(self, obj):
         return obj.channel_id.count('<')
@@ -323,7 +296,7 @@ class ChannelAdmin(admin.ModelAdmin):
 
 
 @admin.register(XmltvFeed, site=console_site)
-class XmltvFeedAdmin(admin.ModelAdmin):
+class XmltvFeedAdmin(PaginationAdminMixin, admin.ModelAdmin):
     list_display = ('name', 'enabled', 'diyp_fallback_enabled', 'schedule_display', 'channel_count', 'programme_count', 'last_updated', 'last_error')
     list_filter = ('enabled', 'diyp_fallback_enabled')
     search_fields = ('name',)
@@ -430,11 +403,10 @@ class XmltvFeedAdmin(admin.ModelAdmin):
 
 
 @admin.register(Channel_list, site=console_site)
-class ChannelListAdmin(admin.ModelAdmin):
+class ChannelListAdmin(PaginationAdminMixin, admin.ModelAdmin):
     list_display = ('out_name', 'source', 'out_channel_id', 'category', 'is_alive', 'inner_name', 'update_date')
     list_filter = ('source', 'is_alive', 'category')
     search_fields = ('out_name', 'out_channel_id', 'normalized_name')
-    list_per_page = 50
     readonly_fields = ('normalized_name','regions')
     actions = ('add_as_one_channel', 'add_as_separate_channels')
 
@@ -502,14 +474,12 @@ class ChannelListAdmin(admin.ModelAdmin):
 
 
 @admin.register(Epg, site=console_site)
-class EpgAdmin(admin.ModelAdmin):
+class EpgAdmin(PaginationAdminMixin, admin.ModelAdmin):
     change_list_template='admin/web/epg/change_list.html'
     list_display = ('channel_id', 'title', 'program_date', 'starttime', 'endtime', 'source')
     list_filter = ('source', 'program_date')
     date_hierarchy = 'program_date'
     search_fields = ('title', 'channel_id')
-    list_per_page = 50
-
     def get_list_display(self,request):
         from .options import options
         from .text_processing import display_text
@@ -521,7 +491,7 @@ class EpgAdmin(admin.ModelAdmin):
 
 
 @admin.register(Crawl_log, site=console_site)
-class CrawlLogAdmin(admin.ModelAdmin):
+class CrawlLogAdmin(PaginationAdminMixin, admin.ModelAdmin):
     list_display = ('dt', 'level', 'msg')
     list_filter = ('level',)
     search_fields = ('msg',)
@@ -529,7 +499,7 @@ class CrawlLogAdmin(admin.ModelAdmin):
 
 
 @admin.register(Task, site=console_site)
-class TaskAdmin(admin.ModelAdmin):
+class TaskAdmin(PaginationAdminMixin, admin.ModelAdmin):
     list_display = ('id', 'kind', 'source_scope', 'status', 'summary', 'created_at', 'finished_at')
     list_filter = ('kind', 'status')
     ordering = ('-pk',)
@@ -546,6 +516,14 @@ class TaskAdmin(admin.ModelAdmin):
         return False
 
 
-console_site.register(User, UserAdmin)
-console_site.register(Group, GroupAdmin)
+class ConsoleUserAdmin(PaginationAdminMixin, UserAdmin):
+    pass
+
+
+class ConsoleGroupAdmin(PaginationAdminMixin, GroupAdmin):
+    pass
+
+
+console_site.register(User, ConsoleUserAdmin)
+console_site.register(Group, ConsoleGroupAdmin)
 

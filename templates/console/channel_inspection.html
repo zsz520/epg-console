@@ -1,5 +1,5 @@
 {% extends 'admin/base_site.html' %}
-{% load static %}
+{% load static management_pagination %}
 {% block content_title %}{% endblock %}
 {% block content %}
 <section class="hero compact">
@@ -48,7 +48,7 @@
       {% if selected_kind or query %}<a href="?report={{ report.pk }}">清除筛选</a>{% endif %}
     </form>
   </div>
-  {% include 'partials/workspace_pagination.html' %}
+  {% management_pagination rows label='条' %}
   <form method="post" class="workspace-actions">{% csrf_token %}
     <input type="hidden" name="report" value="{{ report.pk }}">
     {% if can_crawl and rows %}
@@ -74,7 +74,7 @@
       </tbody>
     </table></div>
   </form>
-  {% include 'partials/workspace_pagination.html' %}
+  {% management_pagination rows label='条' %}
 </section>
 {% endif %}
 <script src="{% static 'console/workspaces.js' %}" defer></script>

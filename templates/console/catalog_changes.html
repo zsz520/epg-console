@@ -1,5 +1,5 @@
 {% extends 'admin/base_site.html' %}
-{% load static %}
+{% load static management_pagination %}
 {% block content_title %}{% endblock %}
 {% block content %}
 <section class="hero compact">
@@ -26,7 +26,7 @@
       {% if source or selected_kind or selected_status != 'pending' %}<a href="{% url 'admin:catalog-changes' %}">重置</a>{% endif %}
     </form>
   </div>
-  {% include 'partials/workspace_pagination.html' %}
+  {% management_pagination rows label='条' %}
   <form method="post" class="workspace-actions">{% csrf_token %}
     {% if can_process %}
     <div class="workspace-toolbar workspace-batch">
@@ -58,7 +58,7 @@
       </table>
     </div>
   </form>
-  {% include 'partials/workspace_pagination.html' %}
+  {% management_pagination rows label='条' %}
 </section>
 <script src="{% static 'console/workspaces.js' %}" defer></script>
 {% endblock %}

@@ -171,7 +171,7 @@ SPECS=[
  ('public_show_programme_count','显示节目记录数','bool',None,'站点侧栏与接口'),
  ('public_programme_label','节目记录数名称','text',100,'站点侧栏与接口'),
  ('public_stats_note','数据概况说明文案','paragraph',1000,'站点侧栏与接口'),
- ('list_per_page','后台频道每页条数',10,500,'网页与后台'),('catalog_search_limit','每次目录搜索返回条数',10,200,'网页与后台'),
+ ('catalog_search_limit','每次目录搜索返回条数',10,200,'网页与后台'),
  ('task_log_bytes','任务页面读取日志末尾字节数',1000,200000,'网页与后台'),
  ('task_poll_seconds','任务进度刷新间隔（秒）',1,60,'网页与后台'),
 ]
@@ -526,6 +526,7 @@ class SettingsForm(RuntimeConfigForm):
         reset_empty = not self.opts['auto_disable_empty_channels'] and self.cleaned_data['auto_disable_empty_channels']
         reset_failed = not self.opts['auto_disable_failed_channels'] and self.cleaned_data['auto_disable_failed_channels']
         instance.options={**(instance.options or {}), **{key:self.cleaned_data[key] for key,*_ in SPECS}}
+        instance.options.pop('list_per_page', None)
         if commit:
             from django.db import transaction
             with transaction.atomic():

@@ -68,7 +68,7 @@ DEFAULTS = {
     'xmltv_download_seconds':90, 'xmltv_connect_seconds':10, 'xmltv_read_seconds':20,
     'xmltv_retain_days':7,
     'xmltv_snapshot_keep':2, 'xmltv_snapshot_grace_seconds':3600,
-    'site_name':'EPG 节目单', 'admin_name':'EPG 控制台', 'list_per_page':50, 'catalog_search_limit':50,
+    'site_name':'EPG 节目单', 'admin_name':'EPG 控制台', 'catalog_search_limit':50,
     'task_log_bytes':24000, 'task_poll_seconds':2,
     'export_include_placeholder':True,'export_include_logos':False,'export_include_descriptions':True,
     'export_generator_info_url':'','export_display_name':'tvg_name',

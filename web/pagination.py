@@ -1,0 +1,159 @@
+"""Shared pagination defaults and helpers for console pages and admin lists."""
+from django.core.paginator import Paginator
+
+
+DEFAULT_PAGE_SIZE = 50
+PAGE_SIZE_OPTIONS = (25, 50, 100, 200, 500)
+
+
+def requested_page_size(request, *, default=DEFAULT_PAGE_SIZE, options=PAGE_SIZE_OPTIONS):
+    raw = (request.GET.get('per_page') or '').strip()
+    try:
+        value = int(raw) if raw else int(default)
+    except (TypeError, ValueError):
+        value = int(default)
+    return value if value in options else int(default)
+
+
+def paginate(request, queryset, *, default=DEFAULT_PAGE_SIZE, options=PAGE_SIZE_OPTIONS):
+    size = requested_page_size(request, default=default, options=options)
+    return Paginator(queryset, size).get_page(request.GET.get('page'))
+
+
+def _url(request, *, drop=(), **updates):
+    params = request.GET.copy()
+    for key in drop:
+        params.pop(key, None)
+    for key, value in updates.items():
+        if value is None:
+            params.pop(key, None)
+        else:
+            params[key] = str(value)
+    query = params.urlencode()
+    return f'{request.path}?{query}' if query else request.path
+
+
+def _payload(
+    request, *, paginator, number, total, page_size,
+    label='条', position='', extra_class='', show_all_url='', cl=None,
+):
+    number = max(1, int(number or 1))
+    num_pages = max(1, int(getattr(paginator, 'num_pages', 1) or 1))
+    page_links = []
+    if paginator is not None and num_pages > 1:
+        ellipsis = getattr(paginator, 'ELLIPSIS', None)
+        for item in paginator.get_elided_page_range(
+            number, on_each_side=2, on_ends=1
+        ):
+            if ellipsis is not None and item == ellipsis:
+                page_links.append({'ellipsis': True})
+            else:
+                page_links.append({
+                    'number': item,
+                    'current': item == number,
+                    'url': _url(
+                        request, drop=('all', 'per_page'),
+                        page=item, per_page=page_size,
+                    ),
+                })
+    page_sizes = [{
+        'size': size,
+        'active': size == page_size,
+        'url': _url(request, drop=('all',), page=None, per_page=size),
+    } for size in PAGE_SIZE_OPTIONS]
+    return {
+        'cl': cl,
+        'total': total,
+        'label': label,
+        'position': position,
+        'extra_class': extra_class,
+        'number': number,
+        'num_pages': num_pages,
+        'has_previous': number > 1,
+        'has_next': number < num_pages,
+        'first_url': _url(
+            request, drop=('all', 'per_page'), page=1, per_page=page_size,
+        ),
+        'previous_url': _url(
+            request, drop=('all', 'per_page'),
+            page=number - 1, per_page=page_size,
+        ),
+        'next_url': _url(
+            request, drop=('all', 'per_page'),
+            page=number + 1, per_page=page_size,
+        ),
+        'last_url': _url(
+            request, drop=('all', 'per_page'),
+            page=num_pages, per_page=page_size,
+        ),
+        'page_links': page_links,
+        'page_sizes': page_sizes,
+        'show_all_url': show_all_url,
+    }
+
+
+def page_pagination_payload(
+    request, page, *, label='条', position='', extra_class='',
+):
+    paginator = page.paginator
+    return _payload(
+        request,
+        paginator=paginator,
+        number=page.number,
+        total=paginator.count,
+        page_size=paginator.per_page,
+        label=label,
+        position=position,
+        extra_class=extra_class,
+    )
+
+
+def changelist_pagination_payload(
+    request, cl, *, label='条', position='bottom', extra_class='',
+):
+    paginator = getattr(cl, 'paginator', None)
+    show_all_url = ''
+    if (
+        getattr(cl, 'can_show_all', False)
+        and not getattr(cl, 'show_all', False)
+        and getattr(cl, 'multi_page', False)
+    ):
+        show_all_url = cl.get_query_string({'all': ''})
+    return _payload(
+        request,
+        paginator=paginator,
+        number=getattr(cl, 'page_num', 1),
+        total=getattr(cl, 'result_count', 0),
+        page_size=getattr(cl, 'list_per_page', DEFAULT_PAGE_SIZE),
+        label=label,
+        position=position,
+        extra_class=extra_class,
+        show_all_url=show_all_url,
+        cl=cl,
+    )
+
+
+class PaginationAdminMixin:
+    """Apply the shared page-size selector to Django admin change lists."""
+
+    list_per_page = DEFAULT_PAGE_SIZE
+    pagination_ignored_lookup_params = ('per_page',)
+
+    def get_changelist(self, request, **kwargs):
+        base = super().get_changelist(request, **kwargs)
+        model_admin = self
+
+        class PaginatedChangeList(base):
+            def __init__(self, *args, **kwargs):
+                values = list(args)
+                if len(values) > 8:
+                    values[8] = requested_page_size(values[0])
+                super().__init__(*values, **kwargs)
+
+            def get_filters_params(self, params=None):
+                values = super().get_filters_params(params)
+                for key in model_admin.pagination_ignored_lookup_params:
+                    values.pop(key, None)
+                return values
+
+        return PaginatedChangeList

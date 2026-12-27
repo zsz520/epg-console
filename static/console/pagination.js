@@ -1,5 +1,5 @@
 document.addEventListener('DOMContentLoaded',()=>{
-  document.querySelectorAll('[data-channel-page-size]').forEach(select=>{
+  document.querySelectorAll('[data-page-size-select]').forEach(select=>{
     const original=select.value;
     select.addEventListener('change',()=>{
       const form=document.getElementById('changelist-form');

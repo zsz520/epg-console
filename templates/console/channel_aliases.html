@@ -1,4 +1,4 @@
-{% extends 'admin/base_site.html' %}{% load static %}{% block content_title %}{% endblock %}{% block content %}
+{% extends 'admin/base_site.html' %}{% load static management_pagination %}{% block content_title %}{% endblock %}{% block content %}
 <section class="hero compact">
   <div>
     <h1>别名管理</h1>
@@ -24,27 +24,30 @@
     <div><span>参与 DIYP 正则</span><strong>{{ active_count }}</strong></div>
     <div><span>当前校验错误</span><strong>{{ error_count }}</strong></div>
   </div>
-  <form method="post" class="alias-form">
+  <form method="get" class="workspace-toolbar alias-tools" id="alias-filter-form">
+    <input id="alias-search" name="q" value="{{ query }}" type="search" placeholder="搜索频道名、tvg-name、tvg-id、分组或正则" aria-label="搜索频道或正则">
+    <select id="alias-group-filter" name="group" aria-label="筛选频道分组">
+      {% for key, label in group_options %}<option value="{{ key }}"{% if group == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <select id="alias-regex-filter" name="regex" aria-label="筛选正则配置状态">
+      {% for key, label in regex_filter_options %}<option value="{{ key }}"{% if regex_filter == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <select id="alias-state-filter" name="state" aria-label="筛选启用状态">
+      {% for key, label in state_filter_options %}<option value="{{ key }}"{% if state_filter == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <input type="hidden" name="per_page" value="{{ page.paginator.per_page }}">
+    <button type="submit" class="secondary">筛选</button>
+    {% if query or group or regex_filter or state_filter %}<a class="button secondary" href="{% url 'admin:channel-aliases' %}">重置</a>{% endif %}
+    <span id="alias-status" class="hint" role="status" aria-live="polite">筛选 {{ filtered_count }} / 全部 {{ total }} 个频道</span>
+  </form>
+  {% management_pagination page label='个频道' %}
+  <form method="post" action="{{ form_action }}" class="alias-form">
     {% csrf_token %}
-    <div class="workspace-toolbar alias-tools">
-      <input id="alias-search" type="search" placeholder="搜索频道名、tvg-name、tvg-id、分组或正则" aria-label="搜索频道或正则">
-      <select id="alias-group-filter" aria-label="筛选频道分组">
-        {% for key, label in group_options %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
-      </select>
-      <select id="alias-regex-filter" aria-label="筛选正则配置状态">
-        {% for key, label in regex_filter_options %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
-      </select>
-      <select id="alias-state-filter" aria-label="筛选启用状态">
-        {% for key, label in state_filter_options %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
-      </select>
-      <button type="button" id="alias-reset" class="secondary" hidden>重置筛选</button>
-      <span id="alias-status" class="hint" role="status" aria-live="polite">共 {{ total }} 个频道</span>
-    </div>
     <div class="table-scroll"><table class="console-table alias-table">
       <thead><tr><th>频道</th><th>状态</th><th>本频道正则</th></tr></thead>
       <tbody>
         {% for row in rows %}
-        <tr class="alias-row" data-search="{{ row.search }}" data-search-base="{{ row.base_search }}" data-groups="{{ row.groups }}" data-configured="{% if row.configured %}1{% else %}0{% endif %}" data-enabled="{% if row.enabled %}1{% else %}0{% endif %}" data-has-epg="{% if row.has_epg %}1{% else %}0{% endif %}" data-active="{% if row.active %}1{% else %}0{% endif %}" data-original="{{ row.channel.patten|default:'' }}">
+        <tr class="alias-row" data-original="{{ row.channel.patten|default:'' }}">
           <td class="alias-channel">
             {% if can_change %}<a href="{% url 'admin:web_channel_change' row.channel.pk %}"><strong>{{ row.channel.name }}</strong></a>{% else %}<strong>{{ row.channel.name }}</strong>{% endif %}
             <small>tvg-name：{{ row.channel.tvg_name }}</small>
@@ -70,18 +73,18 @@
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="3" class="workspace-empty">还没有频道。请先在“频道列表”中新增频道。</td></tr>
+        <tr><td colspan="3" class="workspace-empty">{% if query or group or regex_filter or state_filter %}没有符合筛选条件的频道。{% else %}还没有频道。请先在“频道列表”中新增频道。{% endif %}</td></tr>
         {% endfor %}
-        <tr id="alias-empty" hidden><td colspan="3" class="workspace-empty">没有符合筛选条件的频道。</td></tr>
       </tbody>
     </table></div>
     {% if can_change %}
     <div class="alias-save-bar">
-      <span class="hint">保存时会校验全部频道；任意一条正则语法错误时不会写入任何修改。修改会记录到“修改记录与撤销”。</span>
-      <button type="submit" class="primary" data-alias-save>保存全部修改</button>
+      <span class="hint">仅保存当前页修改；任意一条正则语法错误时不会写入任何修改。修改会记录到“修改记录与撤销”。</span>
+      <button type="submit" class="primary" data-alias-save>保存当前页修改</button>
     </div>
     {% endif %}
   </form>
+  {% management_pagination page label='个频道' %}
 </section>
 <script src="{% static 'console/channel-aliases.js' %}" defer></script>
 {% endblock %}

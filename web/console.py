@@ -14,6 +14,7 @@ from django.utils import timezone
 from .catalog import SOURCE_NAMES, import_catalog
 from crawl.source_registry import registry as source_registry
 from .models import Channel, Channel_list, Epg, Task, SourceHealth
+from .pagination import paginate
 from .tasks import enqueue
 
 TASK_PERMISSIONS = {
@@ -322,6 +323,69 @@ class ConsoleSite(AdminSite):
                 }
                 for key, count in sorted(source_counts.items())
             ]
+        override_menus = [
+            {
+                'key': 'categories',
+                'input_name': 'categories',
+                'summary': '选择分组',
+                'search_placeholder': '搜索分组',
+                'search_label': '搜索分组',
+                'empty_text': '没有匹配的分组。',
+                'options': [
+                    {'value': name, 'label': name, 'meta': ''}
+                    for name in override_categories
+                ],
+            },
+            {
+                'key': 'sources',
+                'input_name': 'override_sources',
+                'summary': '选择来源',
+                'search_placeholder': '搜索来源名称或 ID',
+                'search_label': '搜索来源',
+                'empty_text': '没有匹配的来源。',
+                'options': [
+                    {
+                        'value': row['key'],
+                        'label': row['label'],
+                        'meta': f"{row['key']} · {row['count']} 个频道",
+                    }
+                    for row in override_sources
+                ],
+            },
+            {
+                'key': 'problems',
+                'input_name': 'problems',
+                'summary': '选择异常类型',
+                'search_placeholder': '',
+                'search_label': '',
+                'empty_text': '',
+                'options': [
+                    {'value': key, 'label': label, 'meta': key}
+                    for key, label in PROBLEM_LABELS.items()
+                ],
+            },
+            {
+                'key': 'channels',
+                'input_name': 'channel_ids',
+                'summary': '选择频道',
+                'search_placeholder': '搜索频道名、tvg-name 或 tvg-id',
+                'search_label': '搜索频道',
+                'empty_text': '没有匹配的频道。',
+                'options': [
+                    {
+                        'value': row['pk'],
+                        'label': row['name'],
+                        'meta': ' · '.join(
+                            value for value in (
+                                row['tvg_name'],
+                                row['tvg_id'] if row['tvg_id'] != row['tvg_name'] else '',
+                            ) if value
+                        ),
+                    }
+                    for row in override_channels
+                ],
+            },
+        ]
         today = timezone.localdate()
         tasks = Task.objects.order_by('-pk')
         task_query = request.GET.get('q', '').strip()[:100]
@@ -338,24 +402,17 @@ class ConsoleSite(AdminSite):
             if task_query.isdigit():
                 condition |= Q(pk=int(task_query))
             tasks = tasks.filter(condition)
-        from django.core.paginator import Paginator
-        task_page = Paginator(tasks, 50).get_page(request.GET.get('page'))
-        query = request.GET.copy()
-        query.pop('page', None)
-        workspace_query = query.urlencode() + '&' if query else ''
+        task_page = paginate(request, tasks)
         return TemplateResponse(request, 'console/operations.html', {
             **self.each_context(request), 'title': '任务中心', 'opts': Task._meta,
-            'tasks': task_page, 'rows': task_page, 'workspace_query': workspace_query,
+            'tasks': task_page, 'rows': task_page,
             'task_query': task_query, 'selected_task_kind': task_kind,
             'selected_task_status': task_status, 'task_kinds': task_kinds,
             'task_states': Task.STATES,
             'sources': [(key,label) for key,label in SOURCE_NAMES.items() if key != 'xmltv'],
             'source_errors': source_registry()[1],
             'git_push_ready': git_push_ready,
-            'override_channels': override_channels,
-            'override_categories': override_categories,
-            'override_sources': override_sources,
-            'override_problems': list(PROBLEM_LABELS.items()),
+            'override_menus': override_menus,
             'override_default_date': today.isoformat(),
             'override_today': today.isoformat(),
             'override_yesterday': (today - datetime.timedelta(days=1)).isoformat(),
@@ -630,7 +687,6 @@ class ConsoleSite(AdminSite):
 
     def catalog(self, request):
         self.require(request, 'web.view_channel_list')
-        from django.core.paginator import Paginator
         from .forms import CatalogImportForm
         query = request.GET.get('q', '').strip()[:100]
         source = request.GET.get('source', '')
@@ -657,7 +713,7 @@ class ConsoleSite(AdminSite):
                         error = '；'.join(exc.messages)
             else:
                 error = '请选择有效的来源频道和目标频道。'
-        page = Paginator(rows.order_by('normalized_name', 'source'), 100).get_page(request.GET.get('page'))
+        page = paginate(request, rows.order_by('normalized_name', 'source'))
         return TemplateResponse(request, 'console/catalog.html', {
             **self.each_context(request), 'title': '来源频道目录', 'page': page, 'query': query,
             'source': source, 'sources': SOURCE_NAMES.items(), 'error': error,

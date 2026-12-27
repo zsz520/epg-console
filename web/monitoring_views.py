@@ -3,7 +3,6 @@ from django import forms
 from django.contrib import messages
 from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.core.paginator import Paginator
 from django.db.models import Avg, Count, Q
 from django.http import HttpResponseNotAllowed
 from django.shortcuts import redirect
@@ -13,6 +12,7 @@ from django.utils import timezone
 from .models import WebAccessLog, SourceHealth, XmltvFeed
 from .observability import CATEGORIES
 from .options import options
+from .pagination import paginate
 from .public_status import sparse_programmes
 
 
@@ -53,14 +53,10 @@ def access_logs(site, request):
     today = WebAccessLog.objects.filter(created_at__date=timezone.localdate()).aggregate(
         total=Count('pk'), errors=Count('pk',filter=Q(status__gte=400)),
         server_errors=Count('pk',filter=Q(status__gte=500)), average=Avg('duration_ms'))
-    params = request.GET.copy()
-    params.pop('page',None)
-    from .options import options
     response = TemplateResponse(request,'console/access_logs.html',{
         **site.each_context(request), 'title':'网页访问日志', 'form':form,
-        'page':Paginator(records,50).get_page(request.GET.get('page')),
+        'page':paginate(request, records),
         'today':today, 'enabled':options()['access_log_enabled'],
-        'pagination_query':params.urlencode()+'&' if params else '',
     })
     response['Cache-Control']='private, no-store'
     return response

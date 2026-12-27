@@ -1,4 +1,4 @@
-{% extends 'admin/base_site.html' %}
+{% extends 'admin/base_site.html' %}{% load management_pagination %}
 {% block content_title %}{% endblock %}
 {% block content %}
 <section class="hero compact">
@@ -22,7 +22,7 @@
 </section>
 <section class="panel workspace-panel">
   <div class="workspace-heading"><h2>发送记录 <span class="count-badge">{{ rows.paginator.count }} 条</span></h2><a href="">刷新记录</a></div>
-  {% include 'partials/workspace_pagination.html' %}
+  {% management_pagination rows label='条' %}
   <div class="table-scroll"><table class="console-table workspace-table">
     <thead><tr><th>通知类型</th><th>创建时间</th><th>通知内容</th><th>状态</th><th>尝试次数</th><th>发送结果</th></tr></thead>
     <tbody>{% for row in rows %}
@@ -36,6 +36,6 @@
       </tr>
     {% empty %}<tr><td colspan="6" class="workspace-empty">暂无发送记录。保存地址后可发送一条测试通知。</td></tr>{% endfor %}</tbody>
   </table></div>
-  {% include 'partials/workspace_pagination.html' %}
+  {% management_pagination rows label='条' %}
 </section>
 {% endblock %}

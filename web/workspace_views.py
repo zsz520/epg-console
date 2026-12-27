@@ -2,7 +2,6 @@
 from django.contrib import messages
 from django.core import signing
 from django.core.exceptions import ValidationError
-from django.core.paginator import Paginator
 from django.db import DatabaseError
 from django.db.models import Q
 from django.http import HttpResponseNotAllowed
@@ -11,16 +10,15 @@ from django.template.response import TemplateResponse
 from django.urls import reverse
 
 from .models import ChangeSet, Channel, InspectionReport, CatalogChange, AlertEvent, AlertState
+from .pagination import paginate
 
 
-def page(request, query, size=50):
-    return Paginator(query,size).get_page(request.GET.get('page'))
+def page(request, query):
+    return paginate(request, query)
 
 
 def context(site, request, title):
-    query=request.GET.copy();query.pop('page',None)
-    encoded=query.urlencode()
-    return {**site.each_context(request),'title':title,'workspace_query':encoded+'&' if encoded else ''}
+    return {**site.each_context(request),'title':title}
 
 
 def inspection(site, request):

@@ -57,7 +57,7 @@ class ChannelAliasManagementTests(TestCase):
         self.assertContains(response, f'pattern_{self.first.pk}')
         self.assertContains(response, f'pattern_{self.second.pk}')
         self.assertContains(response, '全部频道')
-        self.assertContains(response, '保存全部修改')
+        self.assertContains(response, '保存当前页修改')
 
         dashboard = self.client.get('/admin/')
         self.assertContains(dashboard, '别名管理')
@@ -69,27 +69,60 @@ class ChannelAliasManagementTests(TestCase):
         self.make_channel('停用频道', '城市', enabled=False)
         self.client.force_login(self.admin)
 
-        response = self.client.get('/admin/channel-aliases/')
+        response = self.client.get(
+            '/admin/channel-aliases/?group=央视&regex=configured&state=active&q=cctv'
+        )
 
+        self.assertContains(response, 'id="alias-filter-form"')
         self.assertContains(response, 'id="alias-search"')
         self.assertContains(response, 'id="alias-group-filter"')
         self.assertContains(response, 'id="alias-regex-filter"')
         self.assertContains(response, 'id="alias-state-filter"')
-        self.assertContains(response, 'id="alias-reset"')
-        self.assertContains(response, '全部分组')
-        self.assertContains(response, '央视')
-        self.assertContains(response, '卫视')
-        self.assertContains(response, '城市')
-        self.assertContains(response, '全部正则状态')
-        self.assertContains(response, '已配置正则')
-        self.assertContains(response, '未配置正则')
-        self.assertContains(response, '全部启用状态')
-        self.assertContains(response, '启用且有节目表')
-        self.assertContains(response, '已停用')
-        self.assertContains(response, '无节目表')
-        self.assertContains(response, 'data-groups="央视"')
-        self.assertContains(response, 'data-has-epg="1"')
-        self.assertContains(response, 'data-enabled="0"')
+        self.assertContains(response, 'data-page-size-select')
+        self.assertContains(response, '25 条')
+        self.assertContains(response, '50 条')
+        self.assertContains(response, '500 条')
+        self.assertNotContains(response, '15 条')
+        self.assertContains(response, 'CCTV1')
+        self.assertNotContains(response, '北京卫视')
+        self.assertNotContains(response, '停用频道')
+        self.assertContains(response, '筛选 1 / 全部 3 个频道')
+        self.assertContains(response, '共 1 个频道 · 第 1 / 1 页')
+
+        other = self.client.get(
+            '/admin/channel-aliases/?group=城市&regex=empty&state=disabled'
+        )
+        self.assertContains(other, '停用频道')
+        self.assertNotContains(other, 'CCTV1')
+        self.assertContains(other, '<option value="城市" selected>')
+        self.assertContains(other, '<option value="disabled" selected>')
+
+    def test_filters_paginate_with_shared_page_sizes(self):
+        for index in range(55):
+            self.make_channel(
+                f'分页频道{index + 1:02d}', '分页',
+                pattern=f'^分页频道{index + 1:02d}$',
+            )
+        self.client.force_login(self.admin)
+
+        first = self.client.get(
+            '/admin/channel-aliases/?group=分页&per_page=25&page=1'
+        )
+        second = self.client.get(
+            '/admin/channel-aliases/?group=分页&per_page=25&page=2'
+        )
+        invalid = self.client.get('/admin/channel-aliases/?per_page=15')
+        self.assertContains(first, '分页频道01')
+        self.assertContains(first, '分页频道25')
+        self.assertNotContains(first, '分页频道26')
+        self.assertContains(first, '第 1 / 3 页')
+        self.assertContains(second, '分页频道26')
+        self.assertNotContains(second, '分页频道01')
+        self.assertContains(second, '第 2 / 3 页')
+        self.assertContains(invalid, 'per_page=50')
+        self.assertNotContains(invalid, 'per_page=15')
+        self.assertContains(invalid, 'selected>50 条')
+        self.assertNotContains(invalid, 'selected>15 条')
 
     def test_bulk_save_updates_all_patterns_and_records_history(self):
         self.client.force_login(self.admin)
