@@ -58,7 +58,7 @@ class VersioningTests(SimpleTestCase):
 
     def test_release_notes_extracts_only_requested_version(self):
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / 'RELEASE_NOTES.md'
+            path = Path(directory) / 'CHANGELOG.md'
             path.write_text(
                 '# Notes\n\n'
                 '## 26.12.27r130\n\n- 当前版本\n\n'

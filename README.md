@@ -1,72 +1,140 @@
-# EPG 控制台
+<div align="center">
+  <img src="./static/console/epg-icon.svg" alt="EPG Console" width="96" height="96">
 
-EPG 控制台用于管理 IPTV 频道、聚合多来源节目单，并提供前台频道目录、DIYP 与 XMLTV。
+  <h1>EPG Console</h1>
 
-主要功能：
+  <p>管理 IPTV 频道、聚合多来源节目单，并统一提供 XMLTV、DIYP 和本地台标。</p>
 
-- 频道、分组、来源映射、频道名正则与频道体检
-- 脚本来源与 XMLTV 来源管理、节目抓取、兜底优先级与指定日期覆盖重抓
-- XMLTV 导出、DIYP 接口、本地台标管理、映射与批量转存
-- 定时任务、GitHub／Gitee 推送、异常通知、来源健康状态与日志
-- 修改记录与撤销、来源目录变更处理、备份与恢复
+  <p>
+    <a href="https://github.com/zsz520/epg-console/releases/latest"><img src="https://img.shields.io/github/v/release/zsz520/epg-console?label=Release" alt="GitHub Release"></a>
+    <a href="https://hub.docker.com/r/zsz520/epg-console"><img src="https://img.shields.io/docker/pulls/zsz520/epg-console?label=Docker%20Pulls" alt="Docker Pulls"></a>
+    <a href="https://github.com/zsz520/epg-console/blob/main/LICENSE"><img src="https://img.shields.io/github/license/zsz520/epg-console" alt="License"></a>
+  </p>
+</div>
 
-## 部署
+<details>
+<summary>目录</summary>
 
-使用 [compose.yaml](compose.yaml) 启动：
+- [功能](#功能)
+- [快速部署](#快速部署)
+- [访问入口](#访问入口)
+- [台标与节目匹配](#台标与节目匹配)
+- [数据与来源](#数据与来源)
+- [AI 管理接口](#ai-管理接口)
+- [升级与备份](#升级与备份)
+- [文档](#文档)
+
+</details>
+
+## 功能
+
+| 模块 | 能力 |
+|:--|:--|
+| 频道管理 | 多分类、来源映射、频道排序、本频道正则、批量编辑与频道体检 |
+| 节目单 | 脚本来源、XMLTV 来源、定时抓取、失败补抓、日期覆盖重抓与完整性保护 |
+| 台标管理 | 上传、转存、频道名映射、默认台标、搜索筛选、批量下载与未使用文件清理 |
+| 输出接口 | XMLTV、XML.GZ、DIYP 节目单与独立台标匹配 |
+| 自动化 | 定时任务、Git 仓库推送、异常通知、来源健康记录与访问日志 |
+| 维护 | 修改记录与撤销、来源目录变更处理、完整备份与恢复 |
+| AI 管理 | 独立只读诊断接口与写入 API，提供频道、台标、来源、任务和设置管理 |
+
+## 快速部署
+
+已安装 Docker 和 Docker Compose 时：
 
 ```sh
+git clone https://github.com/zsz520/epg-console.git
+cd epg-console
 docker compose pull
 docker compose up -d
 ```
 
-- 前台：`http://设备IP:8000/web/`
-- 后台：`http://设备IP:8000/admin/`
-- 初始账号：`admin` / `admin`，登录后请修改
-- 数据目录：`./data`
-- 镜像：`zsz520/epg-console:latest`，也可改为具体版本标签
+也可以直接运行镜像：
 
-升级前备份 `data`，更新镜像并重新创建容器即可。已有账号、设置、频道、来源和 XMLTV 快照都会保留。
+```sh
+docker run -d \
+  --name epg-console \
+  --restart unless-stopped \
+  -p 8000:8000 \
+  -v "${PWD}/data:/data" \
+  zsz520/epg-console:latest
+```
 
-## 访问地址
+默认账号为 `admin` / `admin`，登录后台后请立即修改密码。镜像支持 Linux `amd64` 和 `arm64`，`latest` 为当前主分支最新构建，也可改用 [Release](https://github.com/zsz520/epg-console/releases/latest) 中给出的具体版本标签。
 
-- XML：`/epg/all.xml`
-- XML.GZ：`/epg/all.xml.gz`
-- DIYP：`/epg/?ch=频道名&date=YYYYMMDD`
-- AI API 索引：`/api/ai/`
+> [!NOTE]
+> Compose 使用仓库中的 [compose.yaml](./compose.yaml)，数据库、来源文件、台标、XMLTV 快照和导出文件都保存在挂载的 `./data` 目录中。
 
-`/epg`、`/web`、`/admin` 可在设置中心修改，默认使用以上地址；根路径保持空白。XML 总表文件名也可在设置中心修改，前台展示当前地址。XMLTV 导出使用 UTF-8 和标准 `xmltv.dtd`。
+## 访问入口
 
-DIYP 的节目单和台标分别匹配：
+| 入口 | 默认地址 | 说明 |
+|:--|:--|:--|
+| 前台频道目录 | `http://设备IP:8000/web/` | 搜索、分类、日期切换和频道节目详情 |
+| 管理后台 | `http://设备IP:8000/admin/` | 频道、台标、来源、任务、日志和设置 |
+| DIYP | `http://设备IP:8000/epg/?ch=频道名&date=YYYYMMDD` | 缺省日期时返回北京时间当天 |
+| XMLTV | `http://设备IP:8000/epg/all.xml` | 文件名可在设置中心修改 |
+| XML.GZ | `http://设备IP:8000/epg/all.xml.gz` | 与 XML 同步生成 |
+| AI API | `http://设备IP:8000/api/ai/` | 返回版本、状态和可用接口索引 |
 
-- 节目单优先读取本地已启用频道的真实节目，未命中时按兜底优先级使用 XMLTV 来源。
-- 台标优先使用频道名映射，其次使用频道台标、XMLTV 台标目录和可选的默认台标。
-- 可在设置中心分别控制模糊匹配、XMLTV 兜底、默认台标和接口访问方式。
+`/epg`、`/web`、`/admin` 可在设置中心分别修改，保存后立即切换。根路径保持空白，不暴露频道内容。
 
-## 台标与别名
+## 台标与节目匹配
 
-- 本地台标保存在 `data/logo/`，文件按频道名命名。
-- 后台“台标管理”支持上传、转存、频道名映射、搜索筛选、分页、批量下载和未使用文件清理。
-- 后台“别名管理”集中管理各频道的本频道正则，支持搜索、筛选、分页和批量更新。
+DIYP 的节目单和台标独立匹配：
 
-## 来源与任务
+- **节目单**优先读取本地已启用频道的真实节目；未命中时，按 XMLTV 兜底优先级依次查询来源。
+- **台标**优先使用频道名映射，其次使用频道台标、XMLTV 台标目录和可选的默认台标。
+- 4K、独立频道和特殊名称可以单独映射，不必共用普通频道的节目或台标。
+- 本地台标保存在 `data/logo/`，按频道名命名；新文件通过静态路径直接返回，支持浏览器缓存和条件请求。
 
-外置脚本来源放入 `data/sources/`，写法见 [新增来源模板说明](新增来源模板说明.md)。来源代理和其他环境变量可在后台配置；定时抓取、XMLTV 更新、Git 推送和备份恢复相关设置均在后台完成。
+设置中心可分别控制模糊匹配、XMLTV 节目与台标兜底、默认台标及 DIYP 访问限制。
 
-任务中心集中提交、筛选和查看任务；设置中心负责抓取计划、并发、接口访问、通知和站点配置。
+## 数据与来源
 
-## AI API
+`data` 目录随完整备份保存：
 
-在后台“接口访问密钥”中创建密钥并授权。请求使用 `X-API-Key` 或 `Authorization: Bearer` 请求头；可用接口和字段说明由 `/api/ai/` 索引返回。
+```text
+data/
+├── epg.sqlite3       # 数据库
+├── logo/             # 本地台标
+├── sources/          # 外置脚本来源
+├── download/         # 生成的 XML / XML.GZ
+└── 其他运行数据
+```
 
-仓库内置 AI 管理技能 `.agents/skills/epg-console-admin/`，包含连接、修改验证、接口载荷和台标制作规范。
+脚本来源的基础结构和返回值见 [新增来源模板说明](./新增来源模板说明.md)。XMLTV 来源可在后台直接维护地址、优先级、加速地址、User-Agent 和独立更新时间。
 
-- `GET /api/ai/`：只读调试与状态查询
-- `POST /api/ai/manage/<资源>/`：频道、台标、来源、任务、设置等管理操作
-- 删除、覆盖、清理和撤销等操作需要显式传入 `"confirm": true`
-- 密钥、Token、密码、代理和 Webhook 地址不会在响应或日志中回显
+任务中心负责提交和查看后台任务；设置中心统一管理抓取计划、并发、通知、Git 推送、访问限制和站点外观。
 
-## 数据与备份
+## AI 管理接口
 
-`data` 目录包含数据库、来源文件、配置、台标、XMLTV 快照和导出文件。后台“维护中心”可生成完整备份、恢复备份和清理旧日志缓存。
+在后台“接口访问密钥”中创建密钥，并分别授权：
 
-IPv6 来源沿用宿主机已有的 IPv6 路由和 NAT 配置。
+- `allow_debug`：只读状态、频道、节目、来源、任务和日志
+- `allow_write`：修改频道、台标、XMLTV、设置及提交维护任务
+
+请求使用 `X-API-Key` 或 `Authorization: Bearer` 请求头，不使用 URL 参数传递密钥。接口会脱敏 Token、密码、代理、Webhook 和原始日志；删除、覆盖、清理及撤销需要显式传入 `"confirm": true`。
+
+仓库内置 AI 管理技能 [`.agents/skills/epg-console-admin/SKILL.md`](./.agents/skills/epg-console-admin/SKILL.md)，包含完整操作流程、接口载荷和台标制作规范。
+
+## 升级与备份
+
+升级前先备份 `data`，然后更新镜像并重新创建容器：
+
+```sh
+docker compose pull
+docker compose up -d --remove-orphans
+```
+
+已有账号、设置、频道、来源、台标和 XMLTV 快照会继续保留。后台“维护中心”可以生成完整备份、恢复备份和清理旧日志与缓存。
+
+## 文档
+
+- [新增来源模板说明](./新增来源模板说明.md)
+- [更新日志](./CHANGELOG.md)
+- [AI 管理技能与台标规范](./.agents/skills/epg-console-admin/SKILL.md)
+- [提交问题](https://github.com/zsz520/epg-console/issues)
+
+## 许可
+
+[BSD 3-Clause](./LICENSE)

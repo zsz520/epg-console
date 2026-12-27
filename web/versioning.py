@@ -51,7 +51,7 @@ def resolve_version(
     return date_version(day=day, count=count, root=root)
 
 
-def release_notes(version, source='RELEASE_NOTES.md'):
+def release_notes(version, source='CHANGELOG.md'):
     try:
         text = Path(source).read_text(encoding='utf-8')
     except OSError:
@@ -76,7 +76,7 @@ def main(argv=None):
     )
     parser.add_argument('--root', default='.')
     parser.add_argument('--notes-file', default='')
-    parser.add_argument('--notes-source', default='RELEASE_NOTES.md')
+    parser.add_argument('--notes-source', default='CHANGELOG.md')
     args = parser.parse_args(argv)
     version = resolve_version(
         args.ref_type,
