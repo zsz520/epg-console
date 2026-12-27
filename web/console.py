@@ -5,7 +5,8 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.admin import AdminSite
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import Q
+from django.db.models import CharField, Exists, OuterRef, Q
+from django.db.models.functions import Cast
 from django.http import JsonResponse, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
@@ -13,7 +14,7 @@ from django.urls import path
 from django.utils import timezone
 from .catalog import SOURCE_NAMES, import_catalog
 from crawl.source_registry import registry as source_registry
-from .models import Channel, Channel_list, Epg, Task, SourceHealth
+from .models import Channel, Channel_list, ChangeSet, Epg, Task, SourceHealth, XmltvFeed
 from .pagination import paginate
 from .tasks import enqueue
 
@@ -263,21 +264,70 @@ class ConsoleSite(AdminSite):
         worker_alive = heartbeat.exists() and timezone.now().timestamp() - heartbeat.stat().st_mtime < 30
         today = timezone.localdate()
         from .options import options
+        from .public_status import real_programmes, sparse_programmes
+        enabled_channels = Channel.objects.filter(ineed=1, has_epg=1)
+        enabled_count = enabled_channels.count()
+        covered_count = enabled_channels.filter(
+            Exists(
+                real_programmes()
+                .filter(program_date=today)
+                .filter(channel_id=Cast(OuterRef('pk'), CharField()))
+            )
+        ).count()
+        coverage_percent = round(covered_count * 100 / enabled_count, 1) if enabled_count else 0
         health = []
         sparse_programme_count = 0
         if request.user.has_perm('web.view_sourcehealth'):
             for metric in SourceHealth.objects.order_by('-checked_at')[:5]:
                 health.append({'name': SOURCE_NAMES.get(metric.source_id, metric.source_id), 'metric': metric})
-            from .public_status import sparse_programmes
             sparse_limit = max(1, int(options()['notification_sparse_programme_max'] or 1))
             sparse_programme_count = len(sparse_programmes(today, sparse_limit))
+        xmltv_feeds = list(XmltvFeed.objects.all())
+        xmltv_summary = {
+            'total': len(xmltv_feeds),
+            'enabled': sum(feed.enabled for feed in xmltv_feeds),
+            'channels': sum(feed.channel_count for feed in xmltv_feeds),
+            'programmes': sum(feed.programme_count for feed in xmltv_feeds),
+            'errors': sum(bool(feed.last_error) for feed in xmltv_feeds),
+        }
+        recent_xmltv_feeds = sorted(
+            xmltv_feeds,
+            key=lambda feed: (
+                1 if feed.last_error else 0,
+                feed.last_updated.timestamp() if feed.last_updated else 0,
+            ),
+            reverse=True,
+        )[:3]
+        recent_changes = []
+        if request.user.has_perm('web.view_changeset'):
+            from .change_history import operation_label, operator_label
+            recent_changes = list(
+                ChangeSet.objects.select_related('user', 'undone_by').order_by('-pk')[:4]
+            )
+            for row in recent_changes:
+                row.operation_label = operation_label(row.title)
+                row.operator_label = operator_label(row)
+                row.can_view = request.user.has_perms({
+                    'web.view_' + entry['model']
+                    for entry in (row.entries or [])
+                    if isinstance(entry, dict) and entry.get('model')
+                })
         context = {
             'source_count': len([key for key in SOURCE_NAMES if key != 'xmltv']),
             'source_concurrency': options()['source_concurrency'],
             'recent_source_health': health,
             'sparse_programme_count': sparse_programme_count,
+            'today_coverage': {
+                'covered': covered_count,
+                'missing': max(0, enabled_count - covered_count),
+                'enabled': enabled_count,
+                'percent': coverage_percent,
+            },
+            'xmltv_summary': xmltv_summary,
+            'recent_xmltv_feeds': recent_xmltv_feeds,
+            'recent_changes': recent_changes,
             'channel_count': Channel.objects.count(),
-            'enabled_count': Channel.objects.filter(ineed=1, has_epg=1).count(),
+            'enabled_count': enabled_count,
             'catalog_count': Channel_list.objects.filter(is_alive=True).count(),
             'programme_count': Epg.objects.filter(program_date__gte=today).count(),
             'tasks': Task.objects.order_by('-pk')[:6], 'worker_alive': worker_alive,

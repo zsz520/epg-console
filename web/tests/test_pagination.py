@@ -137,3 +137,9 @@ class SharedPaginationTests(TestCase):
         response = self.client.get('/admin/settings/')
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, '后台频道每页条数')
+
+    def test_dashboard_diyp_endpoint_is_clickable(self):
+        response = self.client.get('/admin/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '<div class="endpoint"><span>DIYP</span><a href="')
+        self.assertNotContains(response, '<div class="endpoint"><span>DIYP</span><code>')

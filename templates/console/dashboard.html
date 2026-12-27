@@ -18,12 +18,64 @@
 {% if perms.web.view_epg %}<a class="stat" href="{% url 'admin:web_epg_changelist' %}">{% else %}<div class="stat">{% endif %}<span class="stat-label">当前及未来节目 {% include 'partials/icon.html' with name='list' %}</span><strong>{{ programme_count }}</strong><small>从今天开始的已入库节目</small>{% if perms.web.view_epg %}</a>{% else %}</div>{% endif %}
 <div class="stat"><span class="stat-label">脚本来源 {% include 'partials/icon.html' with name='code' %}</span><strong>{{ source_count }}</strong><small>含内置与外部来源</small></div>
 </div>
+<div class="dashboard-preview-grid">
+  <section class="panel dashboard-preview-card">
+    <div class="panel-head">
+      <h2>今日节目覆盖</h2>
+      {% if perms.web.view_inspectionreport and perms.web.view_channel and perms.web.view_epg %}<a href="{% url 'admin:channel-inspection' %}?kind=missing">查看缺失</a>{% endif %}
+    </div>
+    <div class="preview-coverage-head"><strong>{{ today_coverage.percent|floatformat:'-1' }}%</strong><span>{{ today_coverage.covered }} / {{ today_coverage.enabled }} 个启用频道已有真实节目</span></div>
+    <div class="preview-coverage-bar" role="img" aria-label="今日节目覆盖 {{ today_coverage.percent|floatformat:'-1' }}%"><span style="width:{{ today_coverage.percent|floatformat:'-1' }}%"></span></div>
+    <div class="preview-metrics">
+      <div><span>已覆盖</span><strong>{{ today_coverage.covered }}</strong></div>
+      <div><span>无节目</span><strong>{{ today_coverage.missing }}</strong></div>
+      <div><span>节目过少</span><strong>{{ sparse_programme_count }}</strong></div>
+    </div>
+  </section>
+  <section class="panel dashboard-preview-card">
+    <div class="panel-head">
+      <h2>XMLTV 来源</h2>
+      {% if perms.web.view_xmltvfeed %}<a href="{% url 'admin:web_xmltvfeed_changelist' %}">管理来源</a>{% endif %}
+    </div>
+    <div class="preview-metrics preview-metrics-4">
+      <div><span>来源</span><strong>{{ xmltv_summary.total }}</strong></div>
+      <div><span>启用</span><strong>{{ xmltv_summary.enabled }}</strong></div>
+      <div><span>频道</span><strong>{{ xmltv_summary.channels }}</strong></div>
+      <div><span>节目</span><strong>{{ xmltv_summary.programmes }}</strong></div>
+    </div>
+    <ul class="preview-list">
+      {% for feed in recent_xmltv_feeds %}
+      <li>
+        {% if perms.web.change_xmltvfeed %}<a href="{% url 'admin:web_xmltvfeed_change' feed.pk %}">{{ feed.name }}</a>{% else %}<span>{{ feed.name }}</span>{% endif %}
+        <span class="badge {% if feed.last_error %}failed{% elif feed.enabled %}success{% else %}neutral{% endif %}">{% if feed.last_error %}异常{% elif feed.enabled %}启用{% else %}停用{% endif %}</span>
+        <small>{% if feed.last_updated %}更新于 {{ feed.last_updated|date:'m-d H:i' }}{% else %}尚未更新{% endif %}{% if feed.last_error %} · {{ feed.last_error|truncatechars:30 }}{% endif %}</small>
+      </li>
+      {% empty %}<li class="hint">尚未添加 XMLTV 来源。</li>{% endfor %}
+    </ul>
+  </section>
+  {% if perms.web.view_changeset %}
+  <section class="panel dashboard-preview-card">
+    <div class="panel-head">
+      <h2>最近修改</h2>
+      <a href="{% url 'admin:changes' %}">全部记录</a>
+    </div>
+    <ul class="preview-list">
+      {% for change in recent_changes %}
+      <li>
+        {% if change.can_view %}<a href="{% url 'admin:change-detail' change.pk %}">{{ change.operation_label }}</a>{% else %}<span>{{ change.operation_label }}</span>{% endif %}
+        <small>{{ change.operator_label }} · {{ change.created_at|date:'m-d H:i' }}</small>
+      </li>
+      {% empty %}<li class="hint">暂无修改记录。</li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</div>
 <div class="dashboard-layout"><section class="panel"><div class="panel-head"><h2>更新工作台</h2><span class="hint">目录、节目与文件可独立更新</span></div><div class="work-actions">
 <section class="work-action">{% include 'partials/icon.html' with name='layers' %}<h3>频道目录</h3><p>刷新来源目录，保留已配置的频道。</p>{% if 'catalog' in allowed_tasks %}<form method="post" action="{% url 'admin:operation-start' %}" class="action-form">{% csrf_token %}<input type="hidden" name="kind" value="catalog"><input type="hidden" name="all_sources" value="1"><label for="catalog-source">选择来源</label><select id="catalog-source" name="source"><option value="">全部脚本来源</option>{% for key,label in sources %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select><button type="submit" class="primary">抓取频道目录</button></form>{% else %}<p>当前账号无权提交此任务。</p>{% endif %}</section>
 <section class="work-action">{% include 'partials/icon.html' with name='list' %}<h3>节目更新</h3><p>抓取已启用频道节目；XMLTV 频道读取已有快照。</p>{% if 'epg' in allowed_tasks %}<form method="post" action="{% url 'admin:operation-start' %}" class="action-form">{% csrf_token %}<input type="hidden" name="kind" value="epg"><span class="hint">抓取范围</span><div class="work-scope">全部已启用频道</div><button type="submit" class="primary">抓取节目单</button></form>{% else %}<p>当前账号无权提交此任务。</p>{% endif %}</section>
 </div>{% if 'xmltv' in allowed_tasks or 'xml' in allowed_tasks %}<div class="work-secondary"><span>文件操作</span>{% if 'xmltv' in allowed_tasks %}<form method="post" action="{% url 'admin:operation-start' %}">{% csrf_token %}<input type="hidden" name="kind" value="xmltv"><button class="secondary" type="submit">更新 XMLTV 来源</button></form>{% endif %}{% if 'xml' in allowed_tasks %}<form method="post" action="{% url 'admin:operation-start' %}">{% csrf_token %}<input type="hidden" name="kind" value="xml"><button class="secondary" type="submit">重新生成 XML</button></form>{% endif %}</div>{% endif %}</section>
 <section class="panel"><div class="panel-head"><h2>来源健康状态</h2>{% if perms.web.view_sourcehealth %}<a href="{% url 'admin:source-health' %}">查看详情 {% include 'partials/icon.html' with name='chevron-right' %}</a>{% endif %}</div>
 {% for row in recent_source_health %}<div class="health-summary-row">{% include 'partials/icon.html' with name='pulse' %}<div class="health-summary-label"><strong>{{ row.name }}</strong><small>{{ row.metric.get_kind_display }} · {{ row.metric.checked_at|date:'m-d H:i' }}</small></div><span class="badge {% if row.metric.success %}success{% else %}failed{% endif %}">{% if row.metric.success %}成功{% else %}失败{% endif %}</span></div>{% empty %}<p class="hint">{% if perms.web.view_sourcehealth %}尚无请求记录，完成一次抓取后显示实际状态。{% else %}当前账号没有查看来源健康状态的权限。{% endif %}</p>{% endfor %}
-<div class="source-slots">{% include 'partials/icon.html' with name='layers' %}<span>最多 {{ source_concurrency }} 个来源同时运行</span>{% if perms.web.view_runtimeconfig %}<a href="{% url 'admin:settings-center' %}#concurrency">调整 {% include 'partials/icon.html' with name='chevron-right' %}</a>{% endif %}</div><div class="endpoint"><span>XMLTV</span><a href="{{ public_endpoints.xml }}">{{ public_endpoints.xml }}</a></div>{% if diyp_enabled %}<div class="endpoint"><span>DIYP</span><code>{{ public_endpoints.diyp_example }}</code></div>{% endif %}</section></div>
+<div class="source-slots">{% include 'partials/icon.html' with name='layers' %}<span>最多 {{ source_concurrency }} 个来源同时运行</span>{% if perms.web.view_runtimeconfig %}<a href="{% url 'admin:settings-center' %}#concurrency">调整 {% include 'partials/icon.html' with name='chevron-right' %}</a>{% endif %}</div><div class="endpoint"><span>XMLTV</span><a href="{{ public_endpoints.xml }}">{{ public_endpoints.xml }}</a></div>{% if diyp_enabled %}<div class="endpoint"><span>DIYP</span><a href="{{ public_endpoints.diyp_example }}">{{ public_endpoints.diyp_example }}</a></div>{% endif %}</section></div>
 {% if perms.web.view_task %}<section class="panel"><div class="panel-head"><h2>最近任务</h2><a href="{% url 'admin:operations' %}">查看全部 {% include 'partials/icon.html' with name='chevron-right' %}</a></div>{% include 'console/task_table.html' %}</section>{% endif %}
 {% endblock %}

@@ -12,7 +12,8 @@ import xml.etree.ElementTree as ET
 
 import requests
 from django.conf import settings
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, HttpResponseNotModified
+from django.utils.http import http_date, parse_http_date_safe
 
 MAX_BYTES = 5 * 1024 * 1024
 LOCAL_NAME = re.compile(r'[^/\\<>:"|?*\x00-\x1f]{1,120}\.(?:png|jpg|gif|webp|ico|bmp|svg)\Z')
@@ -256,11 +257,45 @@ def serve(request, name):
     target = directory() / name
     if target.is_symlink() or not target.is_file():
         raise Http404
-    response = FileResponse(target.open('rb'), content_type=TYPES[name.rsplit('.',1)[1]])
-    response['Cache-Control'] = 'public, max-age=300'
-    response['X-Content-Type-Options'] = 'nosniff'
-    response['Content-Security-Policy'] = "sandbox; default-src 'none'; style-src 'unsafe-inline'"
-    return response
+    try:
+        stream = target.open('rb')
+    except OSError:
+        raise Http404 from None
+    stat = os.fstat(stream.fileno())
+    etag = f'"{stat.st_mtime_ns:x}-{stat.st_size:x}"'
+    last_modified = http_date(stat.st_mtime)
+    versioned = bool((request.GET.get('v') or '').strip())
+    cache_control = (
+        'public, max-age=31536000, immutable'
+        if versioned
+        else 'public, max-age=86400, stale-while-revalidate=604800'
+    )
+
+    def decorate(response):
+        response['Cache-Control'] = cache_control
+        response['ETag'] = etag
+        response['Last-Modified'] = last_modified
+        response['X-Content-Type-Options'] = 'nosniff'
+        response['Content-Security-Policy'] = "sandbox; default-src 'none'; style-src 'unsafe-inline'"
+        return response
+
+    not_modified = False
+    if_none_match = request.headers.get('If-None-Match', '').strip()
+    if if_none_match:
+        tags = [item.strip() for item in if_none_match.split(',')]
+        not_modified = '*' in tags or any(
+            item.removeprefix('W/') == etag for item in tags
+        )
+    else:
+        since = parse_http_date_safe(request.headers.get('If-Modified-Since', ''))
+        if since is not None:
+            not_modified = int(stat.st_mtime) <= since
+    if not_modified:
+        stream.close()
+        return decorate(HttpResponseNotModified())
+    return decorate(FileResponse(
+        stream, content_type=TYPES[name.rsplit('.', 1)[1]]
+    ))
 
 
 def run(task):
