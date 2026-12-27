@@ -76,3 +76,37 @@ class DashboardPreviewTests(TestCase):
         self.assertContains(response, '最近修改')
         self.assertContains(response, '保存系统设置')
         self.assertContains(response, '<div class="endpoint"><span>DIYP</span><a href="')
+
+    def test_dashboard_coverage_and_sparse_counts_reuse_programme_totals(self):
+        covered = self.make_channel('正常覆盖频道')
+        sparse = self.make_channel('节目过少频道')
+        self.make_channel('无节目频道')
+        start = timezone.make_aware(
+            datetime.datetime.combine(self.today, datetime.time(8))
+        )
+        for offset in range(2):
+            Epg.objects.create(
+                channel_id=str(covered.pk),
+                program_date=self.today,
+                starttime=start + datetime.timedelta(hours=offset),
+                endtime=start + datetime.timedelta(hours=offset + 1),
+                title=f'正常节目{offset + 1}',
+                descr='',
+                source='cctv',
+            )
+        Epg.objects.create(
+            channel_id=str(sparse.pk),
+            program_date=self.today,
+            starttime=start,
+            endtime=start + datetime.timedelta(hours=1),
+            title='唯一节目',
+            descr='',
+            source='cctv',
+        )
+
+        response = self.client.get('/admin/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['today_coverage']['covered'], 2)
+        self.assertEqual(response.context['today_coverage']['enabled'], 3)
+        self.assertEqual(response.context['sparse_programme_count'], 1)

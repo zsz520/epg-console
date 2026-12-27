@@ -5,8 +5,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.admin import AdminSite
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import CharField, Exists, OuterRef, Q
-from django.db.models.functions import Cast
+from django.db.models import Q
 from django.http import JsonResponse, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
@@ -90,6 +89,7 @@ class ConsoleSite(AdminSite):
             'ApiAccessKey': '接口密钥',
             'Epg': '节目列表',
             'Channel_list': '来源目录',
+            'XmltvFeed': 'XML 来源',
         }
         for app in apps:
             for model in app.get('models', []):
@@ -304,16 +304,12 @@ class ConsoleSite(AdminSite):
         worker_alive = heartbeat.exists() and timezone.now().timestamp() - heartbeat.stat().st_mtime < 30
         today = timezone.localdate()
         from .options import options
-        from .public_status import real_programmes, sparse_programmes
+        from .public_status import programme_counts
         enabled_channels = Channel.objects.filter(ineed=1, has_epg=1)
-        enabled_count = enabled_channels.count()
-        covered_count = enabled_channels.filter(
-            Exists(
-                real_programmes()
-                .filter(program_date=today)
-                .filter(channel_id=Cast(OuterRef('pk'), CharField()))
-            )
-        ).count()
+        enabled_ids = list(enabled_channels.values_list('pk', flat=True))
+        enabled_count = len(enabled_ids)
+        today_counts = programme_counts(today)
+        covered_count = sum(1 for pk in enabled_ids if str(pk) in today_counts)
         coverage_percent = round(covered_count * 100 / enabled_count, 1) if enabled_count else 0
         health = []
         sparse_programme_count = 0
@@ -321,7 +317,10 @@ class ConsoleSite(AdminSite):
             for metric in SourceHealth.objects.order_by('-checked_at')[:5]:
                 health.append({'name': SOURCE_NAMES.get(metric.source_id, metric.source_id), 'metric': metric})
             sparse_limit = max(1, int(options()['notification_sparse_programme_max'] or 1))
-            sparse_programme_count = len(sparse_programmes(today, sparse_limit))
+            sparse_programme_count = sum(
+                1 for pk in enabled_ids
+                if 1 <= today_counts.get(str(pk), 0) <= sparse_limit
+            )
         xmltv_feeds = list(XmltvFeed.objects.all())
         xmltv_summary = {
             'total': len(xmltv_feeds),

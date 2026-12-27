@@ -17,6 +17,15 @@ def real_programmes():
     return Epg.objects.exclude(title__in=['', '精彩继续'])
 
 
+def programme_counts(day):
+    """Real programme counts keyed by channel ID string for one day."""
+    return {
+        str(row['channel_id']): row['total']
+        for row in real_programmes().filter(program_date=day)
+        .values('channel_id').annotate(total=Count('pk'))
+    }
+
+
 def sparse_programmes(day, max_count=1):
     """Enabled channels with a small, non-zero number of real programmes on day.
 
@@ -30,11 +39,10 @@ def sparse_programmes(day, max_count=1):
         max_count = 1
     if max_count < 1:
         return []
+    counts = programme_counts(day)
     counts = {
-        str(row['channel_id']): row['total']
-        for row in real_programmes().filter(program_date=day)
-        .values('channel_id').annotate(total=Count('pk'))
-        if 1 <= row['total'] <= max_count
+        key: total for key, total in counts.items()
+        if 1 <= total <= max_count
     }
     if not counts:
         return []
