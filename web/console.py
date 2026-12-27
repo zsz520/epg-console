@@ -74,16 +74,27 @@ class ConsoleSite(AdminSite):
                                    next(i+1 for i,model in enumerate(app['models']) if model['object_name']=='SourceEnvironmentWorkspace')))
                 for permission,label,object_name,url in [
                         (('web.view_inspectionreport','web.view_channel','web.view_epg'),'频道体检','InspectionWorkspace','/admin/channel-inspection/'),
-                        ('web.view_changeset','修改记录与撤销','ChangeWorkspace','/admin/changes/'),
-                        (('web.view_catalogchange','web.view_channel_list','web.view_channel'),'来源目录变更','CatalogChangesWorkspace','/admin/catalog-changes/'),
+                        ('web.view_changeset','修改记录','ChangeWorkspace','/admin/changes/'),
+                        (('web.view_catalogchange','web.view_channel_list','web.view_channel'),'目录变更','CatalogChangesWorkspace','/admin/catalog-changes/'),
                         ('web.view_alertevent','异常通知','NotificationsWorkspace','/admin/notifications/'),
-                        ('web.view_sourcehealth','来源健康状态','SourceHealthWorkspace','/admin/source-health/'),
-                        ('web.view_webaccesslog','网页访问日志','WebAccessWorkspace','/admin/access-logs/')]:
+                        ('web.view_sourcehealth','来源健康','SourceHealthWorkspace','/admin/source-health/'),
+                        ('web.view_webaccesslog','访问日志','WebAccessWorkspace','/admin/access-logs/')]:
                     if request.user.has_perms(permission if isinstance(permission,tuple) else (permission,)):
                         app['models'].insert(position,{'name':label,'object_name':object_name,'perms':{'view':True},
                             'admin_url':url,'add_url':None,'view_only':True})
                         position+=1
                 app['models'].sort(key=lambda model: model['object_name'] == 'XmltvFeed')
+        menu_labels = {
+            'User': '用户管理',
+            'Group': '权限分组',
+            'ApiAccessKey': '接口密钥',
+            'Epg': '节目列表',
+            'Channel_list': '来源目录',
+        }
+        for app in apps:
+            for model in app.get('models', []):
+                if model.get('object_name') in menu_labels:
+                    model['name'] = menu_labels[model['object_name']]
         return [app for app in apps if app['models']]
 
     def get_urls(self):
