@@ -1,5 +1,9 @@
 # 更新日志
 
+## 26.12.28r163
+
+1. 🐛**修复**：Compose 透传自动迁移开关、连接池时长、连接超时和 PostgreSQL SSL 模式配置。
+
 ## 26.12.28r162
 
 1. ✨**新增**：Compose 默认使用 PostgreSQL 17，支持通过 `EPG_DATABASE_URL` 或 `DATABASE_URL` 连接外部 PostgreSQL，未配置时继续使用 SQLite。
