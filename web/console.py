@@ -124,6 +124,7 @@ class ConsoleSite(AdminSite):
             path('operations/<int:pk>/', self.admin_view(self.task_detail), name='operation-detail'),
             path('operations/<int:pk>/cancel/', self.admin_view(self.cancel), name='operation-cancel'),
             path('catalog/', self.admin_view(self.catalog), name='catalog'),
+            path('xmltv/reorder/', self.admin_view(self.xmltv_reorder), name='xmltv-reorder'),
             path('catalog/search/', self.admin_view(self.catalog_search), name='catalog-search'),
             path('sources/preview/', self.admin_view(self.source_preview), name='source-preview'),
             path('channels/<int:pk>/quick/', self.admin_view(self.quick_channel), name='quick-channel'),
@@ -268,6 +269,34 @@ class ConsoleSite(AdminSite):
         except OperationalError:
             return JsonResponse({'error':'数据库正在处理其他修改，请稍后重试。'}, status=409)
         return JsonResponse({'token': signed, 'message':'频道顺序已保存。'})
+
+    def xmltv_reorder(self, request):
+        if request.method != 'POST':
+            return HttpResponseNotAllowed(['POST'])
+        self.require(request, 'web.change_xmltvfeed')
+        from django.core.signing import BadSignature
+        from django.db import OperationalError
+        from .xmltv_order import reorder
+        try:
+            data = json.loads(request.body or b'{}')
+            signed, priorities = reorder(
+                request.user, data.get('token'), data.get('ids')
+            )
+        except (ValueError, KeyError, TypeError, BadSignature):
+            return JsonResponse(
+                {'error': 'XMLTV 来源排序凭证无效或顺序已变化，请刷新页面后重试。'},
+                status=409,
+            )
+        except OperationalError:
+            return JsonResponse(
+                {'error': '数据库正在处理其他修改，请稍后重试。'},
+                status=409,
+            )
+        return JsonResponse({
+            'token': signed,
+            'priorities': priorities,
+            'message': 'XMLTV 来源优先级已保存。',
+        })
 
     def index(self, request, extra_context=None):
         self.require(request, 'web.view_channel')

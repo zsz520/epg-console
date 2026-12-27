@@ -297,9 +297,11 @@ class ChannelAdmin(PaginationAdminMixin, admin.ModelAdmin):
 
 @admin.register(XmltvFeed, site=console_site)
 class XmltvFeedAdmin(PaginationAdminMixin, admin.ModelAdmin):
-    list_display = ('name', 'priority', 'enabled', 'diyp_fallback_enabled', 'schedule_display', 'channel_count', 'programme_count', 'last_updated', 'last_error')
+    list_display = ('drag_handle', 'name', 'priority', 'enabled', 'diyp_fallback_enabled', 'schedule_display', 'channel_count', 'programme_count', 'last_updated', 'last_error')
+    list_display_links = ('name',)
     list_editable = ('priority',)
     ordering = ('priority', 'pk')
+    change_list_template = 'admin/web/xmltvfeed/change_list.html'
     list_filter = ('enabled', 'diyp_fallback_enabled')
     search_fields = ('name',)
     readonly_fields = ('schedule_preview', 'channel_count', 'programme_count', 'last_updated', 'last_error')
@@ -307,6 +309,38 @@ class XmltvFeedAdmin(PaginationAdminMixin, admin.ModelAdmin):
     fields = ('name', 'url', 'priority', 'user_agent', 'github_acceleration_enabled', 'github_accelerators', 'diyp_fallback_enabled', 'enabled', 'schedule_mode', 'schedule_times', 'schedule_interval_value', 'schedule_interval_unit',
               'schedule_preview', 'channel_count', 'programme_count', 'last_updated', 'last_error')
     actions = ('refresh_selected',)
+
+    @admin.display(description='拖动')
+    def drag_handle(self, obj):
+        return format_html(
+            '<button type="button" class="channel-drag-handle xmltv-drag-handle" '
+            'data-feed-id="{}" data-priority="{}" aria-label="拖动排序：{}" '
+            'title="拖动调整兜底优先级">⠿</button>',
+            obj.pk, obj.priority, obj.name,
+        )
+
+    def changelist_view(self, request, extra_context=None):
+        response = super().changelist_view(request, extra_context)
+        if hasattr(response, 'context_data') and 'cl' in response.context_data:
+            from .xmltv_order import token
+            cl = response.context_data['cl']
+            ids = [row.pk for row in cl.result_list]
+            response.context_data['xmltv_order'] = {
+                'ids': ids,
+                'token': token(request.user, ids),
+            }
+            response.context_data['can_reorder'] = (
+                self.has_change_permission(request)
+                and not request.GET.get('o')
+            )
+            params = request.GET.copy()
+            params.pop('o', None)
+            params.pop('p', None)
+            query = params.urlencode()
+            response.context_data['manual_order_url'] = (
+                request.path + (f'?{query}' if query else '')
+            )
+        return response
 
     @staticmethod
     def _interval_label(seconds):
