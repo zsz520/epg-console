@@ -5,8 +5,9 @@ format-specific name such as ``北京卫视4K`` while using the ordinary channel
 programmes and a dedicated 4K logo. XMLTV snapshots provide a read-only
 fallback when no enabled local channel has programmes for the requested day.
 """
-import datetime
+from functools import lru_cache
 import sqlite3
+import time
 from types import SimpleNamespace
 from urllib.parse import urljoin
 
@@ -116,16 +117,24 @@ def _fuzzy_rows(
     return output
 
 
-def _fuzzy_local_channels(channels, names, opts):
+def _channel_rows(channels, context=None):
+    if context is not None and 'channel_rows' in context:
+        return context['channel_rows']
+    rows = list(
+        channels.only('pk', 'name', 'tvg_name', 'tvg_id', 'logo', 'ineed', 'has_epg')
+    )
+    if context is not None:
+        context['channel_rows'] = rows
+    return rows
+
+
+def _fuzzy_local_channels(channels, names, opts, context=None):
     if not opts.get('diyp_fuzzy_enabled', True):
         return []
-    rows = list(
-        channels.filter(ineed=1, has_epg=1)
-        .defer(
-            'logo', 'channel_id', 'last_program_date',
-            'last_crawl_dt', 'create_dt', 'descr', 'remark', 'patten',
-        )
-    )
+    rows = [
+        row for row in _channel_rows(channels, context)
+        if row.ineed == 1 and row.has_epg == 1
+    ]
     return _fuzzy_rows(
         names,
         rows,
@@ -135,24 +144,17 @@ def _fuzzy_local_channels(channels, names, opts):
     )
 
 
-def _channel_epg(channel, day):
+def _channel_epg(channel, day, config, opts):
     if channel is None or channel.ineed != 1 or channel.has_epg != 1:
         return []
-    from django.utils import timezone
-    from .public_status import real_programmes
-    from .runtime_config import get_config
-
-    query = Q(program_date=day)
-    if get_config().split_midnight and day > datetime.date.min:
-        midnight = timezone.make_aware(
-            datetime.datetime.combine(day, datetime.time.min)
-        )
-        query |= Q(starttime__lt=midnight, endtime__gt=midnight)
-    if not real_programmes().filter(
-        channel_id=str(channel.pk)
-    ).filter(query).exists():
-        return []
-    return Epg.get_single_epg(Epg, channel, day)
+    return Epg.get_single_epg(
+        Epg,
+        channel,
+        day,
+        config=config,
+        opts=opts,
+        require_real=True,
+    )
 
 
 def _safe_logo(value, base):
@@ -164,7 +166,22 @@ def _safe_logo(value, base):
         return ''
 
 
-def _channel_logo(name, base):
+def _channel_logo(name, base, context=None):
+    if context is not None and 'channel_rows' in context:
+        folded = name.casefold()
+        for field in ('tvg_name', 'tvg_id', 'name'):
+            matches = sorted(
+                (
+                    row for row in context['channel_rows']
+                    if (getattr(row, field) or '').casefold() == folded
+                ),
+                key=lambda row: (-int(bool(row.ineed)), -int(bool(row.has_epg)), row.pk),
+            )
+            for row in matches[:10]:
+                icon = _safe_logo(row.logo, base)
+                if icon:
+                    return icon
+        return ''
     channels = Channel.objects.exclude(
         Q(logo__isnull=True) | Q(logo='')
     )
@@ -200,10 +217,11 @@ def _fuzzy_mapping_logo(names, base):
     return ''
 
 
-def _fuzzy_channel_logo(names, base):
-    rows = list(
-        Channel.objects.exclude(Q(logo__isnull=True) | Q(logo=''))
-    )
+def _fuzzy_channel_logo(names, base, context=None):
+    rows = [
+        row for row in _channel_rows(Channel.objects.all(), context)
+        if (row.logo or '').strip()
+    ]
     for row in _fuzzy_rows(
         names,
         rows,
@@ -332,6 +350,35 @@ def _xmltv_catalog_keys(row):
 
 def _xmltv_catalog_rows():
     """Combine alive source-catalog rows with authorities from fallback snapshots."""
+    feeds = list(
+        XmltvFeed.objects.filter(diyp_fallback_enabled=True)
+        .exclude(snapshot='')
+        .order_by('priority', 'pk')
+    )
+    signature = tuple(
+        (
+            feed.pk,
+            feed.snapshot,
+            feed.priority,
+            feed.last_updated.isoformat() if feed.last_updated else '',
+        )
+        for feed in feeds
+    )
+    return _xmltv_catalog_rows_cached(
+        str(_data_directory()),
+        signature,
+        int(time.monotonic() // 15),
+    )
+
+
+def _data_directory():
+    from django.conf import settings
+    return settings.DATA_DIR
+
+
+@lru_cache(maxsize=8)
+def _xmltv_catalog_rows_cached(data_dir, feed_signature, bucket):
+    del data_dir, bucket
     from .xmltv import (
         _snapshot_database,
         _snapshot_channel_index,
@@ -395,7 +442,10 @@ def _fallback_or_empty(epg_names, day, fuzzy=True):
 def resolve(original, standardized, day, *, base, opts=None):
     """Return the independently matched EPG and logo for a DIYP request."""
     opts = opts or options()
+    from .runtime_config import get_config
+    config = get_config()
     fuzzy = opts.get('diyp_fuzzy_enabled', True)
+    context = {}
     epg_names = epg_name_candidates(original, standardized, opts)
     logo_names = logo_name_candidates(original, standardized)
     channels = Channel.objects.all()
@@ -403,7 +453,7 @@ def resolve(original, standardized, day, *, base, opts=None):
     exact = exact_channel(channels, original)
     logo_channels = [exact] if exact else []
     selected = exact
-    records = _channel_epg(exact, day) if exact else []
+    records = _channel_epg(exact, day, config, opts) if exact else []
     regex_selected = False
 
     if not records and exact is None and opts['diyp_regex_enabled']:
@@ -422,7 +472,7 @@ def resolve(original, standardized, day, *, base, opts=None):
                 regex_selected = True
                 if matched not in logo_channels:
                     logo_channels.append(matched)
-                records = _channel_epg(matched, day)
+                records = _channel_epg(matched, day, config, opts)
 
     for name in epg_names:
         matched = exact_channel(channels, name)
@@ -432,15 +482,15 @@ def resolve(original, standardized, day, *, base, opts=None):
             continue
         if selected is None:
             selected = matched
-        candidate_records = _channel_epg(matched, day)
+        candidate_records = _channel_epg(matched, day, config, opts)
         if candidate_records:
             selected = matched
             records = candidate_records
             break
 
     if not records and fuzzy:
-        for matched in _fuzzy_local_channels(channels, epg_names, opts):
-            candidate_records = _channel_epg(matched, day)
+        for matched in _fuzzy_local_channels(channels, epg_names, opts, context):
+            candidate_records = _channel_epg(matched, day, config, opts)
             if candidate_records:
                 selected = matched
                 records = candidate_records
@@ -459,9 +509,14 @@ def resolve(original, standardized, day, *, base, opts=None):
         and selected.ineed == 1
         and selected.has_epg == 1
     ):
-        from .runtime_config import get_config
-        if get_config().fill_programme_gaps:
-            records = Epg.get_single_epg(Epg, selected, day)
+        if config.fill_programme_gaps:
+            records = Epg.get_single_epg(
+                Epg,
+                selected,
+                day,
+                config=config,
+                opts=opts,
+            )
 
     if selected is not None:
         display_name = selected.name
@@ -472,7 +527,7 @@ def resolve(original, standardized, day, *, base, opts=None):
 
     xmltv_logo = fallback.get('logo', '') if fallback else ''
     icon = _resolve_icon(
-        logo_names, logo_channels, xmltv_logo, base, fuzzy, opts,
+        logo_names, logo_channels, xmltv_logo, base, fuzzy, opts, context,
     )
     return {
         'channel': selected,
@@ -482,7 +537,9 @@ def resolve(original, standardized, day, *, base, opts=None):
     }
 
 
-def _resolve_icon(names, logo_channels, xmltv_logo, base, fuzzy=True, opts=None):
+def _resolve_icon(
+    names, logo_channels, xmltv_logo, base, fuzzy=True, opts=None, context=None,
+):
     for name in names:
         icon = _mapping_logo(name, base)
         if icon:
@@ -492,7 +549,7 @@ def _resolve_icon(names, logo_channels, xmltv_logo, base, fuzzy=True, opts=None)
         if icon:
             return icon
     for name in names:
-        icon = _channel_logo(name, base)
+        icon = _channel_logo(name, base, context)
         if icon:
             return icon
     for name in names:
@@ -500,7 +557,7 @@ def _resolve_icon(names, logo_channels, xmltv_logo, base, fuzzy=True, opts=None)
         if icon:
             return icon
     if fuzzy:
-        icon = _fuzzy_channel_logo(names, base)
+        icon = _fuzzy_channel_logo(names, base, context)
         if icon:
             return icon
         icon = _fuzzy_xmltv_catalog_logo(names, base)

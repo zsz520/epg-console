@@ -695,19 +695,38 @@ def _fallback_candidate(
     }
 
 
-def _fallback_database(feed):
-    history = history_path(feed.pk)
+@lru_cache(maxsize=256)
+def _fallback_database_cached(data_dir, feed_pk, url, snapshot, updated):
+    del data_dir, updated
+    history = history_path(feed_pk)
     if history.is_file():
         try:
             with _sqlite_readonly(history) as db:
                 row = db.execute(
                     "SELECT value FROM meta WHERE key='url'"
                 ).fetchone()
-            if row and row[0] == feed.url:
+            if row and row[0] == url:
                 return history.resolve()
         except sqlite3.Error:
             pass
-    return _snapshot_database(feed)
+    if not re.fullmatch(rf'{feed_pk}-[a-f0-9]{{32}}', snapshot):
+        raise ValueError('请先更新 XMLTV 来源。')
+    root = directory().resolve()
+    database = (root / snapshot / 'index.sqlite3').resolve()
+    if root not in database.parents or not database.is_file():
+        raise ValueError('XMLTV 本地快照不存在，请先更新来源。')
+    return database
+
+
+def _fallback_database(feed):
+    updated = feed.last_updated.isoformat() if feed.last_updated else ''
+    return _fallback_database_cached(
+        str(settings.DATA_DIR),
+        feed.pk,
+        feed.url,
+        feed.snapshot,
+        updated,
+    )
 
 
 def fallback_programmes(channel_names, day, *, fuzzy=True):

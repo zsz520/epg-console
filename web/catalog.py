@@ -1,5 +1,6 @@
 """Channel catalogue validation, refresh and conservative name-based merging."""
 import datetime
+from functools import lru_cache
 import re
 import unicodedata
 from django.core.exceptions import ValidationError
@@ -61,6 +62,7 @@ def queue_new_source_catalogs():
     return created
 
 
+@lru_cache(maxsize=16384)
 def name_key(value):
     return re.sub(r'\s+', '', unicodedata.normalize('NFKC', cht_to_chs(value or ''))).casefold()
 

@@ -3,6 +3,7 @@ from .zhtools.langconv import *
 import datetime
 from pathlib import Path
 import os
+import threading
 
 add_info_desc = ""  # 在节目表的标题里面添加信息
 add_info_title = ""  # 在节目表的描述里面添加信息
@@ -45,11 +46,16 @@ xmlinfo = {
 }
 
 
-# 繁体转简体
+# 繁体转简体。Converter 会保存状态，每个请求线程持有独立实例。
+_converter_state = threading.local()
+
+
 def cht_to_chs(line):
-    line = Converter("zh-hans").convert(line)
-    line.encode("utf-8")
-    return line
+    converter = getattr(_converter_state, "converter", None)
+    if converter is None:
+        converter = Converter("zh-hans")
+        _converter_state.converter = converter
+    return converter.convert(line)
 
 
 def argvs_get(

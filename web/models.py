@@ -362,6 +362,16 @@ class Epg(models.Model):
     class Meta:
         verbose_name = "节目表"
         verbose_name_plural = "节目表"
+        indexes = [
+            models.Index(
+                fields=['channel_id', 'program_date', 'starttime'],
+                name='epg_lookup_channel_day',
+            ),
+            models.Index(
+                fields=['channel_id', 'starttime', 'endtime'],
+                name='epg_lookup_channel_time',
+            ),
+        ]
 
     def save(self, *args, **kwargs):
         self.crawl_dt = timezone.now()
@@ -379,17 +389,32 @@ class Epg(models.Model):
             query |= Q(program_date=first-datetime.timedelta(days=1))
         return self.objects.filter(channel_id__in=channel_ids).filter(query).order_by('channel_id','starttime','pk')
 
-    def get_single_epg(self, channel, need_date):
-        from .runtime_config import get_config
-        from .options import options
+    def get_single_epg(
+        self, channel, need_date, *, config=None, opts=None, require_real=False,
+    ):
         from .programmes import format_day
-        config=get_config(); opts=options(config)
+        if config is None:
+            from .runtime_config import get_config
+            config = get_config()
+        if opts is None:
+            from .options import options
+            opts = options(config)
         query=Q(program_date=need_date)
         if config.split_midnight and need_date>datetime.date.min:
             midnight=timezone.make_aware(datetime.datetime.combine(need_date,datetime.time.min))
             query |= Q(starttime__lt=midnight,endtime__gt=midnight)
             query |= Q(program_date=need_date-datetime.timedelta(days=1))
-        records=self.objects.filter(channel_id=str(channel.pk)).filter(query).order_by('starttime','pk')
+        records=list(
+            self.objects.filter(channel_id=str(channel.pk))
+            .filter(query)
+            .order_by('starttime', 'pk')
+        )
+        if require_real and not any(
+            (row.title or '').strip()
+            and (row.title or '').strip() != '精彩继续'
+            for row in records
+        ):
+            return []
         return format_day(
             [epg.to_dict() for epg in records],
             need_date,
