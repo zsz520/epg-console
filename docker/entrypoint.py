@@ -99,7 +99,8 @@ if role in ('web', 'all'):
         from web.models import Channel
         gen_test_m3u(Channel.get_need_channels(Channel, 'all')[0], dirs['testm3u_dir'])
     web_command = ['gunicorn', 'epg.wsgi:application', '--bind', '0.0.0.0:8000',
-                         '--workers', '1', '--threads', '4', '--timeout', '120',
+                         '--workers', '1', '--threads', '8', '--keep-alive', '30',
+                         '--timeout', '120',
                          '--access-logfile', '-', '--error-logfile', '-',
                          '--access-logformat', '%(h)s %(t)s "%(m)s %(U)s %(H)s" %(s)s %(b)s %(L)s']
     if role == 'all':

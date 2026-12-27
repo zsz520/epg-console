@@ -341,7 +341,7 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['public_admin_link_label'].help_text='留空使用“后台管理”。'
         self.fields['public_search_button'].help_text='留空使用“搜索频道”。'
         self.fields['diyp_default_channel'].help_text='可选择已有频道，或填写 tvg-name / tvg-id；缺少 ch 时使用，默认 CCTV1。缺少 date 时使用北京时间当天，不会触发远程抓取。'
-        self.fields['diyp_enabled'].help_text='关闭后 /api/diyp/ 对所有访问者返回 403，隐藏首页接口地址；保存立即生效，不影响 XML 下载或后台抓取。'
+        self.fields['diyp_enabled'].help_text='关闭后 /epg/ 对所有访问者返回 403，隐藏首页接口地址；保存立即生效，不影响 XML 下载或后台抓取。'
         self.fields['access_log_enabled'].help_text='默认开启。记录路径、状态码、响应耗时、直接连接 IP 和登录身份；不记录查询参数、POST 内容或 Cookie，不信任客户端自行填写的转发 IP。静态文件、台标、健康探测和日志查看页不记录。'
         self.fields['access_log_retention_days'].help_text='写入访问日志时定期清理过期记录；不影响抓取日志。'
         self.fields['access_log_max_rows'].help_text='定期清理超过条数上限的旧记录；高流量时可关闭日志记录。'

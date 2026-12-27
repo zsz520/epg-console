@@ -8,9 +8,16 @@ https://docs.djangoproject.com/en/3.2/howto/deployment/wsgi/
 """
 
 import os
+from pathlib import Path
 
+from django.conf import settings
 from django.core.wsgi import get_wsgi_application
+
+from web.logo_static import LogoWhiteNoise
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "epg.settings")
 
-application = get_wsgi_application()
+application = LogoWhiteNoise(
+    get_wsgi_application(),
+    Path(settings.DATA_DIR) / 'logo',
+)

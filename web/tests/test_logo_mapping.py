@@ -81,7 +81,7 @@ class LogoMappingTests(TestCase):
             logo_url='https://logo.test/mapped-4k.png',
         )
 
-        response = self.client.get('/api/diyp/', {'ch': '北京卫视4K'})
+        response = self.client.get('/epg/', {'ch': '北京卫视4K'})
 
         self.assertEqual(response.status_code, 200)
         payload = response.json()
@@ -95,7 +95,7 @@ class LogoMappingTests(TestCase):
         self.add_programme(short, '短名节目')
         self.add_programme(long, '长名节目')
 
-        response = self.client.get('/api/diyp/', {'ch': 'CCTV'})
+        response = self.client.get('/epg/', {'ch': 'CCTV'})
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['channel_name'], 'CCTV1')
@@ -107,7 +107,7 @@ class LogoMappingTests(TestCase):
         self.add_programme(short, '短名节目')
         self.add_programme(long, '长名节目')
 
-        response = self.client.get('/api/diyp/', {'ch': '中央北京卫视'})
+        response = self.client.get('/epg/', {'ch': '中央北京卫视'})
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['channel_name'], '北京卫视')
@@ -125,13 +125,13 @@ class LogoMappingTests(TestCase):
             logo_url='https://logo.test/4k-hd.png',
         )
 
-        response = self.client.get('/api/diyp/', {'ch': '北京卫视4K'})
+        response = self.client.get('/epg/', {'ch': '北京卫视4K'})
         self.assertEqual(response.json()['icon'], 'https://logo.test/4k-hd.png')
 
         config = get_config()
         config.options['diyp_fuzzy_enabled'] = False
         config.save()
-        response = self.client.get('/api/diyp/', {'ch': '中央北京卫视'})
+        response = self.client.get('/epg/', {'ch': '中央北京卫视'})
         self.assertEqual(response.json()['channel_name'], '中央北京卫视')
         self.assertEqual(response.json()['epg_data'], [])
 
@@ -144,7 +144,7 @@ class LogoMappingTests(TestCase):
             channel_name='北京卫视4K',
             logo_url='https://logo.test/beijing-4k.png',
         )
-        response = self.client.get('/api/diyp/', {'ch': '北京卫视高清'})
+        response = self.client.get('/epg/', {'ch': '北京卫视高清'})
         self.assertEqual(
             response.json()['icon'],
             'http://testserver/logo/beijing-base.png',
@@ -158,7 +158,7 @@ class LogoMappingTests(TestCase):
             channel_name='CCTV16',
             logo_url='https://logo.test/cctv16.png',
         )
-        response = self.client.get('/api/diyp/', {'ch': 'CCTV1高清'})
+        response = self.client.get('/epg/', {'ch': 'CCTV1高清'})
         self.assertEqual(
             response.json()['icon'],
             'http://testserver/logo/cctv1.png',
@@ -567,13 +567,13 @@ class LogoMappingTests(TestCase):
         config.options['diyp_default_logo_enabled'] = False
         config.save()
 
-        response = self.client.get('/api/diyp/', {'ch': '完全未匹配频道'})
+        response = self.client.get('/epg/', {'ch': '完全未匹配频道'})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['icon'], '')
 
         config.options['diyp_default_logo_enabled'] = True
         config.save()
-        response = self.client.get('/api/diyp/', {'ch': '完全未匹配频道'})
+        response = self.client.get('/epg/', {'ch': '完全未匹配频道'})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['icon'], 'https://logo.test/default.png')
 
@@ -581,7 +581,7 @@ class LogoMappingTests(TestCase):
         channel.logo = '/logo/channel.png'
         channel.save(update_fields=['logo'])
         self.add_programme(channel, '已有节目')
-        response = self.client.get('/api/diyp/', {'ch': '已有频道'})
+        response = self.client.get('/epg/', {'ch': '已有频道'})
         self.assertEqual(
             response.json()['icon'],
             'http://testserver/logo/channel.png',
@@ -669,7 +669,7 @@ class LogoMappingTests(TestCase):
                 'http://example.test/logo/'
                 '%E5%8C%97%E4%BA%AC%E5%8D%AB%E8%A7%864K.png?v=abc'
             ),
-            'http://example.test/logo/北京卫视4K.png?v=abc',
+            'http://example.test/logo/北京卫视4K.png',
         )
         logo_dir = self.data / 'logo'
         logo_dir.mkdir()
@@ -682,6 +682,39 @@ class LogoMappingTests(TestCase):
                 '/logo/%E5%8C%97%E4%BA%AC%E5%8D%AB%E8%A7%864K.png'
             ).status_code,
             200,
+        )
+
+    def test_migration_strips_local_logo_version_queries(self):
+        import importlib
+        from django.apps import apps
+
+        logo_dir = self.data / 'logo'
+        logo_dir.mkdir(exist_ok=True)
+        (logo_dir / 'local.png').write_bytes(b'\x89PNG\r\n\x1a\n')
+        channel = self.make_channel('迁移测试频道')
+        channel.logo = 'http://example.test/logo/local.png?v=111111111111'
+        channel.save(update_fields=['logo'])
+        mapping = LogoMapping.objects.create(
+            channel_name='迁移映射',
+            logo_url='/logo/local.png?v=222222222222',
+        )
+        config = get_config()
+        config.options['diyp_default_logo'] = '/logo/local.png?v=333333333333'
+        config.save()
+
+        migration = importlib.import_module(
+            'web.migrations.0041_strip_local_logo_version'
+        )
+        migration.strip_local_logo_versions(apps, None)
+
+        channel.refresh_from_db()
+        mapping.refresh_from_db()
+        config.refresh_from_db()
+        self.assertEqual(channel.logo, 'http://example.test/logo/local.png')
+        self.assertEqual(mapping.logo_url, '/logo/local.png')
+        self.assertEqual(
+            config.options['diyp_default_logo'],
+            '/logo/local.png',
         )
 
     def test_diyp_and_logo_page_display_decoded_chinese_logo_urls(self):
@@ -698,14 +731,15 @@ class LogoMappingTests(TestCase):
             ),
         )
 
-        response = self.client.get('/api/diyp/', {'ch': '北京卫视'})
+        response = self.client.get('/epg/', {'ch': '北京卫视'})
         self.assertEqual(
             response.json()['icon'],
-            'http://testserver/logo/北京卫视.png?v=abc',
+            'http://testserver/logo/北京卫视.png',
         )
 
         self.client.force_login(self.admin)
         page = self.client.get('/admin/logos/')
-        self.assertContains(page, '/logo/北京卫视.png?v=abc')
-        self.assertContains(page, '/logo/北京卫视4K.png?v=abc')
+        self.assertContains(page, '/logo/北京卫视.png')
+        self.assertContains(page, '/logo/北京卫视4K.png')
+        self.assertNotContains(page, '?v=abc')
         self.assertNotContains(page, '%E5%8C%97%E4%BA%AC')

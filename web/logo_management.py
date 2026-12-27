@@ -15,7 +15,7 @@ from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.templatetags.static import static
 from django.urls import reverse
-from .logos import directory, local_name, LOCAL_NAME, address, file_lock
+from .logos import directory, local_name, LOCAL_NAME, address, file_lock, url_path
 from .models import Channel, Channel_list, LogoMapping
 from .ordering import ordered_channels
 from .pagination import paginate
@@ -37,7 +37,7 @@ def validate_logo_url(value, *, allow_empty=False):
         target = directory() / name if name else None
         if (not name or target.is_symlink() or not target.is_file()):
             raise forms.ValidationError('本地台标文件不存在，请先上传或转存到台标管理。')
-        return value
+        return '/logo/' + url_path(name)
     if value.startswith('//'):
         value = 'https:' + value
     try:
@@ -156,7 +156,7 @@ def inventory(base):
             continue
         stat = path.stat()
         labels = sorted(used.get(path.name,()))
-        rows.append({'name':path.name,'url':address(base,path.name)+'?v='+str(stat.st_mtime_ns),
+        rows.append({'name':path.name,'url':address(base,path.name),
                      'size':stat.st_size,'mtime':stat.st_mtime_ns,
                      'updated':datetime.datetime.fromtimestamp(stat.st_mtime,datetime.timezone.utc),
                      'used':bool(labels),'labels':labels,'recent':time.time()-stat.st_mtime<GRACE_SECONDS})
@@ -268,7 +268,8 @@ def unified_entries(channels, mappings, inventory_rows, default_logo):
             'name': mapping.channel_name,
             'matches_channel': matched_channel.name if matched_channel else '',
             'search': ' '.join((
-                mapping.channel_name or '', mapping.logo_url or '',
+                mapping.channel_name or '',
+                readable_url(mapping.logo_url or ''),
                 mapping.display_logo or '', name or '', ' '.join(labels),
             )).casefold(),
         })

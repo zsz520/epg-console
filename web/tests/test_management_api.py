@@ -238,7 +238,7 @@ class ManagementApiTests(TestCase):
         self.assertEqual(response.status_code, 200, response.content)
         row = response.json()['results'][0]
         self.assertEqual(row['patten'], r'^管理 API 测试频道$')
-        self.assertEqual(row['logo'], '/logo/北京卫视.png?v=1')
+        self.assertEqual(row['logo'], '/logo/北京卫视.png')
 
         response = self.client.get(
             '/api/ai/logo-mappings/',
@@ -246,11 +246,11 @@ class ManagementApiTests(TestCase):
         )
         self.assertEqual(response.status_code, 200, response.content)
         payload = response.json()
-        self.assertEqual(payload['default_logo'], '/logo/默认台标.png?v=3')
+        self.assertEqual(payload['default_logo'], '/logo/默认台标.png')
         self.assertTrue(payload['default_logo_enabled'])
         self.assertEqual(
             payload['results'][0]['logo_url'],
-            '/logo/北京卫视4K.png?v=2',
+            '/logo/北京卫视4K.png',
         )
         self.assertEqual(
             payload['results'][0]['matches_channel'],
@@ -272,7 +272,10 @@ class ManagementApiTests(TestCase):
         created = Channel.objects.get(name='接口新频道')
         self.assertEqual(created.sort, '测试|地方')
         self.assertEqual(created.channel_id, '<cctv:cctv2>')
-        self.assertTrue(created.logo.startswith('http://testserver/logo/接口新频道.png'))
+        self.assertEqual(
+            created.logo, 'http://testserver/logo/接口新频道.png'
+        )
+        self.assertNotIn('?v=', created.logo)
         self.assertEqual(created.patten, r'^接口新频道$')
         self.assertTrue(enqueue.called)
 

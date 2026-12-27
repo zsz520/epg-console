@@ -120,7 +120,7 @@ class DiypSeparateMatchingTests(TestCase):
         )
         self.add_programme(regular, '北京卫视新闻')
 
-        response = self.client.get('/api/diyp/', {'ch': '北京卫视4K'})
+        response = self.client.get('/epg/', {'ch': '北京卫视4K'})
 
         self.assertEqual(response.status_code, 200)
         payload = response.json()
@@ -154,7 +154,7 @@ class DiypSeparateMatchingTests(TestCase):
             is_alive=1,
         )
 
-        response = self.client.get('/api/diyp/', {'ch': '北京卫视4K'})
+        response = self.client.get('/epg/', {'ch': '北京卫视4K'})
 
         self.assertEqual(response.status_code, 200)
         payload = response.json()
@@ -188,7 +188,7 @@ class DiypSeparateMatchingTests(TestCase):
             )],
         )
 
-        response = self.client.get('/api/diyp/', {'ch': '备用频道'})
+        response = self.client.get('/epg/', {'ch': '备用频道'})
 
         self.assertEqual(response.status_code, 200)
         payload = response.json()
@@ -280,7 +280,7 @@ class DiypSeparateMatchingTests(TestCase):
         )
 
         response = self.client.get(
-            '/api/diyp/',
+            '/epg/',
             {'ch': '跨日频道', 'date': self.day.strftime('%Y%m%d')},
         )
 
@@ -295,7 +295,7 @@ class DiypSeparateMatchingTests(TestCase):
         channel = self.make_channel('北京卫视资讯')
         self.add_programme(channel, '无关节目')
 
-        response = self.client.get('/api/diyp/', {'ch': '北京卫视4K'})
+        response = self.client.get('/epg/', {'ch': '北京卫视4K'})
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['epg_data'], [])
@@ -309,7 +309,7 @@ class DiypSeparateMatchingTests(TestCase):
             self.make_channel('北京卫视4K'), '/logo/beijing-4k.png'
         )
 
-        response = self.client.get('/api/diyp/', {'ch': '北京卫视4K'})
+        response = self.client.get('/epg/', {'ch': '北京卫视4K'})
 
         self.assertEqual(response.status_code, 200)
         payload = response.json()
@@ -333,7 +333,7 @@ class DiypSeparateMatchingTests(TestCase):
         # Historical rows may remain after a channel is disabled.
         self.add_programme(disabled, '停用频道旧节目')
 
-        response = self.client.get('/api/diyp/', {'ch': '北京卫视4K'})
+        response = self.client.get('/epg/', {'ch': '北京卫视4K'})
 
         self.assertEqual(response.status_code, 200)
         payload = response.json()
@@ -360,7 +360,7 @@ class DiypSeparateMatchingTests(TestCase):
             )],
         )
 
-        response = self.client.get('/api/diyp/', {'ch': '本地优先频道'})
+        response = self.client.get('/epg/', {'ch': '本地优先频道'})
 
         titles = [row['title'] for row in response.json()['epg_data']]
         self.assertIn('本地真实节目', titles)
@@ -391,7 +391,7 @@ class DiypSeparateMatchingTests(TestCase):
             is_alive=1,
         )
 
-        response = self.client.get('/api/diyp/', {'ch': '北京卫视4K'})
+        response = self.client.get('/epg/', {'ch': '北京卫视4K'})
 
         self.assertEqual(
             response.json()['icon'],
@@ -430,7 +430,7 @@ class DiypSeparateMatchingTests(TestCase):
             is_alive=0,
         )
 
-        response = self.client.get('/api/diyp/', {'ch': '北京卫视4K'})
+        response = self.client.get('/epg/', {'ch': '北京卫视4K'})
 
         self.assertEqual(
             response.json()['icon'],
@@ -457,12 +457,12 @@ class DiypSeparateMatchingTests(TestCase):
         }
         config.save()
 
-        disabled = self.client.get('/api/diyp/', {'ch': '全局兜底开关'})
+        disabled = self.client.get('/epg/', {'ch': '全局兜底开关'})
         self.assertEqual(disabled.json()['epg_data'], [])
 
         config.options['diyp_xmltv_fallback'] = True
         config.save()
-        enabled = self.client.get('/api/diyp/', {'ch': '全局兜底开关'})
+        enabled = self.client.get('/epg/', {'ch': '全局兜底开关'})
         self.assertIn(
             'XMLTV 开关节目',
             [row['title'] for row in enabled.json()['epg_data']],
@@ -495,7 +495,7 @@ class DiypSeparateMatchingTests(TestCase):
         second.enabled = False
         second.save(update_fields=['enabled'])
 
-        response = self.client.get('/api/diyp/', {'ch': '多源开关频道'})
+        response = self.client.get('/epg/', {'ch': '多源开关频道'})
 
         titles = [row['title'] for row in response.json()['epg_data']]
         self.assertNotIn('第一来源节目', titles)
@@ -547,7 +547,7 @@ class DiypSeparateMatchingTests(TestCase):
             self.make_channel('矩阵A新闻'), '/logo/matrix-a.png'
         )
         self.add_programme(local_a, 'A本地节目')
-        response = self.client.get('/api/diyp/', {'ch': '矩阵A新闻'})
+        response = self.client.get('/epg/', {'ch': '矩阵A新闻'})
         self.assertEqual(response.json()['channel_name'], '矩阵A新闻')
         self.assertIn('A本地节目', [row['title'] for row in response.json()['epg_data']])
         self.assertEqual(
@@ -562,7 +562,7 @@ class DiypSeparateMatchingTests(TestCase):
             channel_name='矩阵B卫视4K',
             logo_url='https://logo.test/matrix-b-4k.png',
         )
-        response = self.client.get('/api/diyp/', {'ch': '矩阵B卫视4K'})
+        response = self.client.get('/epg/', {'ch': '矩阵B卫视4K'})
         self.assertEqual(response.json()['channel_name'], '矩阵B卫视')
         self.assertIn('B本地节目', [row['title'] for row in response.json()['epg_data']])
         self.assertEqual(
@@ -579,7 +579,7 @@ class DiypSeparateMatchingTests(TestCase):
             ),
             '/logo/matrix-c-4k.png',
         )
-        response = self.client.get('/api/diyp/', {'ch': '矩阵C新闻4K'})
+        response = self.client.get('/epg/', {'ch': '矩阵C新闻4K'})
         self.assertEqual(response.json()['channel_name'], '矩阵C新闻')
         self.assertIn('C本地节目', [row['title'] for row in response.json()['epg_data']])
         self.assertEqual(
@@ -621,7 +621,7 @@ class DiypSeparateMatchingTests(TestCase):
             self.make_channel('矩阵D频道4K'),
             '/logo/matrix-d-4k.png',
         )
-        response = self.client.get('/api/diyp/', {'ch': '矩阵D频道4K'})
+        response = self.client.get('/epg/', {'ch': '矩阵D频道4K'})
         self.assertEqual(response.json()['channel_name'], '矩阵D频道4K')
         self.assertIn('D的XMLTV节目', [row['title'] for row in response.json()['epg_data']])
         self.assertEqual(
@@ -634,7 +634,7 @@ class DiypSeparateMatchingTests(TestCase):
             self.make_channel('矩阵E频道4K', enabled=False),
             '/logo/matrix-e-4k.png',
         )
-        response = self.client.get('/api/diyp/', {'ch': '矩阵E频道4K'})
+        response = self.client.get('/epg/', {'ch': '矩阵E频道4K'})
         self.assertEqual(response.json()['channel_name'], '矩阵E频道4K')
         self.assertIn('E的XMLTV节目', [row['title'] for row in response.json()['epg_data']])
         self.assertEqual(
@@ -647,7 +647,7 @@ class DiypSeparateMatchingTests(TestCase):
             channel_name='矩阵F频道4K',
             logo_url='https://logo.test/matrix-f-4k.png',
         )
-        response = self.client.get('/api/diyp/', {'ch': '矩阵F频道4K'})
+        response = self.client.get('/epg/', {'ch': '矩阵F频道4K'})
         self.assertEqual(response.json()['channel_name'], '矩阵F频道')
         self.assertIn('F的XMLTV节目', [row['title'] for row in response.json()['epg_data']])
         self.assertEqual(
@@ -667,7 +667,7 @@ class DiypSeparateMatchingTests(TestCase):
             )],
         )
 
-        response = self.client.get('/api/diyp/', {'ch': '北京卫视4K'})
+        response = self.client.get('/epg/', {'ch': '北京卫视4K'})
 
         self.assertEqual(response.status_code, 200)
         payload = response.json()
@@ -689,7 +689,7 @@ class DiypSeparateMatchingTests(TestCase):
             )],
         )
 
-        response = self.client.get('/api/diyp/', {'ch': '邢台新闻综合'})
+        response = self.client.get('/epg/', {'ch': '邢台新闻综合'})
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['channel_name'], '邢台新闻综合')
@@ -701,7 +701,7 @@ class DiypSeparateMatchingTests(TestCase):
             '/logo/chengdu-news.png',
         )
 
-        response = self.client.get('/api/diyp/', {'ch': '新闻综合'})
+        response = self.client.get('/epg/', {'ch': '新闻综合'})
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['icon'], '')
@@ -712,7 +712,7 @@ class DiypSeparateMatchingTests(TestCase):
             '/logo/generic-news.png',
         )
 
-        response = self.client.get('/api/diyp/', {'ch': '邢台新闻综合'})
+        response = self.client.get('/epg/', {'ch': '邢台新闻综合'})
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['channel_name'], '邢台新闻综合')
@@ -741,7 +741,7 @@ class DiypSeparateMatchingTests(TestCase):
             ],
         )
 
-        response = self.client.get('/api/diyp/', {'ch': 'CCTV'})
+        response = self.client.get('/epg/', {'ch': 'CCTV'})
 
         self.assertEqual(response.status_code, 200)
         payload = response.json()
@@ -799,7 +799,7 @@ class DiypSeparateMatchingTests(TestCase):
         feed.snapshot = next_generation
         feed.save(update_fields=['snapshot'])
 
-        response = self.client.get('/api/diyp/', {
+        response = self.client.get('/epg/', {
             'ch': '保留频道',
             'date': older.strftime('%Y%m%d'),
         })
@@ -809,7 +809,7 @@ class DiypSeparateMatchingTests(TestCase):
             '两天前的节目',
             [row['title'] for row in response.json()['epg_data']],
         )
-        today_response = self.client.get('/api/diyp/', {
+        today_response = self.client.get('/epg/', {
             'ch': '保留频道',
             'date': self.day.strftime('%Y%m%d'),
         })
@@ -912,11 +912,11 @@ class DiypSeparateMatchingTests(TestCase):
         config.fill_programme_gaps = False
         config.save()
 
-        old_response = self.client.get('/api/diyp/', {
+        old_response = self.client.get('/epg/', {
             'ch': '换址频道',
             'date': old_day.strftime('%Y%m%d'),
         })
-        today_response = self.client.get('/api/diyp/', {
+        today_response = self.client.get('/epg/', {
             'ch': '换址频道',
             'date': self.day.strftime('%Y%m%d'),
         })
@@ -988,15 +988,15 @@ class DiypSeparateMatchingTests(TestCase):
         feed.snapshot = next_generation
         feed.save(update_fields=['snapshot'])
 
-        today_response = self.client.get('/api/diyp/', {
+        today_response = self.client.get('/epg/', {
             'ch': '未来频道',
             'date': self.day.strftime('%Y%m%d'),
         })
-        future_response = self.client.get('/api/diyp/', {
+        future_response = self.client.get('/epg/', {
             'ch': '未来频道',
             'date': future.strftime('%Y%m%d'),
         })
-        tomorrow_response = self.client.get('/api/diyp/', {
+        tomorrow_response = self.client.get('/epg/', {
             'ch': '未来频道',
             'date': tomorrow.strftime('%Y%m%d'),
         })

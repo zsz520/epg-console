@@ -28,6 +28,7 @@ urlpatterns = [
     path("channel/<int:pk>/", channel_detail, name='public-channel'),
     path("channel/<str:name>/", channel_detail, name='public-channel-name'),
     path('category/<str:category>/', web.views.index, name='public-category'),
+    path("epg/", web.views.diyp, name='diyp'),
     path("epg/<str:title>", web.views.download, name='epg-download'),
     path("download/<str:title>", RedirectView.as_view(pattern_name='epg-download', permanent=True, query_string=True)),
     path("api/", include("web.urls")),

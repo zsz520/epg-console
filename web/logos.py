@@ -7,7 +7,9 @@ from pathlib import Path
 import re
 import tempfile
 import time
-from urllib.parse import urljoin, urlsplit, urlunsplit, quote, unquote
+from urllib.parse import (
+    parse_qsl, quote, unquote, urlencode, urljoin, urlsplit, urlunsplit,
+)
 import xml.etree.ElementTree as ET
 
 import requests
@@ -125,11 +127,16 @@ def readable_url(url):
     name = unquote(parts.path.removeprefix('/logo/'))
     if not LOCAL_NAME.fullmatch(name):
         return url
+    query = [
+        (key, value)
+        for key, value in parse_qsl(parts.query, keep_blank_values=True)
+        if key != 'v'
+    ]
     return urlunsplit((
         parts.scheme,
         parts.netloc,
         '/logo/' + url_path(name),
-        parts.query,
+        urlencode(query),
         parts.fragment,
     ))
 
@@ -229,7 +236,6 @@ def write_image(body, extension, base, channel_name='', channel_pk=None):
     else:
         name = digest + '.' + extension
     result = address(base, name)
-    result += '?v=' + digest[:12] if channel_name else ''
     if len(result)>400:
         raise ValueError('服务器地址或频道名过长，台标地址超过 400 字符。')
     root = directory()
@@ -264,18 +270,16 @@ def serve(request, name):
     stat = os.fstat(stream.fileno())
     etag = f'"{stat.st_mtime_ns:x}-{stat.st_size:x}"'
     last_modified = http_date(stat.st_mtime)
-    versioned = bool((request.GET.get('v') or '').strip())
-    cache_control = (
-        'public, max-age=31536000, immutable'
-        if versioned
-        else 'public, max-age=86400, stale-while-revalidate=604800'
-    )
+    cache_control = 'public, max-age=86400, stale-while-revalidate=604800'
 
     def decorate(response):
         response['Cache-Control'] = cache_control
         response['ETag'] = etag
         response['Last-Modified'] = last_modified
         response['X-Content-Type-Options'] = 'nosniff'
+        response['X-Frame-Options'] = 'DENY'
+        response['Referrer-Policy'] = 'same-origin'
+        response['Cross-Origin-Opener-Policy'] = 'same-origin'
         response['Content-Security-Policy'] = "sandbox; default-src 'none'; style-src 'unsafe-inline'"
         return response
 

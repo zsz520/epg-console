@@ -103,13 +103,23 @@ class PublicConsistencyTests(TestCase):
         alias = self.create_channel('two', '卫视')
         alias.patten = r'^(CCTV1|CCTV1高清|CCTV5\+)$'
         alias.save()
-        self.assertEqual(self.client.get('/api/diyp/?ch=CCTV1').json()['channel_name'], 'one')
-        self.assertEqual(self.client.get('/api/diyp/', {'ch': 'CCTV1高清'}).json()['channel_name'], 'two')
+        self.assertEqual(self.client.get('/epg/?ch=CCTV1').json()['channel_name'], 'one')
+        self.assertEqual(self.client.get('/epg/', {'ch': 'CCTV1高清'}).json()['channel_name'], 'two')
         for name in ('CCTV5+', 'CCTV5%2B'):
-            self.assertEqual(self.client.get('/api/diyp/?ch=' + name).json()['channel_name'], 'two')
+            self.assertEqual(self.client.get('/epg/?ch=' + name).json()['channel_name'], 'two')
         self.channel.patten = '高清'
         self.channel.save()
-        self.assertEqual(self.client.get('/api/diyp/', {'ch': 'CCTV1高清'}).status_code, 409)
+        self.assertEqual(self.client.get('/epg/', {'ch': 'CCTV1高清'}).status_code, 409)
         self.config.options.update(diyp_regex_enabled=False)
         self.config.save()
-        self.assertEqual(self.client.get('/api/diyp/', {'ch': 'CCTV1高清'}).json()['channel_name'], 'one')
+        self.assertEqual(self.client.get('/epg/', {'ch': 'CCTV1高清'}).json()['channel_name'], 'one')
+
+    def test_diyp_uses_only_short_epg_path(self):
+        self.assertEqual(
+            self.client.get('/epg/', {'ch': 'CCTV1'}).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get('/api/diyp/', {'ch': 'CCTV1'}).status_code,
+            404,
+        )
