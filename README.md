@@ -8,7 +8,6 @@
   <p>
     <a href="https://github.com/zsz520/epg-console/releases/latest"><img src="https://img.shields.io/github/v/release/zsz520/epg-console?label=Release" alt="GitHub Release"></a>
     <a href="https://hub.docker.com/r/zsz520/epg-console"><img src="https://img.shields.io/docker/pulls/zsz520/epg-console?label=Docker%20Pulls" alt="Docker Pulls"></a>
-    <a href="https://github.com/zsz520/epg-console/blob/main/LICENSE"><img src="https://img.shields.io/github/license/zsz520/epg-console" alt="License"></a>
   </p>
 </div>
 
@@ -135,6 +134,7 @@ docker compose up -d --remove-orphans
 - [AI 管理技能与台标规范](./.agents/skills/epg-console-admin/SKILL.md)
 - [提交问题](https://github.com/zsz520/epg-console/issues)
 
-## 许可
+## 致谢
 
-本项目采用 [BSD 3-Clause License](./LICENSE)。允许使用、修改、商用和再分发；再发布源码或二进制时需保留版权声明、许可文本及免责声明，未经许可不得使用作者或贡献者名称为衍生产品背书。
+- [老张的 EPG（laozhang）](https://github.com/supzhang/epg)
+- [iptv-tool](https://github.com/taksssss/iptv-tool)
