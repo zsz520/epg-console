@@ -11,8 +11,9 @@ RUN grep -vi '^Django==' /tmp/requirements.txt > /tmp/requirements-base.txt \
     && groupadd -g 10001 epg && useradd -u 10001 -g epg -m epg \
     && mkdir -p /data /app/download && chown -R epg:epg /data /app
 COPY --chown=epg:epg . /app
+ARG APP_VERSION=
 ARG APP_REVISION=unknown
-RUN APP_REVISION="$APP_REVISION" python -c "import datetime, json, os, pathlib; pathlib.Path('/app/build-info.json').write_text(json.dumps({'revision': os.environ['APP_REVISION'], 'built_at': datetime.datetime.now(datetime.timezone.utc).isoformat().replace('+00:00', 'Z')}, ensure_ascii=False), encoding='utf-8')" \
+RUN APP_VERSION="$APP_VERSION" APP_REVISION="$APP_REVISION" python -c "import datetime, json, os, pathlib; version=os.environ.get('APP_VERSION','').strip(); pathlib.Path('/app/VERSION').write_text(version+'\n', encoding='utf-8') if version else None; info={'revision': os.environ['APP_REVISION'], 'built_at': datetime.datetime.now(datetime.timezone.utc).isoformat().replace('+00:00', 'Z')}; info.update({'version': version} if version else {}); pathlib.Path('/app/build-info.json').write_text(json.dumps(info, ensure_ascii=False), encoding='utf-8')" \
     && chown epg:epg /app/build-info.json
 RUN DJANGO_SECRET_KEY=build-only-not-used-at-runtime EPG_DATABASE_PATH=:memory: python manage.py makemigrations --check --dry-run \
     && DJANGO_SECRET_KEY=build-only-not-used-at-runtime EPG_DATABASE_PATH=:memory: python manage.py test web --noinput \
