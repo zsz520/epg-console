@@ -12,7 +12,7 @@ from urllib.parse import urljoin
 
 from django.db.models import Q
 
-from .catalog import name_key
+from .catalog import fuzzy_key_match, name_key
 from .models import Channel, Channel_list, Epg, LogoMapping, XmltvFeed
 from .options import options
 from .logos import validate_url
@@ -68,14 +68,16 @@ def _fuzzy_rows(
                 for value in names_of(row)
                 if value
             ]
+            compatible_keys = [
+                key for key in keys
+                if not ('4k' in key and '4k' not in query_key)
+            ]
             forward_lengths = [
                 len(key)
-                for key in keys
+                for key in compatible_keys
                 if key and key != query_key
-                and (
-                    key.startswith(query_key)
-                    if prefix_only
-                    else query_key in key
+                and fuzzy_key_match(
+                    query_key, key, prefix_only=prefix_only
                 )
             ]
             if forward_lengths:
@@ -87,8 +89,9 @@ def _fuzzy_rows(
                 ))
             reverse_lengths = [
                 len(key)
-                for key in keys
-                if key and key != query_key and key in query_key
+                for key in compatible_keys
+                if key and key != query_key
+                and fuzzy_key_match(key, query_key)
             ]
             if reverse_lengths:
                 reverse.append((

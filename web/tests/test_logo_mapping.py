@@ -132,6 +132,35 @@ class LogoMappingTests(TestCase):
         self.assertEqual(response.json()['channel_name'], '中央北京卫视')
         self.assertEqual(response.json()['epg_data'], [])
 
+    def test_fuzzy_mapping_does_not_cross_4k_or_numeric_suffixes(self):
+        base = self.make_channel('北京卫视')
+        base.logo = '/logo/beijing-base.png'
+        base.save()
+        self.add_programme(base, '北京卫视新闻')
+        LogoMapping.objects.create(
+            channel_name='北京卫视4K',
+            logo_url='https://logo.test/beijing-4k.png',
+        )
+        response = self.client.get('/api/diyp/', {'ch': '北京卫视高清'})
+        self.assertEqual(
+            response.json()['icon'],
+            'http://testserver/logo/beijing-base.png',
+        )
+
+        cctv1 = self.make_channel('CCTV1')
+        cctv1.logo = '/logo/cctv1.png'
+        cctv1.save()
+        self.add_programme(cctv1, 'CCTV1 新闻')
+        LogoMapping.objects.create(
+            channel_name='CCTV16',
+            logo_url='https://logo.test/cctv16.png',
+        )
+        response = self.client.get('/api/diyp/', {'ch': 'CCTV1高清'})
+        self.assertEqual(
+            response.json()['icon'],
+            'http://testserver/logo/cctv1.png',
+        )
+
     def test_logo_mapping_crud_requires_change_permission(self):
         self.client.force_login(self.admin)
         response = self.client.post('/admin/logos/', {

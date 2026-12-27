@@ -65,6 +65,34 @@ def name_key(value):
     return re.sub(r'\s+', '', unicodedata.normalize('NFKC', cht_to_chs(value or ''))).casefold()
 
 
+def _digit_boundary_safe(query, candidate, start):
+    end = start + len(query)
+    if start > 0 and query[0].isdigit() and candidate[start - 1].isdigit():
+        return False
+    if end < len(candidate) and query[-1].isdigit() and candidate[end].isdigit():
+        return False
+    return True
+
+
+def fuzzy_key_match(query, candidate, *, prefix_only=False):
+    """Match normalized names without crossing numeric channel boundaries."""
+    if not query or not candidate or query == candidate:
+        return False
+    if prefix_only:
+        return (
+            candidate.startswith(query)
+            and _digit_boundary_safe(query, candidate, 0)
+        )
+    start = 0
+    while True:
+        position = candidate.find(query, start)
+        if position < 0:
+            return False
+        if _digit_boundary_safe(query, candidate, position):
+            return True
+        start = position + 1
+
+
 def search_catalog(rows,query):
     """Each search term may match a name, provider label or raw/mapping ID."""
     from django.db.models import Q
