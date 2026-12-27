@@ -5,7 +5,6 @@ raw task parameters or unredacted logs. It is deliberately read-only and
 requires a dedicated ApiAccessKey with allow_debug enabled.
 """
 import hashlib
-import ipaddress
 import json
 import logging
 import os
@@ -45,6 +44,7 @@ from .models import (
     XmltvFeed,
 )
 from .options import options, request_options
+from .network import client_ip
 
 logger = logging.getLogger(__name__)
 SERVICE_NAME = 'epg-console'
@@ -173,10 +173,7 @@ def _quota(key, request, opts, scope='debug'):
     limit = max(1, min(100000, int(opts['debug_rate_limit_per_minute'])))
     now = time.time()
     minute = int(now // 60)
-    try:
-        ip = str(ipaddress.ip_address(request.META.get('REMOTE_ADDR', '')))
-    except ValueError:
-        ip = 'unknown'
+    ip = client_ip(request) or 'unknown'
     identity = hashlib.sha256(f'{key.pk}:{ip}'.encode('utf-8')).hexdigest()
     row, _ = ApiRateBucket.objects.get_or_create(
         scope=scope,

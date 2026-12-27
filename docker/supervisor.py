@@ -43,5 +43,10 @@ def supervise(commands, grace=15, restore_marker=None):
     return code
 
 
-def main(web_command):
-    return supervise([web_command,[sys.executable,'docker/entrypoint.py','scheduler']],restore_marker='/data/restore-pending.json')
+def main(web_commands):
+    if web_commands and isinstance(web_commands[0], str):
+        web_commands = [web_commands]
+    return supervise(
+        [*web_commands, [sys.executable, 'docker/entrypoint.py', 'scheduler']],
+        restore_marker='/data/restore-pending.json',
+    )

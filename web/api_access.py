@@ -11,6 +11,7 @@ from django.http import JsonResponse
 from django.utils import timezone
 from django.utils.cache import patch_vary_headers
 from .models import ApiAccessKey, ApiRateBucket
+from .network import client_ip
 from .options import request_options
 
 COOKIE = 'epg_api_access'
@@ -100,7 +101,7 @@ class ApiAccessMiddleware:
             return reply({'error': 'DIYP 已由管理员关闭。'}, status=403)
         try:
             if opts[f'{scope}_rate_limit_enabled']:
-                allowed, retry = quota(scope, request.META.get('REMOTE_ADDR', ''), opts[f'{scope}_rate_limit_per_minute'])
+                allowed, retry = quota(scope, client_ip(request), opts[f'{scope}_rate_limit_per_minute'])
                 if not allowed:
                     response = reply({'error': '请求过于频繁，请稍后重试。', 'retry_after': retry}, status=429)
                     response['Retry-After'] = str(retry)

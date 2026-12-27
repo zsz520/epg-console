@@ -98,15 +98,15 @@ if role in ('web', 'all'):
         from utils.general import dirs
         from web.models import Channel
         gen_test_m3u(Channel.get_need_channels(Channel, 'all')[0], dirs['testm3u_dir'])
-    web_command = ['gunicorn', 'epg.wsgi:application', '--bind', '0.0.0.0:8000',
-                         '--workers', '1', '--threads', '8', '--keep-alive', '30',
-                         '--timeout', '120',
-                         '--access-logfile', '-', '--error-logfile', '-',
-                         '--access-logformat', '%(h)s %(t)s "%(m)s %(U)s %(H)s" %(s)s %(b)s %(L)s']
+    from docker.web_runtime import prepare_runtime, web_commands as build_web_commands
+    os.environ.setdefault('EPG_TRUSTED_PROXY', 'unix')
+    prepare_runtime()
+    web_commands = build_web_commands()
     if role == 'all':
         from docker.supervisor import main
-        sys.exit(main(web_command))
-    os.execvp('gunicorn', web_command)
+        sys.exit(main(web_commands))
+    from docker.supervisor import supervise
+    sys.exit(supervise(web_commands))
 elif role == 'scheduler':
     from web.tasks import worker
     worker()

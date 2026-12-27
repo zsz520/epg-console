@@ -63,6 +63,8 @@ docker run -d \
 
 > [!NOTE]
 > Compose 使用仓库中的 [compose.yaml](./compose.yaml)，数据库、来源文件、台标、XMLTV 快照和导出文件都保存在挂载的 `./data` 目录中。
+>
+> Docker 镜像内置 nginx.org 官方 Nginx：对外只监听 `8000`，`/logo/` 和 `/static/` 由 Nginx 直接返回；Django/Gunicorn 通过容器内 Unix Socket 处理页面与接口，不再占用应用线程发送台标。
 
 ## 访问入口
 

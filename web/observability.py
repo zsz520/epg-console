@@ -1,6 +1,5 @@
 """Bounded HTTP access records and conservative source diagnostics."""
 import datetime
-import ipaddress
 import logging
 import re
 import time
@@ -10,6 +9,7 @@ from django.db import DatabaseError, transaction
 from django.db.models import F, Q
 from django.utils import timezone
 from .db_retry import write_transaction
+from .network import client_ip
 
 logger = logging.getLogger(__name__)
 CATEGORIES = {
@@ -113,10 +113,7 @@ class WebAccessMiddleware:
             opts = options()
             if not opts['access_log_enabled']:
                 return response
-            try:
-                address = str(ipaddress.ip_address(request.META.get('REMOTE_ADDR','')))
-            except ValueError:
-                address = None
+            address = client_ip(request) or None
             user = getattr(request, 'user', None)
             with transaction.atomic():
                 WebAccessLog.objects.create(

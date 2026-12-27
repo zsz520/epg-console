@@ -4,6 +4,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
     DJANGO_SETTINGS_MODULE=epg.docker_settings TZ=Asia/Shanghai
 WORKDIR /app
 COPY docker/requirements.lock /tmp/requirements.txt
+ARG DEBIAN_FRONTEND=noninteractive
+RUN python -c "import pathlib, urllib.request; pathlib.Path('/usr/share/keyrings/nginx-archive-keyring.asc').write_bytes(urllib.request.urlopen('https://nginx.org/keys/nginx_signing.key').read())" \
+    && printf '%s\n' 'deb [signed-by=/usr/share/keyrings/nginx-archive-keyring.asc] https://nginx.org/packages/debian/ trixie nginx' > /etc/apt/sources.list.d/nginx.list \
+    && printf '%s\n' 'Package: nginx' 'Pin: origin nginx.org' 'Pin-Priority: 900' > /etc/apt/preferences.d/nginx \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends nginx \
+    && dpkg -s nginx | grep -q '^Version: .*~trixie' \
+    && rm -rf /var/lib/apt/lists/* \
+    && nginx -v
 RUN grep -vi '^Django==' /tmp/requirements.txt > /tmp/requirements-base.txt \
     && python -m pip install --no-cache-dir --disable-pip-version-check -r /tmp/requirements-base.txt \
     && python -m pip install --no-cache-dir --disable-pip-version-check 'Django>=5.2,<5.3' \
@@ -17,7 +26,10 @@ RUN APP_VERSION="$APP_VERSION" APP_REVISION="$APP_REVISION" python -c "import da
     && chown epg:epg /app/build-info.json
 RUN DJANGO_SECRET_KEY=build-only-not-used-at-runtime EPG_DATABASE_PATH=:memory: python manage.py makemigrations --check --dry-run \
     && DJANGO_SECRET_KEY=build-only-not-used-at-runtime EPG_DATABASE_PATH=:memory: python manage.py test web --noinput \
-    && DJANGO_SECRET_KEY=build-only-not-used-at-runtime EPG_DATABASE_PATH=:memory: python manage.py collectstatic --noinput
+    && DJANGO_SECRET_KEY=build-only-not-used-at-runtime EPG_DATABASE_PATH=:memory: python manage.py collectstatic --noinput \
+    && python -c "from docker.web_runtime import prepare_runtime; prepare_runtime()" \
+    && nginx -t -c /app/docker/nginx.conf \
+    && python -c "from docker.web_runtime import NGINX_RUNTIME; import shutil; shutil.rmtree(NGINX_RUNTIME)"
 # Entrypoint initializes bind-mount directories and drops to UID/GID 10001.
 USER root
 EXPOSE 8000
