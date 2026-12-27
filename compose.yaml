@@ -1,6 +1,6 @@
 services:
   epg-console:
-    image: zsz520/epg-console:26.12.27r129
+    image: zsz520/epg-console:26.12.27r130
     container_name: epg-console
     restart: unless-stopped
     init: true

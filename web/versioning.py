@@ -4,6 +4,7 @@ import datetime
 import os
 import re
 import subprocess
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 
@@ -50,6 +51,19 @@ def resolve_version(
     return date_version(day=day, count=count, root=root)
 
 
+def release_notes(version, source='RELEASE_NOTES.md'):
+    try:
+        text = Path(source).read_text(encoding='utf-8')
+    except OSError:
+        return ''
+    match = re.search(
+        rf'^## {re.escape(version)}\s*$(.*?)(?=^## |\Z)',
+        text,
+        flags=re.MULTILINE | re.DOTALL,
+    )
+    return match.group(1).strip() if match else ''
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description='Print the date and commit-count based application version.'
@@ -61,12 +75,21 @@ def main(argv=None):
         '--ref-name', default=os.getenv('GITHUB_REF_NAME', '')
     )
     parser.add_argument('--root', default='.')
+    parser.add_argument('--notes-file', default='')
+    parser.add_argument('--notes-source', default='RELEASE_NOTES.md')
     args = parser.parse_args(argv)
-    print(resolve_version(
+    version = resolve_version(
         args.ref_type,
         args.ref_name,
         root=args.root,
-    ))
+    )
+    if args.notes_file:
+        notes = release_notes(version, args.notes_source)
+        Path(args.notes_file).write_text(
+            notes + ('\n' if notes else ''),
+            encoding='utf-8',
+        )
+    print(version)
 
 
 if __name__ == '__main__':

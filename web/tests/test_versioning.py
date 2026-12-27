@@ -1,8 +1,10 @@
 import datetime
+import tempfile
+from pathlib import Path
 
 from django.test import SimpleTestCase
 
-from web.versioning import date_version, resolve_version
+from web.versioning import date_version, release_notes, resolve_version
 
 
 class VersioningTests(SimpleTestCase):
@@ -53,3 +55,25 @@ class VersioningTests(SimpleTestCase):
             ),
             '26.12.27r129',
         )
+
+    def test_release_notes_extracts_only_requested_version(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'RELEASE_NOTES.md'
+            path.write_text(
+                '# Notes\n\n'
+                '## 26.12.27r130\n\n- 当前版本\n\n'
+                '## 26.12.27r129\n\n- 历史版本\n',
+                encoding='utf-8',
+            )
+            self.assertEqual(
+                release_notes('26.12.27r130', path),
+                '- 当前版本',
+            )
+            self.assertEqual(
+                release_notes('26.12.27r129', path),
+                '- 历史版本',
+            )
+            self.assertEqual(
+                release_notes('missing', path),
+                '',
+            )
