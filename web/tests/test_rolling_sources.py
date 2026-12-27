@@ -66,6 +66,15 @@ class SourceRefreshMetadataTests(SimpleTestCase):
         self.assertEqual(sources['rolling'].refresh_seconds, 3600)
         self.assertIsNone(sources['rolling'].future_days)
 
+    def test_discover_cache_invalidates_when_source_file_changes(self):
+        with tempfile.TemporaryDirectory() as builtin, tempfile.TemporaryDirectory() as external:
+            self.write_source(external, '3600')
+            first, _ = discover(Path(builtin), Path(external))
+            self.assertEqual(first['rolling'].refresh_seconds, 3600)
+            self.write_source(external, '600')
+            second, _ = discover(Path(builtin), Path(external))
+            self.assertEqual(second['rolling'].refresh_seconds, 600)
+
     def test_discover_reads_future_days(self):
         with tempfile.TemporaryDirectory() as builtin, tempfile.TemporaryDirectory() as external:
             self.write_source(external, '3600', '0')

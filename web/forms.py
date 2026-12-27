@@ -232,6 +232,9 @@ class ChannelListForm(forms.ModelForm):
             mapped = []
         self.mapped_sources = mapped
         configure_primary_source(self, mapped, explain=False)
+        available = getattr(self.__class__, 'available_categories', None)
+        if available is not None:
+            self.fields['sort'].widget.available_names = available
 
     def clean_source(self):
         selected = self.cleaned_data.get('source')
@@ -269,7 +272,10 @@ class GroupInput(forms.Widget):
         context = super().get_context(name, value, attrs)
         from .channel_categories import names,all_names
         selected=names(value)
-        context['groups']=[{'name':name,'selected':name in selected} for name in dict.fromkeys(selected+all_names())]
+        available=getattr(self,'available_names',None)
+        if available is None:
+            available=all_names()
+        context['groups']=[{'name':name,'selected':name in selected} for name in dict.fromkeys(selected+list(available))]
         context['selected_labels']='、'.join(selected) or '选择分类'
         return context
 

@@ -204,8 +204,11 @@ class ChannelAdmin(PaginationAdminMixin, admin.ModelAdmin):
 
     def get_changelist_form(self, request, **kwargs):
         names = dict((str(pk), name) for pk, name in XmltvFeed.objects.values_list('pk', 'name'))
+        from .channel_categories import all_names
+        categories = tuple(all_names())
         class RequestChannelListForm(ChannelListForm):
             xmltv_names = names
+            available_categories = categories
         return RequestChannelListForm
 
     def get_queryset(self, request):

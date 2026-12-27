@@ -51,11 +51,11 @@
 .epg-app .dashboard-stats { grid-template-columns:repeat(4,minmax(0,1fr)); }
 .epg-app .stat-label { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .epg-app .stat-label .epg-icon { color:var(--epg-blue); padding:5px; box-sizing:content-box; background:var(--epg-soft); border-radius:7px; }
-.epg-app .dashboard-layout { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(270px,1fr); gap:20px; align-items:stretch; margin-bottom:20px; }
+.epg-app .dashboard-layout { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(270px,1fr); gap:var(--epg-card-gap); align-items:stretch; margin-bottom:var(--epg-card-gap); }
 .epg-app .dashboard-layout>.panel { display:flex; flex-direction:column; align-self:stretch; margin-bottom:0; }
 .epg-app .dashboard-layout>.panel:first-child .work-actions { flex:1; }
 .epg-app .dashboard-layout>.panel:last-child .source-slots { margin-top:auto; }
-.epg-app .dashboard-preview-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; align-items:stretch; margin-bottom:18px; }
+.epg-app .dashboard-preview-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:var(--epg-card-gap); align-items:stretch; margin-bottom:var(--epg-card-gap); }
 .epg-app .dashboard-preview-card { display:flex; flex-direction:column; align-self:stretch; margin:0; min-width:0; }
 .epg-app .dashboard-preview-card .panel-head { margin-bottom:12px; padding-bottom:10px; }
 .epg-app .preview-coverage-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:10px; }
@@ -74,7 +74,7 @@
 .epg-app .preview-list li>a,.epg-app .preview-list li>span:first-child { min-width:0; overflow-wrap:anywhere; color:var(--epg-text); font-size:12px; }
 .epg-app .preview-list small { grid-column:1/-1; color:var(--epg-muted); font-size:11px; }
 .epg-app .preview-list li.hint { display:block; }
-.epg-app .work-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.epg-app .work-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--epg-card-gap); }
 .epg-app .work-action { display:flex; flex-direction:column; padding:18px; border:1px solid var(--epg-border); border-radius:9px; background:var(--epg-soft); min-width:0; }
 .epg-app .work-action>.epg-icon { color:var(--epg-blue); margin-bottom:12px; }
 .epg-app .work-action h3 { font-size:14px; margin:0; }

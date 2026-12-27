@@ -21,6 +21,7 @@ from .ordering import ordered_channels
 from .pagination import paginate
 
 GRACE_SECONDS = 600
+_XML_REFERENCE_CACHE = {}
 
 
 def validate_logo_url(value, *, allow_empty=False):
@@ -100,20 +101,51 @@ def references():
     # Existing XML subscriptions must keep working until the next export.
     from utils.general import root_dir
     root = Path(root_dir)
+    seen_xml = set()
     for path in root.glob('*.xml*'):
         if path.is_symlink() or not (path.name.endswith('.xml') or path.name.endswith('.xml.gz')):
             continue
+        seen_xml.add(path)
         try:
-            with (gzip.open(path,'rb') if path.name.endswith('.gz') else path.open('rb')) as stream:
-                for _, node in ET.iterparse(stream,events=('end',)):
-                    if node.tag.split('}')[-1] == 'icon':
-                        name = local_name(node.get('src',''))
-                        if name:
-                            used.setdefault(name,set()).add('XML：'+path.name)
-                    node.clear()
+            stat = path.stat()
+            signature = (
+                stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size, stat.st_ino,
+            )
+            cached = _XML_REFERENCE_CACHE.get(path)
+            if cached and cached[0] == signature:
+                names = cached[1]
+            else:
+                names = _xml_logo_names(path)
+                _XML_REFERENCE_CACHE[path] = (signature, names)
+            for name in names:
+                used.setdefault(name,set()).add('XML：'+path.name)
         except (OSError, ET.ParseError, EOFError):
             raise ValueError('无法核对已生成 XML 的台标引用，请先重新生成 XML 后再清理。') from None
+    for stale in set(_XML_REFERENCE_CACHE) - seen_xml:
+        _XML_REFERENCE_CACHE.pop(stale, None)
     return used
+
+
+def _xml_logo_names(path):
+    names = set()
+    generated = False
+    root_seen = False
+    with (gzip.open(path,'rb') if path.name.endswith('.gz') else path.open('rb')) as stream:
+        for event, node in ET.iterparse(stream, events=('start','end')):
+            tag = node.tag.split('}')[-1]
+            if event == 'start':
+                if not root_seen:
+                    root_seen = True
+                    generated = node.get('generator-info-name') == 'EPG Console'
+                elif generated and tag == 'programme':
+                    break
+                continue
+            if tag == 'icon':
+                name = local_name(node.get('src',''))
+                if name:
+                    names.add(name)
+            node.clear()
+    return names
 
 
 def inventory(base):

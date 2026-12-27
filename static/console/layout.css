@@ -206,14 +206,14 @@ html .epg-public :is(.programme-info,.on-air-label,.timeline-time>strong) { colo
 .epg-app .worker-state { display:inline-flex; align-items:center; gap:7px; min-height:34px; padding:7px 12px; font-weight:600; box-shadow:0 1px 2px rgb(23 32 51 / 3%); }
 .epg-app .worker-state::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor; box-shadow:0 0 0 4px rgb(166 103 17 / 12%); }
 .epg-app .worker-state.online::before { animation:epg-status-pulse 2.4s ease-out infinite; }
-.epg-app .stat-grid { gap:16px; }
+.epg-app .stat-grid { gap:var(--epg-card-gap); }
 .epg-app .stat { position:relative; overflow:hidden; padding:22px 24px; box-shadow:var(--epg-shadow); transition:border-color .18s,box-shadow .18s,transform .18s; }
 .epg-app .stat::after { content:""; position:absolute; right:-20px; top:-28px; width:100px; height:100px; border-radius:50%; background:radial-gradient(circle,var(--epg-blue-soft),transparent 68%); opacity:.75; pointer-events:none; }
 .epg-app .stat:hover { border-color:#cbd6ff; box-shadow:var(--epg-shadow-hover); transform:translateY(-2px); }
 .epg-app .stat>span { color:var(--epg-muted); font-weight:600; }
 .epg-app .stat strong { margin:7px 0 2px; font-size:38px; line-height:1.2; letter-spacing:-1.5px; font-variant-numeric:tabular-nums; }
 .epg-app .stat small { line-height:1.6; }
-.epg-app .workspace-grid { gap:18px; }
+.epg-app .workspace-grid { gap:var(--epg-card-gap); }
 .epg-app .panel { box-shadow:var(--epg-shadow); }
 .epg-app .panel-head> :last-child { margin-left:auto; }
 .epg-app .step-label { padding:5px 9px; border-radius:999px; background:var(--epg-blue-soft); color:var(--epg-blue); font-size:10px; font-weight:650; letter-spacing:.2px; }
@@ -239,7 +239,7 @@ html .epg-public :is(.programme-info,.on-air-label,.timeline-time>strong) { colo
 .epg-app .setting-field { padding:2px 0; }
 .epg-app .setting-field>small { margin-top:-1px; }
 .epg-app .settings-save { margin-top:4px; border-radius:14px; box-shadow:0 12px 34px rgb(23 32 51 / 12%); }
-.epg-app .channel-actions { margin-bottom:18px; border-radius:var(--epg-radius); box-shadow:var(--epg-shadow); }
+.epg-app .channel-actions { margin-bottom:var(--epg-card-gap); border-radius:var(--epg-radius); box-shadow:var(--epg-shadow); }
 .epg-app .channel-actions>.submit-row { flex:1 1 auto; }
 .epg-app .channel-actions .channel-navigation { margin-left:auto; }
 .epg-app .quick-supplementary { margin:20px 0; border:1px solid var(--epg-border); border-radius:var(--epg-radius-sm); background:var(--epg-surface); }
@@ -266,7 +266,7 @@ html .epg-public :is(.programme-info,.on-air-label,.timeline-time>strong) { colo
 .epg-public .main-panel { box-shadow:var(--epg-shadow); }
 .epg-public .main-panel table tbody tr { transition:background-color .14s; }
 .epg-public .channel-logo { padding:3px; border-radius:7px; background:var(--epg-soft); }
-.epg-app .channel-list-intro { display:flex; align-items:center; justify-content:space-between; gap:18px; margin-bottom:16px; padding:18px 20px; border:1px solid var(--epg-border); border-radius:var(--epg-radius); background:var(--epg-surface); box-shadow:var(--epg-shadow); }
+.epg-app .channel-list-intro { display:flex; align-items:center; justify-content:space-between; gap:var(--epg-card-gap); margin-bottom:var(--epg-card-gap); padding:18px 20px; border:1px solid var(--epg-border); border-radius:var(--epg-radius); background:var(--epg-surface); box-shadow:var(--epg-shadow); }
 .epg-app .channel-list-intro h2 { margin:0 0 4px; font-size:16px; }
 .epg-app .channel-list-intro p { margin:0; color:var(--epg-muted); font-size:13px; }
 .epg-app .channel-list-stats { display:flex; gap:8px; flex-wrap:wrap; }
@@ -339,7 +339,7 @@ html[data-theme="dark"] .epg-admin #changelist #result_list tr.channel-dragging 
 }
 
 /* Source configuration: compact controls and contained long proxy addresses. */
-.epg-app .environment-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+.epg-app .environment-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--epg-card-gap); }
 .epg-app .environment-grid > .panel { margin:0; min-width:0; }
 .epg-app .environment-grid > :is(.environment-concurrency,.environment-wide,.settings-save,.errorlist) { grid-column:1/-1; }
 .epg-app .environment-concurrency label { display:inline-block; margin-right:12px; }

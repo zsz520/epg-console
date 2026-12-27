@@ -11,6 +11,9 @@ import re
 import sys
 from .legacy_sources import LEGACY
 
+_DISCOVERY_CACHE = {}
+
+
 @dataclass(frozen=True)
 class Source:
     id: str
@@ -41,9 +44,41 @@ def _metadata(path):
     return values,functions
 
 
+def _directory_signature(directory):
+    entries = []
+    try:
+        with os.scandir(directory) as iterator:
+            for entry in iterator:
+                if not entry.name.endswith('.py') or entry.name.startswith('_'):
+                    continue
+                try:
+                    stat = entry.stat(follow_symlinks=False)
+                    entries.append((
+                        entry.name, entry.is_symlink(), stat.st_mtime_ns,
+                        stat.st_ctime_ns, stat.st_size, stat.st_ino,
+                    ))
+                except OSError:
+                    entries.append((entry.name, None, None, None, None, None))
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except OSError:
+        return ('unreadable',)
+    entries.sort()
+    return tuple(entries)
+
+
 def discover(builtin=None,external=None):
     builtin=Path(builtin) if builtin is not None else Path(__file__).parent/'spiders'
     external=Path(external) if external is not None else Path(os.getenv('EPG_DATA_DIR','/data'))/'sources'
+    cache_key = (str(builtin), str(external))
+    signature = (
+        _directory_signature(builtin),
+        _directory_signature(external),
+    )
+    cached = _DISCOVERY_CACHE.get(cache_key)
+    if cached and cached[0] == signature:
+        sources, errors = cached[1], cached[2]
+        return dict(sources), list(errors)
     sources={}; errors=[]
     # Legacy files remain supported without editing their parsing implementations.
     for key,entry in LEGACY.items():
@@ -95,7 +130,8 @@ def discover(builtin=None,external=None):
             if len(entries)>1:
                 errors.append(f'{identifier}：多个来源文件使用相同 ID，均未加载（'+', '.join(e.path.name for e in entries)+'）')
             else: sources[identifier]=entries[0]
-    return sources,errors
+    _DISCOVERY_CACHE[cache_key] = (signature, sources, errors)
+    return dict(sources), list(errors)
 
 
 @lru_cache(maxsize=1)

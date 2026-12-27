@@ -235,6 +235,32 @@ class LogoMappingTests(TestCase):
         mapping.refresh_from_db()
         self.assertEqual(mapping.logo_url, '/logo/beijing-4k.png')
 
+    def test_xml_logo_references_use_channel_icons_and_invalidate_on_change(self):
+        with tempfile.TemporaryDirectory() as folder:
+            xml = Path(folder) / 'all.xml'
+            xml.write_text(
+                '<tv generator-info-name="EPG Console">'
+                '<channel id="one"><display-name>频道一</display-name>'
+                '<icon src="http://example.test/logo/one.png"/></channel>'
+                '<programme channel="one" start="20261227100000 +0800">'
+                '<title>节目</title></programme></tv>',
+                encoding='utf-8',
+            )
+            with patch('utils.general.root_dir', folder):
+                self.assertIn('XML：all.xml', references()['one.png'])
+
+                xml.write_text(
+                    '<tv generator-info-name="EPG Console">'
+                    '<channel id="one"><display-name>频道一</display-name>'
+                    '<icon src="http://example.test/logo/two.png"/></channel>'
+                    '<programme channel="one" start="20261227100000 +0800">'
+                    '<title>节目</title></programme></tv>',
+                    encoding='utf-8',
+                )
+                changed = references()
+                self.assertNotIn('one.png', changed)
+                self.assertIn('XML：all.xml', changed['two.png'])
+
     def test_old_settings_form_preserves_new_diyp_and_xmltv_switches(self):
         config = get_config()
         config.options['diyp_fuzzy_enabled'] = False
