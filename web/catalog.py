@@ -139,14 +139,6 @@ def parse_mapping_entries(value):
     return result
 
 
-def parse_mapping(value):
-    """Compatibility view for callers needing one ID per provider; first wins."""
-    result = {}
-    for source, identifier in parse_mapping_entries(value):
-        result.setdefault(source, identifier)
-    return result
-
-
 def mapping_choice_key(source, identifier):
     return f'xmltv#{mapping_key(source, identifier)[1]}' if source == 'xmltv' else source
 

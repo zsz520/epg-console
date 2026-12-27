@@ -196,7 +196,7 @@ class DiypSeparateMatchingTests(TestCase):
         self.assertEqual(payload['icon'], 'https://logo.test/second.png')
 
     def test_xmltv_display_name_alias_is_searchable(self):
-        feed = self.add_xmltv(
+        self.add_xmltv(
             'aliases',
             [('cctv1', '中央电视台综合频道', 'https://logo.test/cctv1.png')],
             [(

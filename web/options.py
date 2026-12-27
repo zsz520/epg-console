@@ -12,7 +12,7 @@ DEFAULTS = {
     'diyp_fuzzy_enabled':True, 'diyp_xmltv_fallback':True,
     'diyp_normalize_enabled':True, 'diyp_normalize_uppercase':True,
     'diyp_normalize_whitespace':True, 'diyp_normalize_format_tags':True,
-    'diyp_normalize_cctv':True, 'diyp_normalize_legacy_aliases':True,
+    'diyp_normalize_cctv':True,
     'diyp_normalize_remove_terms':['超高清','超清','高清','蓝光','频道','标清','FHD','HD','HEVC','HDR','-'],
     'diyp_normalize_replacements':['BTV=>北京','BRTV=>北京','CQTV=>重庆'],
     'public_base_url':'', 'diyp_default_channel':'CCTV1', 'public_page_size':100,

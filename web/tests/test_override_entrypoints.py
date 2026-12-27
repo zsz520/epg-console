@@ -147,7 +147,7 @@ class OverrideEntrypointTests(TestCase):
         self.assertIn('error', bad.json())
 
     def test_task_center_filters_by_kind_status_and_query(self):
-        backup = Task.objects.create(kind='backup', status='success', summary='备份完成')
+        Task.objects.create(kind='backup', status='success', summary='备份完成')
         override = Task.objects.create(
             kind='epg_override', status='partial', summary='覆盖重抓失败一项',
             params={'date': self.day.isoformat(), 'scope': 'channels',

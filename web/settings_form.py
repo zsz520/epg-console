@@ -63,7 +63,6 @@ SPECS=[
  ('diyp_normalize_replacements','文字替换规则（每行一条）','lines',10000,'DIYP 名称清理'),
  ('diyp_normalize_format_tags','清理方括号、码率及分辨率标记','bool',None,'DIYP 名称清理'),
  ('diyp_normalize_cctv','启用 CCTV 特殊名称整理','bool',None,'DIYP 名称清理'),
- ('diyp_normalize_legacy_aliases','使用原 epg_match.xml 别名表','bool',None,'DIYP 名称清理'),
  ('web_api_enabled','启用 Web API（网页节目详情）','bool',None,'接口访问控制'),
  ('catalog_bootstrap_new_sources','新来源首次自动抓取目录','bool',None,'频道列表自动抓取'),
  ('catalog_retry_failed_on_restart','重启后重试首次目录抓取失败的来源','bool',None,'频道列表自动抓取'),
@@ -350,12 +349,11 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['diyp_regex_enabled'].help_text='默认开启。精确名称 / ID 优先；未命中时，以原始 ch 查询各启用频道的“本频道正则”（忽略大小写）。多频道同时命中时返回冲突，不任意选台；未命中再走原名称清理。'
         self.fields['diyp_fuzzy_enabled'].help_text='默认开启。精确匹配、频道正则和清理后精确匹配均未命中时，节目单按“数据库频道名以查询名开头（较短优先）→查询名包含数据库频道名（较长优先）”匹配；台标映射、台标库和 XMLTV 台标目录按双向包含匹配。关闭后只接受精确、正则及清理后的精确名称。'
         self.fields['diyp_xmltv_fallback'].help_text='默认开启。本地频道没有可用节目时，按来源创建顺序查询启用了“用于 DIYP 兜底”的 XMLTV 保留库与当前快照。关闭后 DIYP 只读取本地频道节目。'
-        self.fields['diyp_normalize_enabled'].help_text='只用于 DIYP 在精确匹配和频道正则均未命中后的查找；不修改数据库名称、来源 ID、网页搜索、Web API 或 XML。关闭后，下方清理和别名表均不执行。'
+        self.fields['diyp_normalize_enabled'].help_text='只用于 DIYP 在精确匹配和频道正则均未命中后的查找；不修改数据库名称、来源 ID、网页搜索、Web API 或 XML。关闭后，下方名称清理规则不执行。'
         self.fields['diyp_normalize_remove_terms'].help_text='按普通文字匹配，忽略大小写，较长词优先；不是正则。例如每行填写“高清”“HD”“频道”。清空表示不移除任何词。'
         self.fields['diyp_normalize_replacements'].help_text='普通文字按行顺序替换，忽略大小写，例如 BTV=>北京、央视综合=>CCTV1。右侧留空表示删除；反斜杠按普通文字处理。清空表示不替换。'
         self.fields['diyp_normalize_format_tags'].help_text='清理 [...]、1080P、720、8M、50FPS 等旧版格式标记；需要保留这些文字时关闭。'
         self.fields['diyp_normalize_cctv'].help_text='沿用旧逻辑：CCTV01 去前导零，部分 CCTV 名称去附加 4K 或非数字前缀；CCTV4K、CCTV5+ 保留。'
-        self.fields['diyp_normalize_legacy_aliases'].help_text='最后使用镜像原 epg_match.xml（或部署时 EPG_MATCH_FILE 指定文件）做别名映射；不在网页修改文件路径。'
         self.fields['web_api_enabled'].help_text='关闭后 /api/web/ 对所有访问者返回 403，首页频道不再提供节目详情链接；不影响后台节目预览、DIYP 或 XML 下载。'
         self.fields['public_show_channel_count'].help_text='后台已配置的频道总数，包含停用频道；不随前台分类或搜索变化。'
         self.fields['public_page_size'].help_text='默认每页 100 个，减少大量频道时的页面加载；分页保留分类、搜索和后台排序。0 表示不分页。'

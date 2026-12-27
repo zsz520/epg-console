@@ -9,13 +9,12 @@ from unittest.mock import patch
 import requests
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase, override_settings
-from django.utils import timezone
 
 from web.git_push import (PushError, commit_message, config_status, config_summary,
                           git_blob_sha, push_repository, queue_after_export, run,
                           selected_files, validate_config_values)
 from web.models import Task
-from web.options import DEFAULTS, options
+from web.options import DEFAULTS
 from web.runtime_config import get_config
 
 STATIC = {

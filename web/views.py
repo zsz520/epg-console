@@ -1,7 +1,6 @@
 import datetime
 import os
 import re
-import xml.etree.ElementTree as ET
 from urllib.parse import parse_qs
 
 from django.core.paginator import Paginator
@@ -12,7 +11,7 @@ from django.utils import timezone
 
 from utils.general import root_dir
 from .categories import PRESETS
-from .models import Channel, Epg
+from .models import Channel
 from .options import request_options
 from .ordering import ordered_channels
 from .public_access import filter_channels, filter_category, private_response, visible_names
@@ -216,25 +215,4 @@ def standardize_channel_name(channel, opts=None):
     from .channel_names import normalize_name
     from .options import options
     opts = options() if opts is None else opts
-    text = normalize_name(channel, opts)
-    if opts['diyp_normalize_enabled'] and opts['diyp_normalize_legacy_aliases']:
-        text = channel_xml(text)
-    return text
-
-
-def channel_xml(id, filename=None):
-    """Treat absent or incomplete legacy alias files as an unmatched name."""
-    filename = filename or os.environ.get('EPG_MATCH_FILE', os.path.join(
-        os.path.dirname(os.path.dirname(__file__)), 'epg_match.xml'))
-    try:
-        root = ET.parse(filename).getroot()
-    except (OSError, ET.ParseError, LookupError, ValueError):
-        return id
-    # Legacy files use the last enabled entry when names repeat.
-    for entry in reversed(root.findall('epg')):
-        target = (entry.findtext('epgid') or '').strip()
-        if not target or entry.findtext('status') != '1':
-            continue
-        if id and any(name.strip() == id for name in (entry.findtext('name') or '').split(',')):
-            return target
-    return id
+    return normalize_name(channel, opts)

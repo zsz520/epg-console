@@ -8,7 +8,6 @@ from web.channel_inspection import inspect
 from web.models import Channel, Epg
 from web.public_status import sparse_programmes
 from web.runtime_config import get_config
-from web.views import channel_xml
 
 
 @override_settings(STORAGES={
@@ -114,4 +113,3 @@ class PublicConsistencyTests(TestCase):
         self.config.options.update(diyp_regex_enabled=False)
         self.config.save()
         self.assertEqual(self.client.get('/api/diyp/', {'ch': 'CCTV1高清'}).json()['channel_name'], 'one')
-        self.assertEqual(channel_xml('CCTV1', filename='/missing/legacy-aliases.xml'), 'CCTV1')
