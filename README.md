@@ -33,6 +33,7 @@
 | 节目单 | 脚本来源、XMLTV 来源、定时抓取、失败补抓、日期覆盖重抓与完整性保护 |
 | 台标管理 | 上传、转存、频道名映射、默认台标、搜索筛选、批量下载与未使用文件清理 |
 | 输出接口 | XMLTV、XML.GZ、DIYP 节目单与独立台标匹配 |
+| 数据存储 | Compose 默认使用 PostgreSQL 17，也可通过数据库地址连接外部 PostgreSQL；未配置时继续使用 SQLite |
 | 自动化 | 定时任务、Git 仓库推送、异常通知、来源健康记录与访问日志 |
 | 维护 | 修改记录与撤销、来源目录变更处理、完整备份与恢复 |
 | AI 管理 | 独立只读诊断接口与写入 API，提供频道、台标、来源、任务和设置管理 |
@@ -44,11 +45,12 @@
 ```sh
 git clone https://github.com/zsz520/epg-console.git
 cd epg-console
+export EPG_DB_PASSWORD='请换成自己的数据库密码'
 docker compose pull
 docker compose up -d
 ```
 
-也可以直接运行镜像：
+Compose 会同时启动 PostgreSQL 17 和 EPG Console。部署前请设置 `EPG_DB_PASSWORD`；PowerShell 使用 `$env:EPG_DB_PASSWORD = '密码'`。也可以直接运行镜像：
 
 ```sh
 docker run -d \
@@ -62,9 +64,9 @@ docker run -d \
 默认账号为 `admin` / `admin`，登录后台后请立即修改密码。镜像支持 Linux `amd64` 和 `arm64`，`latest` 为当前主分支最新构建，也可改用 [Release](https://github.com/zsz520/epg-console/releases/latest) 中给出的具体版本标签。
 
 > [!NOTE]
-> Compose 使用仓库中的 [compose.yaml](./compose.yaml)，数据库、来源文件、台标、XMLTV 快照和导出文件都保存在挂载的 `./data` 目录中。
+> Compose 使用仓库中的 [compose.yaml](./compose.yaml)，PostgreSQL 数据保存在 `postgres-data` 卷，来源文件、台标、XMLTV 快照和导出文件保存在挂载的 `./data` 目录中。直接运行镜像且未设置数据库连接环境变量时，继续使用 SQLite。
 >
-> Docker 镜像内置 nginx.org 官方 Nginx：对外只监听 `8000`，`/logo/` 和 `/static/` 由 Nginx 直接返回；Django/Gunicorn 默认以 2 个 worker、每个 4 线程通过容器内 Unix Socket 处理页面与接口，可用 `EPG_WEB_WORKERS`、`EPG_WEB_THREADS` 调整。
+> Docker 镜像内置 nginx.org 官方 Nginx：对外只监听 `8000`，`/logo/` 和 `/static/` 由 Nginx 直接返回。Compose 默认按 PostgreSQL 配置为 4 个 worker、每个 4 线程；单独运行镜像时默认 2 × 4。两者都可通过 `EPG_WEB_WORKERS`、`EPG_WEB_THREADS` 调整。
 
 ## 访问入口
 
@@ -92,16 +94,18 @@ DIYP 的节目单和台标独立匹配：
 
 ## 数据与来源
 
-`data` 目录随完整备份保存：
+SQLite 模式的数据目录：
 
 ```text
 data/
-├── epg.sqlite3       # 数据库
+├── epg.sqlite3       # SQLite 数据库；切换到 PostgreSQL 后保留作迁移前备份
 ├── logo/             # 本地台标
 ├── sources/          # 外置脚本来源
 ├── download/         # 生成的 XML / XML.GZ
 └── 其他运行数据
 ```
+
+PostgreSQL 支持分项环境变量 `EPG_DB_HOST`、`EPG_DB_PORT`、`EPG_DB_NAME`、`EPG_DB_USER`、`EPG_DB_PASSWORD`，也支持 `EPG_DATABASE_URL`（或兼容变量 `DATABASE_URL`）。Compose 使用分项变量，密码可包含 `@`、`:`、`/`、`#` 等字符。连接池保存时间由 `EPG_DB_CONN_MAX_AGE` 调整，默认 60 秒。
 
 脚本来源的基础结构和返回值见 [新增来源模板说明](./新增来源模板说明.md)。XMLTV 来源可在后台直接维护地址、优先级、加速地址、User-Agent 和独立更新时间。
 
@@ -127,7 +131,13 @@ docker compose pull
 docker compose up -d --remove-orphans
 ```
 
-已有账号、设置、频道、来源、台标和 XMLTV 快照会继续保留。后台“维护中心”可以生成完整备份、恢复备份和清理旧日志与缓存。
+已有 SQLite 数据切换到 PostgreSQL 时，Compose 启动后会在空数据库中自动执行结构迁移并导入 `./data/epg.sqlite3`，原 SQLite 文件不会删除。自动迁移可由 `EPG_AUTO_MIGRATE_SQLITE=0` 关闭；也可以停止服务后手动运行：
+
+```sh
+docker compose run --rm epg-console python manage.py migrate_sqlite_to_postgres /data/epg.sqlite3
+```
+
+已有账号、设置、频道、来源、台标和 XMLTV 快照会继续保留。后台“维护中心”在 PostgreSQL 模式下生成 `pg_dump` 完整备份，并与 SQLite 模式的备份分开校验，恢复后会取消备份中的旧排队任务。也可直接按 [Compose 配置](./compose.yaml) 备份 `postgres-data` 卷和 `./data` 目录。
 
 ## 文档
 

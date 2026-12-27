@@ -7,6 +7,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.core import signing
 from django.core.exceptions import PermissionDenied
+from django.db import DatabaseError
 from django.http import FileResponse,Http404
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
@@ -58,7 +59,7 @@ def center(site,request):
                 if plan['user']!=request.user.pk:raise ValueError('清理确认无效。')
                 task,_=enqueue('cleanup',user=request.user,params={'plan':plan['plan'],'cutoff':plan['cutoff']})
                 return redirect('admin:operation-detail',pk=task.pk)
-        except (ValueError,signing.BadSignature,zipfile.BadZipFile,sqlite3.Error,OSError,KeyError,RuntimeError) as exc:
+        except (ValueError,signing.BadSignature,zipfile.BadZipFile,sqlite3.Error,DatabaseError,OSError,KeyError,RuntimeError) as exc:
             context['error']=str(exc)[:500] or '操作失败，请重新预览。'
     backups=[]
     if request.user.is_superuser:

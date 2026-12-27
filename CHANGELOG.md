@@ -1,5 +1,13 @@
 # 更新日志
 
+## 26.12.28r162
+
+1. ✨**新增**：Compose 默认使用 PostgreSQL 17，支持通过 `EPG_DATABASE_URL` 或 `DATABASE_URL` 连接外部 PostgreSQL，未配置时继续使用 SQLite。
+2. ✨**新增**：现有 SQLite 数据可在首次启动时自动迁移，也可执行 `migrate_sqlite_to_postgres` 手动迁移，并在迁移后核对全部数据表、外键与序列。
+3. ✨**新增**：完整备份与恢复支持 PostgreSQL `pg_dump`，升级前自动保留数据库备份。
+4. ⚡**优化**：PostgreSQL 默认使用 4 worker × 4 线程并复用数据库连接，提高 DIYP 与网页并发吞吐。
+5. 🐛**修复**：PostgreSQL 下频道 ID 字符串比较、XML 导出和恢复备份兼容问题。
+
 ## 26.12.28r161
 
 1. ⚡**优化**：Gunicorn 默认调整为 2 worker × 4 线程，并支持环境变量调整，避开单进程 GIL 瓶颈。

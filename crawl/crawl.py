@@ -327,7 +327,7 @@ def gen_xml(sort):
     from django.db.models import Q
     from web.channel_categories import matching
     visible=channels[0].exclude(matching(opts['exclude_categories']) & ~Q(name__in=opts['include_channels']) & ~Q(tvg_name__in=opts['include_channels']))
-    channel_ids = visible.values_list('pk')
+    channel_ids = visible.values_list('pk', flat=True)
     epg_count = Epg.get_epgs(Epg, channel_ids, need_date).count()
     log(
         "crawl-gen_xml共有：%s 个频道,%s条信息需要生成"

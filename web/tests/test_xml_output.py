@@ -20,6 +20,27 @@ class XmlOutputTests(TestCase):
         self.assertTrue(opts['export_include_descriptions'])
         self.assertEqual(opts['export_generator_info_url'], '')
 
+    def test_epg_lookup_normalizes_channel_querysets_to_string_ids(self):
+        today = timezone.localdate()
+        channel = Channel.objects.create(
+            name='查询参数测试', tvg_name='query-param-test',
+            tvg_id='query-param-test', sort='测试', source='cctv',
+            channel_id='<cctv:cctv1>', ineed=1, has_epg=1,
+        )
+        start = timezone.make_aware(datetime.datetime.combine(today, datetime.time()))
+        Epg.objects.create(
+            channel_id=str(channel.pk), program_date=today,
+            starttime=start, endtime=start + datetime.timedelta(hours=1),
+            title='查询测试节目', source='cctv',
+        )
+        queryset = Channel.objects.filter(pk=channel.pk).values_list('pk')
+
+        result = Epg.get_epgs(Epg, queryset, today)
+
+        self.assertEqual(result.count(), 1)
+        self.assertIn(str(channel.pk), result.query.sql_with_params()[1])
+        self.assertNotIn((channel.pk,), result.query.sql_with_params()[1])
+
     def test_noepg_placeholders_are_contiguous_and_have_no_empty_desc(self):
         day = datetime.date(2026, 12, 26)
         root = ET.fromstring('<tv>' + noepg('noepg', '9999', day) + '</tv>')

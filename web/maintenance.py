@@ -29,9 +29,13 @@ def candidates(now=None):
         if re.fullmatch(r'[a-f0-9]{64}\.json',p.name):add(p,before=cutoff)
     for p in (root/'cache'/'tvmao-details').glob('*.json'):
         if re.fullmatch(r'[a-f0-9]{64}\.json',p.name):add(p,before=cutoff)
-    for pattern in ('epg-full-*.zip','epg-before-upgrade-*.sqlite3'):
-        files=sorted((p for p in (root/'backups').glob(pattern) if p.is_file() and not p.is_symlink()),key=lambda p:p.stat().st_mtime,reverse=True)
-        for p in files[opts['backup_keep']:]:add(p)
+    files=sorted(
+        (p for pattern in ('epg-before-upgrade-*.sqlite3','epg-before-upgrade-*.dump')
+         for p in (root/'backups').glob(pattern)
+         if p.is_file() and not p.is_symlink()),
+        key=lambda p:p.stat().st_mtime,reverse=True,
+    )
+    for p in files[opts['backup_keep']:]:add(p)
     return result
 
 

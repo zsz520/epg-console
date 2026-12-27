@@ -16,10 +16,13 @@ if role in ('web','all') and ((data/'restore-pending.json').exists() or (data/'r
         restored=apply_pending(data)
     except BlockingIOError:
         raise RuntimeError('恢复前必须先停止使用同一 data 的其他工作进程。')
-    except Exception:
+    except Exception as exc:
         if (data/'restore-journal.json').exists():raise
         if (data/'restore-pending.json').exists():os.replace(data/'restore-pending.json',data/'restore-failed.json')
-        print('备份恢复未完成，已保留原数据；请检查维护中心并重新预览备份。',flush=True)
+        print(f'备份恢复未完成，已保留原数据：{exc}；请检查维护中心并重新预览备份。',flush=True)
+if restored:
+    # Reload the restored secret key and database state before starting services.
+    os.execv(sys.executable,[sys.executable,*sys.argv])
 
 if role in ('all', 'web', 'scheduler', 'crawl') and os.getuid() == 0:
     from docker.permissions import prepare_data_permissions
@@ -49,22 +52,31 @@ if role in ('web', 'all'):
     from django.db import connection, transaction
     from django.contrib.auth import get_user_model
     from django.db.migrations.executor import MigrationExecutor
-    database = data / 'epg.sqlite3'
+    from web.backups import backup_before_upgrade
     executor = MigrationExecutor(connection)
     upgrading = bool(executor.migration_plan(executor.loader.graph.leaf_nodes()))
-    if database.exists() and database.stat().st_size and upgrading:
-        import sqlite3
-        import datetime
-        backups = data / 'backups'
-        backups.mkdir(exist_ok=True)
-        backup_file = backups / ('epg-before-upgrade-' + datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f') + '.sqlite3')
-        with sqlite3.connect(database) as original, sqlite3.connect(backup_file) as backup:
-            original.backup(backup)
-        backup_file.chmod(0o600)
+    backup_file = backup_before_upgrade(data) if upgrading else None
+    if backup_file:
         print(f'Database upgrade backup: {backup_file}', flush=True)
     call_command('migrate', interactive=False)
-    with connection.cursor() as cursor:
-        cursor.execute('PRAGMA journal_mode=WAL')
+    if connection.vendor == 'sqlite':
+        with connection.cursor() as cursor:
+            cursor.execute('PRAGMA journal_mode=WAL')
+    elif connection.vendor == 'postgresql':
+        sqlite_source = data / 'epg.sqlite3'
+        if (os.getenv('EPG_AUTO_MIGRATE_SQLITE', '1') != '0'
+                and sqlite_source.exists() and sqlite_source.stat().st_size):
+            from web.datamigration import migrate_sqlite_to_postgres, target_has_data
+            if not target_has_data():
+                print('Existing SQLite data found; migrating to PostgreSQL...', flush=True)
+                counts = migrate_sqlite_to_postgres(sqlite_source)
+                print(
+                    'SQLite migration completed: '
+                    f"channels={counts['web.channel']}, "
+                    f"programmes={counts['web.epg']}, "
+                    f"accounts={counts['auth.user']}.",
+                    flush=True,
+                )
     marker = data / 'initialized-v1'
     if not marker.exists():
         from web.models import Channel

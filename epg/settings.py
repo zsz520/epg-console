@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from .database_config import build_database
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.getenv('EPG_DATA_DIR', '/data'))
 os.environ.setdefault('EPG_DOWNLOAD_DIR', str(DATA_DIR / 'download'))
@@ -13,7 +14,7 @@ MIDDLEWARE = ['web.path_middleware.PathConfigMiddleware', 'web.observability.Web
 TEMPLATES = [{'BACKEND': 'django.template.backends.django.DjangoTemplates', 'DIRS': [BASE_DIR / 'templates'], 'APP_DIRS': True, 'OPTIONS': {'context_processors': ['django.template.context_processors.request', 'django.contrib.auth.context_processors.auth', 'django.contrib.messages.context_processors.messages', 'web.categories.navigation', 'web.site_context.site_settings']}}]
 ROOT_URLCONF = 'epg.docker_urls'
 WSGI_APPLICATION = 'epg.wsgi.application'
-DATABASES = {'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': os.getenv('EPG_DATABASE_PATH', str(DATA_DIR / 'epg.sqlite3')), 'OPTIONS': {'timeout': 60}}}
+DATABASES = {'default': build_database(data_dir=DATA_DIR)}
 CACHES = {'default': {'BACKEND': 'django.core.cache.backends.dummy.DummyCache'}}
 AUTH_PASSWORD_VALIDATORS = [{'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'}, {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'}]
 LANGUAGE_CODE = 'zh-hans'

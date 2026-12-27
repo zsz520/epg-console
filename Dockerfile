@@ -9,7 +9,7 @@ RUN python -c "import pathlib, urllib.request; pathlib.Path('/usr/share/keyrings
     && printf '%s\n' 'deb [signed-by=/usr/share/keyrings/nginx-archive-keyring.asc] https://nginx.org/packages/debian/ trixie nginx' > /etc/apt/sources.list.d/nginx.list \
     && printf '%s\n' 'Package: nginx' 'Pin: origin nginx.org' 'Pin-Priority: 900' > /etc/apt/preferences.d/nginx \
     && apt-get update \
-    && apt-get install -y --no-install-recommends nginx \
+    && apt-get install -y --no-install-recommends nginx postgresql-client \
     && dpkg -s nginx | grep -q '^Version: .*~trixie' \
     && rm -rf /var/lib/apt/lists/* \
     && nginx -v

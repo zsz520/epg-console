@@ -1,4 +1,21 @@
 services:
+  postgres:
+    image: postgres:17-alpine
+    pull_policy: always
+    container_name: epg-console-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: epg
+      POSTGRES_USER: epg
+      POSTGRES_PASSWORD: "${EPG_DB_PASSWORD:-epg-console-change-me}"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U epg -d epg"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   epg-console:
     image: zsz520/epg-console:latest
     pull_policy: always
@@ -6,6 +23,17 @@ services:
     restart: unless-stopped
     init: true
     stop_grace_period: 25s
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      EPG_DB_HOST: postgres
+      EPG_DB_PORT: "5432"
+      EPG_DB_NAME: epg
+      EPG_DB_USER: epg
+      EPG_DB_PASSWORD: "${EPG_DB_PASSWORD:-epg-console-change-me}"
+      EPG_WEB_WORKERS: "${EPG_WEB_WORKERS:-4}"
+      EPG_WEB_THREADS: "${EPG_WEB_THREADS:-4}"
     ports:
       - "8000:8000"
     volumes:
@@ -17,3 +45,6 @@ networks:
     ipam:
       config:
         - subnet: "fd57:6570:6720::/64"
+
+volumes:
+  postgres-data:

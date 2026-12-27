@@ -178,7 +178,7 @@ class Channel(models.Model):
             from .channel_categories import matching
             channels = self.objects.filter(matching(sorts), ineed=1, has_epg=1)
         channels = ordered_channels(channels)
-        return [channels, channels.values_list("id")]
+        return [channels, channels.values_list("id", flat=True)]
 
     def clean(self):
         from .channel_categories import serialize
@@ -380,6 +380,10 @@ class Epg(models.Model):
     # 获取指定天数的EPG
     def get_epgs(self, channel_ids, need_program_date):
         from .runtime_config import get_config
+        channel_ids = [
+            str(value[0] if isinstance(value,(tuple,list)) and len(value)==1 else value)
+            for value in channel_ids
+        ]
         first=timezone.localdate()
         last=max(first,need_program_date)
         query=Q(program_date__gte=first,program_date__lte=last)

@@ -519,7 +519,7 @@ class LogoMappingTests(TestCase):
         })
         self.assertEqual(download.status_code, 200)
         self.assertEqual(download['Content-Type'], 'application/zip')
-        download.close()
+        self.assertTrue(download.getvalue().startswith(b'PK'))
 
     def test_channel_logo_rejects_missing_local_file(self):
         channel = self.make_channel('本地台标频道')
