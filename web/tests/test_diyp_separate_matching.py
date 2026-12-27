@@ -78,12 +78,13 @@ class DiypSeparateMatchingTests(TestCase):
             source='cctv',
         )
 
-    def add_xmltv(self, name, channel_rows, programmes, aliases=None):
+    def add_xmltv(self, name, channel_rows, programmes, aliases=None, priority=100):
         aliases = aliases or {}
         feed = XmltvFeed.objects.create(
             name=name,
             url=f'https://example.test/{uuid.uuid4().hex}.xml',
             enabled=True,
+            priority=priority,
         )
         feed.snapshot = f'{feed.pk}-{uuid.uuid4().hex}'
         feed.save(update_fields=['snapshot'])
@@ -210,6 +211,52 @@ class DiypSeparateMatchingTests(TestCase):
         result = fallback_programmes(['CCTV1'], self.day)
         self.assertIsNotNone(result)
         self.assertEqual(result['channel_name'], '中央电视台综合频道')
+
+    def test_xmltv_fallback_priority_overrides_creation_order(self):
+        older = self.add_xmltv(
+            'older',
+            [('same', '优先级频道', '')],
+            [(
+                'same',
+                f'{self.day:%Y%m%d}180000 +0800',
+                f'{self.day:%Y%m%d}190000 +0800',
+                '普通优先级节目',
+            )],
+            priority=20,
+        )
+        newer = self.add_xmltv(
+            'newer',
+            [('same', '优先级频道', '')],
+            [(
+                'same',
+                f'{self.day:%Y%m%d}180000 +0800',
+                f'{self.day:%Y%m%d}190000 +0800',
+                '高优先级节目',
+            )],
+            priority=10,
+        )
+
+        result = fallback_programmes(['优先级频道'], self.day)
+        self.assertEqual(result['feed_id'], newer.pk)
+        self.assertIn(
+            '高优先级节目',
+            [row['title'] for row in result['records']],
+        )
+
+        newer.priority = 30
+        newer.save(update_fields=['priority'])
+        result = fallback_programmes(['优先级频道'], self.day)
+        self.assertEqual(result['feed_id'], older.pk)
+        self.assertIn(
+            '普通优先级节目',
+            [row['title'] for row in result['records']],
+        )
+
+        older.priority = newer.priority = 15
+        older.save(update_fields=['priority'])
+        newer.save(update_fields=['priority'])
+        result = fallback_programmes(['优先级频道'], self.day)
+        self.assertEqual(result['feed_id'], older.pk)
 
     def test_xmltv_fallback_projects_cross_midnight_programme(self):
         yesterday = self.day - datetime.timedelta(days=1)

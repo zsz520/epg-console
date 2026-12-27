@@ -731,7 +731,7 @@ def fallback_programmes(channel_names, day, *, fuzzy=True):
     feeds = list(
         XmltvFeed.objects.filter(diyp_fallback_enabled=True)
         .exclude(snapshot='')
-        .order_by('pk')
+        .order_by('priority', 'pk')
     )
     if not feeds:
         return None

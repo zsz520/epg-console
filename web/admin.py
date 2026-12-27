@@ -297,12 +297,14 @@ class ChannelAdmin(PaginationAdminMixin, admin.ModelAdmin):
 
 @admin.register(XmltvFeed, site=console_site)
 class XmltvFeedAdmin(PaginationAdminMixin, admin.ModelAdmin):
-    list_display = ('name', 'enabled', 'diyp_fallback_enabled', 'schedule_display', 'channel_count', 'programme_count', 'last_updated', 'last_error')
+    list_display = ('name', 'priority', 'enabled', 'diyp_fallback_enabled', 'schedule_display', 'channel_count', 'programme_count', 'last_updated', 'last_error')
+    list_editable = ('priority',)
+    ordering = ('priority', 'pk')
     list_filter = ('enabled', 'diyp_fallback_enabled')
     search_fields = ('name',)
     readonly_fields = ('schedule_preview', 'channel_count', 'programme_count', 'last_updated', 'last_error')
     form = XmltvFeedForm
-    fields = ('name', 'url', 'user_agent', 'github_acceleration_enabled', 'github_accelerators', 'diyp_fallback_enabled', 'enabled', 'schedule_mode', 'schedule_times', 'schedule_interval_value', 'schedule_interval_unit',
+    fields = ('name', 'url', 'priority', 'user_agent', 'github_acceleration_enabled', 'github_accelerators', 'diyp_fallback_enabled', 'enabled', 'schedule_mode', 'schedule_times', 'schedule_interval_value', 'schedule_interval_unit',
               'schedule_preview', 'channel_count', 'programme_count', 'last_updated', 'last_error')
     actions = ('refresh_selected',)
 

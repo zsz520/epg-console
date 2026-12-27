@@ -1013,6 +1013,7 @@ def _xmltv_payload(row):
     return {
         'id': row.pk,
         'name': row.name,
+        'priority': row.priority,
         'url': _logo_view(row.url),
         'user_agent': row.user_agent,
         'github_acceleration_enabled': row.github_acceleration_enabled,
@@ -1036,6 +1037,7 @@ def _xmltv_form_data(feed, payload):
         data = {
             'name': name,
             'url': url,
+            'priority': 100,
             'user_agent': '',
             'github_acceleration_enabled': '',
             'github_accelerators': '',
@@ -1050,6 +1052,7 @@ def _xmltv_form_data(feed, payload):
         data = {
             'name': feed.name,
             'url': feed.url,
+            'priority': feed.priority,
             'user_agent': feed.user_agent or '',
             'github_acceleration_enabled': 'on' if feed.github_acceleration_enabled else '',
             'github_accelerators': feed.github_accelerators or '',
@@ -1070,6 +1073,10 @@ def _xmltv_form_data(feed, payload):
             data[key] = _require_text(
                 payload[key], key, allow_empty=key == 'user_agent', maximum=maximum
             )
+    if 'priority' in payload:
+        data['priority'] = _require_int(
+            payload['priority'], 'priority', minimum=0, maximum=9999
+        )
     for key in ('github_acceleration_enabled', 'diyp_fallback_enabled', 'enabled'):
         if key in payload:
             data[key] = 'on' if _require_bool(payload[key], key) else ''

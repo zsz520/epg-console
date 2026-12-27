@@ -252,6 +252,10 @@ class XmltvFeed(models.Model):
     SCHEDULE_MODES = [('inherit', '跟随全局 XMLTV 计划'), ('daily', '每天指定时间点'), ('interval', '每隔一段时间')]
     name = models.CharField('来源名称', max_length=80)
     url = models.URLField('XML / XML.GZ 地址', max_length=2000)
+    priority = models.PositiveIntegerField(
+        '兜底优先级', default=100,
+        help_text='数值越小越优先；相同值按创建顺序。只影响 DIYP 的 XMLTV 兜底顺序。',
+    )
     user_agent = models.CharField(
         '自定义 User-Agent', max_length=500, blank=True, default='',
         help_text='留空时使用内置浏览器 User-Agent。',
@@ -277,6 +281,7 @@ class XmltvFeed(models.Model):
     class Meta:
         verbose_name = 'XMLTV 来源'
         verbose_name_plural = 'XMLTV 来源'
+        ordering = ['priority', 'pk']
 
     def __str__(self):
         return self.name

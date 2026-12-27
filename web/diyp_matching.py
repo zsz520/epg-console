@@ -226,7 +226,7 @@ def _xmltv_catalog_logo(names, base):
     feeds = list(
         XmltvFeed.objects.filter(diyp_fallback_enabled=True)
         .exclude(snapshot='')
-        .order_by('pk')
+        .order_by('priority', 'pk')
     )
     for name in names:
         key = name_key(name)
@@ -310,7 +310,7 @@ def _xmltv_feed_order():
     return {
         pk: rank
         for rank, pk in enumerate(
-            XmltvFeed.objects.order_by('pk').values_list('pk', flat=True)
+            XmltvFeed.objects.order_by('priority', 'pk').values_list('pk', flat=True)
         )
     }
 
@@ -356,7 +356,7 @@ def _xmltv_catalog_rows():
     feeds = (
         XmltvFeed.objects.filter(diyp_fallback_enabled=True)
         .exclude(snapshot='')
-        .order_by('pk')
+        .order_by('priority', 'pk')
     )
     for feed in feeds:
         try:

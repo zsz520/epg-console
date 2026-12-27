@@ -394,6 +394,7 @@ class ManagementApiTests(TestCase):
             'action': 'create',
             'name': '接口 XMLTV',
             'url': 'https://example.test/epg.xml?token=secret',
+            'priority': 5,
             'enabled': True,
             'diyp_fallback_enabled': True,
             'schedule_mode': 'interval',
@@ -401,6 +402,8 @@ class ManagementApiTests(TestCase):
         })
         self.assertEqual(response.status_code, 200, response.content)
         feed = XmltvFeed.objects.get(name='接口 XMLTV')
+        self.assertEqual(feed.priority, 5)
+        self.assertEqual(response.json()['feed']['priority'], 5)
         self.assertEqual(feed.schedule_interval_seconds, 3600)
         self.assertNotIn('secret', response.content.decode())
 
@@ -408,12 +411,21 @@ class ManagementApiTests(TestCase):
             'action': 'update',
             'id': feed.pk,
             'name': '接口 XMLTV 更新',
+            'priority': 3,
             'enabled': False,
         })
         self.assertEqual(response.status_code, 200, response.content)
         feed.refresh_from_db()
         self.assertEqual(feed.name, '接口 XMLTV 更新')
+        self.assertEqual(feed.priority, 3)
         self.assertFalse(feed.enabled)
+
+        invalid = self.post_json('/api/ai/manage/xmltv/', {
+            'action': 'update',
+            'id': feed.pk,
+            'priority': 10000,
+        })
+        self.assertEqual(invalid.status_code, 400)
 
         with patch('web.tasks.enqueue') as enqueue:
             task = Task.objects.create(kind='xmltv', status='queued')

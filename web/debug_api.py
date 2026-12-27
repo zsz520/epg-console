@@ -988,7 +988,7 @@ def channel_programmes(request, pk):
 
 @debug_view
 def xmltv(request):
-    feeds = XmltvFeed.objects.order_by('pk')
+    feeds = XmltvFeed.objects.order_by('priority', 'pk')
     from .runtime_config import get_config
     config = get_config()
     local_options = options(config)
@@ -1002,6 +1002,7 @@ def xmltv(request):
         results.append({
             'id': feed.pk,
             'name': feed.name,
+            'priority': feed.priority,
             'url_host': host,
             'custom_user_agent': bool(feed.user_agent),
             'diyp_fallback_enabled': feed.diyp_fallback_enabled,
