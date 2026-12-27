@@ -276,19 +276,11 @@ class ConsoleSite(AdminSite):
 
     def operations(self, request):
         self.require(request, 'web.view_task')
-        from .forms import RuntimeConfigForm
-        from .runtime_config import get_config
-        config = get_config()
-        form = RuntimeConfigForm(request.POST if request.method == 'POST' else None, instance=config)
-        if request.method == 'POST':
-            self.require(request, 'web.change_runtimeconfig')
-            if form.is_valid():
-                form.save()
-                messages.success(request, '任务设置已保存，无需重启容器；超时设置对新开始的任务生效。')
-                return redirect('admin:operations')
+        if request.method != 'GET':
+            return HttpResponseNotAllowed(['GET'])
         from .git_push import config_status
         from .options import options
-        current_opts = options(config)
+        current_opts = options()
         git_push_ready,_ = config_status(current_opts)
         from .categories import ordered_names
         from .channel_categories import all_names
@@ -348,7 +340,6 @@ class ConsoleSite(AdminSite):
             'selected_task_status': task_status, 'task_kinds': task_kinds,
             'task_states': Task.STATES,
             'sources': [(key,label) for key,label in SOURCE_NAMES.items() if key != 'xmltv'],
-            'settings_form': form,
             'source_errors': source_registry()[1],
             'git_push_ready': git_push_ready,
             'override_channels': override_channels,

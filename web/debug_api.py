@@ -6,6 +6,7 @@ requires a dedicated ApiAccessKey with allow_debug enabled.
 """
 import hashlib
 import ipaddress
+import json
 import logging
 import os
 import platform
@@ -24,31 +25,35 @@ from django.utils import timezone
 from django.utils.cache import patch_vary_headers
 
 from .models import (
+    AlertEvent,
+    AlertState,
     ApiAccessKey,
     ApiRateBucket,
+    CatalogChange,
     Channel,
+    ChannelFailureDay,
+    ChangeSet,
     CrawlFailure,
+    Crawl_log,
     Epg,
+    InspectionReport,
     SourceEnvironment,
     SourceHealth,
     Task,
+    WebAccessLog,
+    XmltvFeed,
 )
 from .options import options, request_options
 
 logger = logging.getLogger(__name__)
-SAFE_CONFIG_KEYS = (
-    'debug_api_enabled', 'debug_rate_limit_per_minute',
-    'source_concurrency', 'crawl_days', 'export_days', 'recrawl_days',
-    'retries', 'retry_delay_seconds', 'fallback', 'quality_check',
-    'public_page_size', 'public_show_source', 'public_visible_categories',
-    'public_columns_desktop', 'public_columns_mobile',
-    'diyp_enabled', 'web_api_enabled', 'export_include_logos', 'export_include_descriptions',
-    'export_generator_info_url', 'export_include_placeholder', 'auto_disable_empty_channels',
-    'auto_disable_failed_channels', 'auto_disable_failure_days', 'auto_disable_failure_count',
-)
+SERVICE_NAME = 'epg-console'
+API_VERSION = 1
+BUILD_INFO_FILE = 'build-info.json'
+REVISION_PATTERN = re.compile(r'^[0-9a-fA-F]{7,64}$')
+_PROCESS_STARTED_MONO = time.monotonic()
 SENSITIVE_KEY = re.compile(
     r'(?i)(token|password|passwd|pwd|secret|authorization|cookie|'
-    r'proxy|webhook|credential|api[_-]?key|access[_-]?token)'
+    r'proxy|webhook|credential|api[_-]?key|access[_-]?token|email)'
 )
 
 
@@ -136,6 +141,10 @@ def _int_arg(request, name, default, minimum, maximum):
     return max(minimum, min(maximum, value))
 
 
+def _bad_request(message):
+    return _json({'error': message}, 400)
+
+
 def _authorize(request):
     token = request.headers.get('X-API-Key', '').strip()
     authorization = request.headers.get('Authorization', '').strip()
@@ -200,6 +209,7 @@ def debug_view(view):
                 if error == 401:
                     response['WWW-Authenticate'] = 'Bearer'
                 return _finish(response)
+            request._epg_debug_key = key
             allowed, retry = _quota(key, request, opts)
             if not allowed:
                 response = _json(
@@ -228,6 +238,88 @@ def _version():
         return path.read_text(encoding='utf-8').strip()
     except OSError:
         return 'unknown'
+
+
+def _normal_revision(value):
+    value = str(value or '').strip()
+    return value if REVISION_PATTERN.fullmatch(value) else None
+
+
+def _read_build_info(base_dir):
+    try:
+        value = json.loads(
+            (Path(base_dir) / BUILD_INFO_FILE).read_text(encoding='utf-8')
+        )
+    except (OSError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _git_revision(base_dir):
+    """Read the checkout commit without invoking external commands."""
+    dot_git = Path(base_dir) / '.git'
+    try:
+        head = (dot_git / 'HEAD').read_text(encoding='utf-8').strip()
+        if not head.startswith('ref:'):
+            return _normal_revision(head)
+        ref = head[4:].strip()
+        if not ref.startswith('refs/'):
+            return None
+        ref_path = (dot_git / ref).resolve()
+        dot_git = dot_git.resolve()
+        if dot_git not in ref_path.parents:
+            return None
+        if ref_path.is_file():
+            return _normal_revision(ref_path.read_text(encoding='utf-8'))
+        packed = dot_git / 'packed-refs'
+        for line in packed.read_text(encoding='utf-8').splitlines():
+            if line.startswith('#') or ' ' not in line:
+                continue
+            sha, name = line.split(' ', 1)
+            if name.strip() == ref:
+                return _normal_revision(sha)
+    except OSError:
+        pass
+    return None
+
+
+def _build_payload():
+    base_dir = Path(settings.BASE_DIR)
+    file_info = _read_build_info(base_dir)
+    environment_revision = _normal_revision(
+        os.getenv('EPG_BUILD_REVISION')
+    )
+    image_revision = _normal_revision(file_info.get('revision'))
+    if environment_revision:
+        revision, source = environment_revision, 'environment'
+    elif image_revision:
+        revision, source = image_revision, 'image'
+    else:
+        revision = _git_revision(base_dir)
+        source = 'git' if revision else 'unknown'
+    built_at = (
+        os.getenv('EPG_BUILD_TIME')
+        or file_info.get('built_at')
+        or ''
+    )
+    built_at = str(built_at).strip()[:64] or None
+    return {
+        'version': _version(),
+        'revision': revision,
+        'short_revision': revision[:12] if revision else None,
+        'built_at': built_at,
+        'revision_source': source,
+    }
+
+
+def _server_payload():
+    return {
+        'time': timezone.now(),
+        'timezone': timezone.get_current_timezone_name(),
+        'process_uptime_seconds': max(
+            0, int(time.monotonic() - _PROCESS_STARTED_MONO)
+        ),
+    }
 
 
 def _source_counts():
@@ -318,11 +410,16 @@ def status(request):
         age = max(0, int(time.time() - heartbeat.stat().st_mtime))
     from crawl.source_registry import registry
     sources, source_errors = registry()
+    build = _build_payload()
     return {
-        'version': _version(),
+        'service': SERVICE_NAME,
+        'api_version': API_VERSION,
+        'version': build['version'],
+        'build': {key: value for key, value in build.items() if key != 'version'},
         'python': platform.python_version(),
         'django': django.get_version(),
         'database': {'ok': True},
+        'server': _server_payload(),
         'worker': {
             'heartbeat_age_seconds': age,
             'alive': age is not None and age < 30,
@@ -330,6 +427,9 @@ def status(request):
         'counts': {
             'channels': Channel.objects.count(),
             'enabled_channels': Channel.objects.filter(ineed=1, has_epg=1).count(),
+            'missing_logos': Channel.objects.filter(
+                Q(logo__isnull=True) | Q(logo=''),
+            ).count(),
             'today_programmes': Epg.objects.filter(program_date=today).count(),
             'tasks_queued': Task.objects.filter(status='queued').count(),
             'tasks_running': Task.objects.filter(status='running').count(),
@@ -341,6 +441,188 @@ def status(request):
             'sources': len(sources),
             'source_errors': len(source_errors),
         },
+    }
+
+
+@debug_view
+def version(request):
+    build = _build_payload()
+    return {
+        'service': SERVICE_NAME,
+        'api_version': API_VERSION,
+        **build,
+        'runtime': {
+            'python': platform.python_version(),
+            'django': django.get_version(),
+        },
+        'server': _server_payload(),
+    }
+
+
+@debug_view
+def index(request):
+    build = _build_payload()
+    key = getattr(request, '_epg_debug_key', None)
+    opts = request_options(request)
+    return {
+        'service': SERVICE_NAME,
+        'api_version': API_VERSION,
+        'version': build['version'],
+        'build': {name: value for name, value in build.items() if name != 'version'},
+        'authentication': {
+            'headers': ['X-API-Key', 'Authorization'],
+            'bearer': True,
+            'query_parameter': False,
+            'snapshot_supported': False,
+            'required_scope': 'allow_debug',
+        },
+        'rate_limit': {
+            'per_minute': int(opts['debug_rate_limit_per_minute']),
+            'scope': 'key_and_ip',
+        },
+        'write_access_for_current_key': bool(
+            key is not None and getattr(key, 'allow_write', False)
+        ),
+        'debug_endpoints': [
+            {
+                'method': 'GET',
+                'path': '/api/ai/',
+                'description': '服务索引、认证要求、版本与可用接口',
+            },
+            {
+                'method': 'GET',
+                'path': '/api/ai/version/',
+                'description': '程序版本、Git 提交号、构建时间与运行环境',
+            },
+            {
+                'method': 'GET',
+                'path': '/api/ai/status/',
+                'description': '服务版本、数据库、worker 心跳与核心统计',
+            },
+            {
+                'method': 'GET',
+                'path': '/api/ai/sources/',
+                'query': ['q', 'limit', 'offset'],
+                'description': '来源清单、频道数、最近健康状态与环境摘要',
+            },
+            {
+                'method': 'GET',
+                'path': '/api/ai/sources/{source_id}/',
+                'description': '单个来源的详细健康记录和最近任务',
+            },
+            {
+                'method': 'GET',
+                'path': '/api/ai/channels/',
+                'query': ['q', 'source', 'enabled', 'limit', 'offset'],
+                'description': '按名称、来源、启用状态查询频道及当天节目数',
+            },
+            {
+                'method': 'GET',
+                'path': '/api/ai/channels/{channel_id}/',
+                'description': '单个频道配置、来源映射、节目覆盖和未解决失败',
+            },
+            {
+                'method': 'GET',
+                'path': '/api/ai/channels/{channel_id}/programmes/',
+                'query': ['date', 'limit', 'offset'],
+                'description': '按后台相同规则查看单频道某日节目',
+            },
+            {
+                'method': 'GET',
+                'path': '/api/ai/xmltv/',
+                'description': 'XMLTV 来源状态与自动更新计划',
+            },
+            {
+                'method': 'GET',
+                'path': '/api/ai/tasks/',
+                'query': ['status', 'kind', 'source', 'q', 'limit', 'offset'],
+                'description': '任务列表与状态筛选',
+            },
+            {
+                'method': 'GET',
+                'path': '/api/ai/tasks/{task_id}/',
+                'description': '任务详情与脱敏后的 details',
+            },
+            {
+                'method': 'GET',
+                'path': '/api/ai/tasks/{task_id}/log/',
+                'query': ['bytes'],
+                'description': '任务日志尾部，内容已脱敏',
+            },
+            {
+                'method': 'GET',
+                'path': '/api/ai/failures/',
+                'query': ['limit', 'offset'],
+                'description': '未解决的抓取失败项',
+            },
+            {
+                'method': 'GET',
+                'path': '/api/ai/inspections/',
+                'query': ['limit', 'offset'],
+                'description': '频道体检报告列表与问题摘要',
+            },
+            {
+                'method': 'GET',
+                'path': '/api/ai/inspections/{report_id}/',
+                'query': ['limit', 'offset'],
+                'description': '单次频道体检报告和问题明细',
+            },
+            {
+                'method': 'GET',
+                'path': '/api/ai/changes/',
+                'query': ['q', 'limit', 'offset'],
+                'description': '频道与设置修改记录',
+            },
+            {
+                'method': 'GET',
+                'path': '/api/ai/changes/{change_id}/',
+                'description': '单次修改记录及脱敏后的修改前后值',
+            },
+            {
+                'method': 'GET',
+                'path': '/api/ai/catalog-changes/',
+                'query': ['source', 'kind', 'status', 'limit', 'offset'],
+                'description': '来源目录新增、下架、改名与 ID 变化',
+            },
+            {
+                'method': 'GET',
+                'path': '/api/ai/notifications/',
+                'query': ['status', 'phase', 'limit', 'offset'],
+                'description': '异常通知状态与发送结果，不返回 Webhook 地址',
+            },
+            {
+                'method': 'GET',
+                'path': '/api/ai/logs/crawl/',
+                'query': ['level', 'q', 'limit', 'offset'],
+                'description': '脱敏后的抓取日志',
+            },
+            {
+                'method': 'GET',
+                'path': '/api/ai/logs/access/',
+                'query': ['q', 'method', 'status', 'date', 'limit', 'offset'],
+                'description': '脱敏后的网页访问日志，不返回原始 IP 和 User-Agent',
+            },
+            {
+                'method': 'GET',
+                'path': '/api/ai/config/',
+                'description': '不包含密钥的设置摘要和调度状态',
+            },
+        ],
+        'management_endpoints': [
+            {
+                'method': 'POST',
+                'path': '/api/ai/manage/logos/',
+                'description': '批量更新 1–100 个频道台标',
+                'requires_scope': 'allow_write',
+            },
+            {
+                'method': 'POST',
+                'path': '/api/ai/manage/settings/',
+                'description': '修改安全范围内的 XML 导出设置',
+                'requires_scope': 'allow_write',
+            },
+        ],
+        'server': _server_payload(),
     }
 
 
@@ -431,12 +713,181 @@ def channels(request):
                 'source': row.source,
                 'enabled': bool(row.ineed),
                 'has_epg': bool(row.has_epg),
+                'logo_configured': bool(row.logo),
                 'today_programmes': counts.get(str(row.pk), 0),
                 'latest_programme_date': row.last_program_date,
                 'last_crawl_at': row.last_crawl_dt,
             }
             for row in page
         ],
+    }
+
+
+def _channel_payload(row):
+    return {
+        'id': row.pk,
+        'name': row.name,
+        'tvg_name': row.tvg_name,
+        'tvg_id': row.tvg_id,
+        'categories': row.category_names,
+        'source': row.source,
+        'enabled': bool(row.ineed),
+        'has_epg': bool(row.has_epg),
+        'logo_configured': bool(row.logo),
+        'recrawl': bool(row.recrawl),
+        'last_program_date': row.last_program_date,
+        'last_crawl_at': row.last_crawl_dt,
+    }
+
+
+@debug_view
+def channel_detail(request, pk):
+    channel = Channel.objects.filter(pk=pk).first()
+    if channel is None:
+        raise Http404
+    try:
+        from .catalog import parse_mapping_entries
+        mapping = [
+            {
+                'source': source,
+                'identifier': redact(identifier, 500),
+            }
+            for source, identifier in parse_mapping_entries(channel.channel_id)
+        ]
+        mapping_valid = True
+    except Exception:
+        mapping = []
+        mapping_valid = False
+    dates = (
+        Epg.objects.filter(channel_id=str(channel.pk))
+        .values('program_date')
+        .annotate(count=Count('pk'))
+        .order_by('-program_date')
+    )
+    failures = (
+        CrawlFailure.objects.filter(channel=channel, resolved=False)
+        .order_by('-last_failed', '-pk')[:30]
+    )
+    failure_days = (
+        ChannelFailureDay.objects.filter(channel=channel)
+        .order_by('-day')[:30]
+    )
+    return {
+        **_channel_payload(channel),
+        'descr': redact(channel.descr, 1000),
+        'remark': redact(channel.remark, 1000),
+        'regex_configured': bool(channel.patten),
+        'mapping': mapping,
+        'mapping_valid': mapping_valid,
+        'programme_dates': [
+            {'date': row['program_date'], 'count': row['count']}
+            for row in dates[:120]
+        ],
+        'unresolved_failures': [
+            {
+                'program_date': row.program_date,
+                'reason': redact(row.reason, 700),
+                'attempts': row.attempts,
+                'auto_attempts': row.auto_attempts,
+                'next_retry': row.next_retry,
+                'last_failed': row.last_failed,
+            }
+            for row in failures
+        ],
+        'failure_days': [
+            {
+                'day': row.day,
+                'consecutive_failures': row.consecutive_failures,
+                'max_consecutive_failures': row.max_consecutive_failures,
+                'attempts': row.attempts,
+            }
+            for row in failure_days
+        ],
+    }
+
+
+@debug_view
+def channel_programmes(request, pk):
+    channel = Channel.objects.filter(pk=pk).first()
+    if channel is None:
+        raise Http404
+    raw_day = (request.GET.get('date') or '').strip()
+    if raw_day:
+        try:
+            day = datetime.date.fromisoformat(raw_day)
+        except ValueError:
+            return _bad_request('date 必须使用 YYYY-MM-DD 格式。')
+    else:
+        day = timezone.localdate()
+    limit = _int_arg(request, 'limit', 200, 1, 500)
+    offset = _int_arg(request, 'offset', 0, 0, 10000)
+    rows = Epg.get_single_epg(Epg, channel, day)
+    total = len(rows)
+    selected = rows[offset:offset + limit]
+    return {
+        'channel': _channel_payload(channel),
+        'date': day,
+        'count': total,
+        'limit': limit,
+        'offset': offset,
+        'results': [
+            {
+                'title': redact(row.get('title'), 300),
+                'description': redact(
+                    row.get('descr') or row.get('desc') or '', 2000
+                ),
+                'starttime': row.get('starttime'),
+                'endtime': row.get('endtime'),
+                'source': row.get('source'),
+                'gap_filler': bool(row.get('gap_filler')),
+                'end_missing': bool(row.get('end_missing')),
+                'end_next_day': bool(row.get('end_next_day')),
+            }
+            for row in selected
+            if isinstance(row, dict)
+        ],
+    }
+
+
+@debug_view
+def xmltv(request):
+    feeds = XmltvFeed.objects.order_by('pk')
+    from .runtime_config import get_config
+    config = get_config()
+    results = []
+    for feed in feeds:
+        from urllib.parse import urlsplit
+        try:
+            host = urlsplit(feed.url).hostname
+        except ValueError:
+            host = None
+        results.append({
+            'id': feed.pk,
+            'name': feed.name,
+            'url_host': host,
+            'enabled': feed.enabled,
+            'github_acceleration_enabled': feed.github_acceleration_enabled,
+            'github_accelerator_count': len([
+                line for line in (feed.github_accelerators or '').splitlines()
+                if line.strip()
+            ]),
+            'schedule_mode': feed.schedule_mode,
+            'schedule_times': feed.schedule_times,
+            'schedule_interval_seconds': feed.schedule_interval_seconds,
+            'schedule_next_run': feed.schedule_next_run,
+            'channel_count': feed.channel_count,
+            'programme_count': feed.programme_count,
+            'last_updated': feed.last_updated,
+            'last_error': redact(feed.last_error, 500),
+        })
+    return {
+        'global_enabled': bool(config.auto_xmltv),
+        'global_schedule_mode': config.xmltv_schedule_mode,
+        'global_schedule_times': config.xmltv_schedule_times,
+        'global_interval_seconds': config.xmltv_interval_seconds,
+        'global_on_start': bool(config.xmltv_on_start),
+        'count': len(results),
+        'results': results,
     }
 
 
@@ -557,31 +1008,311 @@ def failures(request):
     }
 
 
+def _username(user):
+    return user.get_username() if user is not None else None
+
+
+def _inspection_payload(row, include_issues=False, limit=100, offset=0):
+    issues = list(row.issues or [])
+    payload = {
+        'id': row.pk,
+        'created_at': row.created_at,
+        'user': _username(row.user),
+        'day': row.day,
+        'channel_count': row.channel_count,
+        'issue_count': len(issues),
+        'summary': _safe_value(row.summary or {}),
+    }
+    if include_issues:
+        payload.update({
+            'limit': limit,
+            'offset': offset,
+            'results': _safe_value(issues[offset:offset + limit]),
+        })
+    return payload
+
+
+@debug_view
+def inspections(request):
+    limit = _int_arg(request, 'limit', 30, 1, 100)
+    offset = _int_arg(request, 'offset', 0, 0, 10000)
+    rows = InspectionReport.objects.select_related('user')
+    total = rows.count()
+    page = rows.order_by('-pk')[offset:offset + limit]
+    return {
+        'count': total,
+        'limit': limit,
+        'offset': offset,
+        'results': [_inspection_payload(row) for row in page],
+    }
+
+
+@debug_view
+def inspection_detail(request, pk):
+    row = InspectionReport.objects.select_related('user').filter(pk=pk).first()
+    if row is None:
+        raise Http404
+    limit = _int_arg(request, 'limit', 100, 1, 500)
+    offset = _int_arg(request, 'offset', 0, 0, 10000)
+    return _inspection_payload(
+        row, include_issues=True, limit=limit, offset=offset,
+    )
+
+
+def _change_payload(row, include_entries=False):
+    entries = list(row.entries or [])
+    payload = {
+        'id': row.pk,
+        'created_at': row.created_at,
+        'title': redact(row.title, 300),
+        'user': _username(row.user),
+        'undone_at': row.undone_at,
+        'undone_by': _username(row.undone_by),
+        'entry_count': len(entries),
+        'models': sorted({
+            str(entry.get('model'))
+            for entry in entries
+            if isinstance(entry, dict)
+        }),
+    }
+    if include_entries:
+        payload['entries'] = _safe_value(entries[:100])
+    return payload
+
+
+@debug_view
+def changes(request):
+    limit = _int_arg(request, 'limit', 30, 1, 100)
+    offset = _int_arg(request, 'offset', 0, 0, 10000)
+    rows = ChangeSet.objects.select_related('user', 'undone_by')
+    query = (request.GET.get('q') or '').strip()
+    if query:
+        rows = rows.filter(
+            Q(title__icontains=query)
+            | Q(user__username__icontains=query)
+        )
+    total = rows.count()
+    page = rows.order_by('-pk')[offset:offset + limit]
+    return {
+        'count': total,
+        'limit': limit,
+        'offset': offset,
+        'results': [_change_payload(row) for row in page],
+    }
+
+
+@debug_view
+def change_detail(request, pk):
+    row = (
+        ChangeSet.objects.select_related('user', 'undone_by')
+        .filter(pk=pk)
+        .first()
+    )
+    if row is None:
+        raise Http404
+    return _change_payload(row, include_entries=True)
+
+
+@debug_view
+def catalog_changes(request):
+    limit = _int_arg(request, 'limit', 50, 1, 100)
+    offset = _int_arg(request, 'offset', 0, 0, 10000)
+    rows = CatalogChange.objects.select_related('handled_by')
+    source = (request.GET.get('source') or '').strip()
+    kind = (request.GET.get('kind') or '').strip()
+    status = (request.GET.get('status') or '').strip()
+    if source:
+        rows = rows.filter(source=source)
+    if kind:
+        rows = rows.filter(kind=kind)
+    if status:
+        rows = rows.filter(status=status)
+    total = rows.count()
+    page = rows.order_by('-pk')[offset:offset + limit]
+    return {
+        'count': total,
+        'limit': limit,
+        'offset': offset,
+        'results': [
+            {
+                'id': row.pk,
+                'created_at': row.created_at,
+                'source': row.source,
+                'kind': row.kind,
+                'kind_label': row.get_kind_display(),
+                'old_id': redact(row.old_id, 500),
+                'new_id': redact(row.new_id, 500),
+                'old_name': redact(row.old_name, 300),
+                'new_name': redact(row.new_name, 300),
+                'status': row.status,
+                'status_label': row.get_status_display(),
+                'handled_at': row.handled_at,
+                'handled_by': _username(row.handled_by),
+            }
+            for row in page
+        ],
+    }
+
+
+@debug_view
+def notifications(request):
+    limit = _int_arg(request, 'limit', 50, 1, 100)
+    offset = _int_arg(request, 'offset', 0, 0, 10000)
+    rows = AlertEvent.objects.select_related('state')
+    status = (request.GET.get('status') or '').strip()
+    phase = (request.GET.get('phase') or '').strip()
+    if status:
+        rows = rows.filter(status=status)
+    if phase:
+        rows = rows.filter(phase=phase)
+    total = rows.count()
+    page = rows.order_by('-pk')[offset:offset + limit]
+    from .options import options
+    opts = options()
+    states = AlertState.objects.order_by('-updated_at')
+    return {
+        'enabled': bool(opts['notification_enabled']),
+        'webhook_configured': bool(opts['notification_webhook_url']),
+        'count': total,
+        'limit': limit,
+        'offset': offset,
+        'active_states': [
+            {
+                'key': row.key,
+                'message': redact(row.message, 700),
+                'cycle': row.cycle,
+                'last_event_at': row.last_event_at,
+                'updated_at': row.updated_at,
+            }
+            for row in states.filter(active=True)[:100]
+        ],
+        'results': [
+            {
+                'id': row.pk,
+                'state_key': row.state.key,
+                'phase': row.phase,
+                'message': redact(row.message, 700),
+                'status': row.status,
+                'attempts': row.attempts,
+                'created_at': row.created_at,
+                'next_attempt': row.next_attempt,
+                'delivered_at': row.delivered_at,
+                'error': redact(row.error, 300),
+            }
+            for row in page
+        ],
+    }
+
+
+@debug_view
+def crawl_logs(request):
+    limit = _int_arg(request, 'limit', 100, 1, 200)
+    offset = _int_arg(request, 'offset', 0, 0, 10000)
+    rows = Crawl_log.objects.all()
+    level = (request.GET.get('level') or '').strip()
+    query = (request.GET.get('q') or '').strip()
+    if level in ('1', '2'):
+        rows = rows.filter(level=int(level))
+    if query:
+        rows = rows.filter(msg__icontains=query)
+    total = rows.count()
+    page = rows.order_by('-pk')[offset:offset + limit]
+    return {
+        'count': total,
+        'limit': limit,
+        'offset': offset,
+        'results': [
+            {
+                'id': row.pk,
+                'time': row.dt,
+                'level': row.level,
+                'level_label': row.get_level_display(),
+                'message': redact(row.msg, 1000),
+            }
+            for row in page
+        ],
+    }
+
+
+@debug_view
+def access_logs(request):
+    limit = _int_arg(request, 'limit', 100, 1, 200)
+    offset = _int_arg(request, 'offset', 0, 0, 10000)
+    rows = WebAccessLog.objects.all()
+    query = (request.GET.get('q') or '').strip()
+    method = (request.GET.get('method') or '').strip().upper()
+    status = (request.GET.get('status') or '').strip()
+    raw_day = (request.GET.get('date') or '').strip()
+    if query:
+        rows = rows.filter(
+            Q(path__icontains=query) | Q(username__icontains=query)
+        )
+    if method:
+        rows = rows.filter(method=method)
+    if status in ('2', '3', '4', '5'):
+        start = int(status) * 100
+        rows = rows.filter(status__gte=start, status__lt=start + 100)
+    if raw_day:
+        try:
+            day = datetime.date.fromisoformat(raw_day)
+        except ValueError:
+            return _bad_request('date 必须使用 YYYY-MM-DD 格式。')
+        rows = rows.filter(created_at__date=day)
+    total = rows.count()
+    page = rows.order_by('-pk')[offset:offset + limit]
+    return {
+        'count': total,
+        'limit': limit,
+        'offset': offset,
+        'results': [
+            {
+                'id': row.pk,
+                'time': row.created_at,
+                'method': row.method,
+                'path': redact(row.path, 500),
+                'status': row.status,
+                'duration_ms': row.duration_ms,
+                'username': redact(row.username, 150),
+                'source_ip_present': bool(row.ip),
+            }
+            for row in page
+        ],
+    }
+
+
 @debug_view
 def config(request):
-    opts = options()
-    config_obj = None
     from .runtime_config import get_config
     config_obj = get_config()
+    opts = options(config_obj)
     from .scheduling import summaries
     safe_options = {
         key: _safe_value(opts.get(key))
-        for key in SAFE_CONFIG_KEYS
+        for key in sorted(opts)
+        if not SENSITIVE_KEY.search(key)
     }
     return {
         'options': safe_options,
         'runtime': {
             'auto_crawl': config_obj.auto_crawl,
+            'crawl_on_start': config_obj.crawl_on_start,
             'epg_schedule_mode': config_obj.epg_schedule_mode,
+            'epg_schedule_times': config_obj.epg_schedule_times,
             'interval_seconds': config_obj.interval_seconds,
             'auto_catalog': config_obj.auto_catalog,
+            'catalog_on_start': config_obj.catalog_on_start,
             'catalog_schedule_mode': config_obj.catalog_schedule_mode,
+            'catalog_schedule_times': config_obj.catalog_schedule_times,
             'catalog_interval_seconds': config_obj.catalog_interval_seconds,
             'auto_xmltv': config_obj.auto_xmltv,
+            'xmltv_on_start': config_obj.xmltv_on_start,
             'xmltv_schedule_mode': config_obj.xmltv_schedule_mode,
+            'xmltv_schedule_times': config_obj.xmltv_schedule_times,
             'xmltv_interval_seconds': config_obj.xmltv_interval_seconds,
             'task_timeout_seconds': config_obj.task_timeout_seconds,
             'source_timeout_seconds': config_obj.source_timeout_seconds,
+            'split_midnight': config_obj.split_midnight,
+            'fill_programme_gaps': config_obj.fill_programme_gaps,
             'last_daily_full_refresh': config_obj.last_daily_full_refresh,
         },
         'schedules': [

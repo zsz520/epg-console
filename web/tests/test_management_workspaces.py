@@ -641,3 +641,38 @@ class ManagementPageTests(TestCase):
         client=Client(enforce_csrf_checks=True);client.force_login(user)
         for path in ('channel-inspection','changes/1','catalog-changes','notifications'):
             self.assertEqual(client.post('/admin/'+path+'/',{}).status_code,403)
+
+    def test_operations_does_not_duplicate_runtime_settings_form(self):
+        user = get_user_model().objects.create_superuser(
+            'operations-settings-admin', password='test',
+        )
+        config = get_config()
+        config.auto_crawl = True
+        config.save()
+        self.client.force_login(user)
+        settings = self.client.get('/admin/settings/')
+        self.assertEqual(settings.status_code, 200)
+        settings_html = settings.content.decode()
+        from django import forms
+        toggle_names = [
+            name for name, field in settings.context['settings_form'].fields.items()
+            if isinstance(field, forms.BooleanField)
+        ]
+        self.assertIn('auto_crawl', toggle_names)
+        for name in toggle_names:
+            self.assertEqual(
+                settings_html.count(f'name="{name}"'),
+                1,
+                name,
+            )
+        page = self.client.get('/admin/operations/')
+        self.assertEqual(page.status_code, 200)
+        for name in toggle_names:
+            self.assertNotContains(page, f'name="{name}"')
+        self.assertNotContains(page, 'name="task_timeout_seconds"')
+        self.assertEqual(
+            self.client.post('/admin/operations/', {'auto_crawl': ''}).status_code,
+            405,
+        )
+        config.refresh_from_db()
+        self.assertTrue(config.auto_crawl)

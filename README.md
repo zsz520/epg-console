@@ -90,15 +90,29 @@ Webhook 接收下面的通用 JSON 格式，HTTP 2xx 视为接收成功，不跟
 
 可用 GET 接口：
 
-- `/api/ai/status/`：版本、Python/Django、数据库、worker 心跳和频道/节目/任务统计
+- `/api/ai/`：服务索引，返回认证方式、构建信息、可用接口及当前密钥写入权限
+- `/api/ai/version/`：程序版本、Git 提交号、短提交号、镜像构建时间和 Python/Django 版本
+- `/api/ai/status/`：版本与构建信息、服务器时间、数据库、worker 心跳和频道/节目/任务统计
 - `/api/ai/sources/`：已注册来源、频道数、日期能力、最近健康状态和环境配置摘要
 - `/api/ai/sources/<来源ID>/`：单个来源的详细健康记录和最近任务
 - `/api/ai/channels/`：按名称、来源、启用状态查询频道及当天节目数
+- `/api/ai/channels/<频道ID>/`：频道配置、来源映射、节目日期覆盖和未解决失败
+- `/api/ai/channels/<频道ID>/programmes/?date=YYYY-MM-DD`：按后台相同规则查看单频道某日节目
+- `/api/ai/xmltv/`：XMLTV 来源状态、全局计划和各来源独立计划
 - `/api/ai/tasks/`、`/api/ai/tasks/<ID>/`、`/api/ai/tasks/<ID>/log/`：任务列表、脱敏详情和日志尾部
 - `/api/ai/failures/`：未解决抓取失败项
-- `/api/ai/config/`：不包含密钥的安全设置摘要
+- `/api/ai/inspections/`、`/api/ai/inspections/<报告ID>/`：频道体检报告和问题明细
+- `/api/ai/changes/`、`/api/ai/changes/<记录ID>/`：配置修改记录及脱敏后的前后值
+- `/api/ai/catalog-changes/`：来源目录新增、下架、改名和 ID 变化
+- `/api/ai/notifications/`：异常通知状态和发送记录，不返回 Webhook 地址
+- `/api/ai/logs/crawl/`、`/api/ai/logs/access/`：脱敏后的抓取日志与网页访问日志
+- `/api/ai/config/`：不包含密钥的设置摘要、运行参数和调度状态
+
+容器构建时会通过 `APP_REVISION` 参数写入 Git 提交号与 UTC 构建时间；源码直接运行且没有构建信息文件时，会回退读取当前 `.git` 中的 HEAD，无法获取时显示 `unknown`。`/api/ai/status/` 中也包含相同的 `build.revision`、`build.short_revision`、`build.built_at` 和 `build.revision_source` 字段。
 
 所有响应都带 `Cache-Control: private, no-store`，不返回代理地址、环境变量值、Token、密码、Webhook 地址、原始任务参数或任意 URL 抓取结果；日志会脱敏，错误只返回通用说明。
+
+自动抓取等运行时开关统一在“设置中心”修改；“任务中心”只负责任务提交、筛选和查看，不再重复提供设置表单。
 
 需要让 AI 或自动化流程写入时，在“接口访问密钥”中单独勾选**“允许管理写入 API”**（默认关闭，不自动获得调试读取权限）。管理接口同样只接受 `X-API-Key` 或 `Authorization: Bearer` 请求头，并按密钥与 IP 限流：
 

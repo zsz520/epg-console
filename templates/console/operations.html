@@ -3,10 +3,9 @@
   <div><h1>任务中心</h1><p>查看和筛选任务记录，点击任务名称查看进度、来源结果和运行日志。</p></div>
   {% if perms.web.view_runtimeconfig %}<div class="workspace-toolbar settings-links"><a href="{% url 'admin:settings-center' %}">设置中心</a><a href="{% url 'admin:maintenance' %}">失败补抓与备份</a></div>{% endif %}
 </section>
-{% if source_errors or settings_form.errors %}
+{% if source_errors %}
 <section class="panel">
   {% if source_errors %}<h2>未加载的来源</h2><ul>{% for error in source_errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}
-  {{ settings_form.non_field_errors }}{% for field in settings_form %}{{ field.errors }}{% endfor %}
 </section>
 {% endif %}
 {% if allowed_tasks %}
