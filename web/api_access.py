@@ -7,7 +7,7 @@ from datetime import timedelta
 from django.core import signing
 from django.db import DatabaseError
 from django.db.models import F, Q
-from django.http import JsonResponse, HttpResponseRedirect
+from django.http import JsonResponse
 from django.utils import timezone
 from django.utils.cache import patch_vary_headers
 from .models import ApiAccessKey, ApiRateBucket
@@ -64,8 +64,7 @@ def authorized_key(request, scope):
             pass
     if not isinstance(digest, str):
         return None
-    row = ApiAccessKey.objects.filter(digest=digest, enabled=True, **{
-        'allow_diyp' if scope == 'diyp' else 'allow_web': True}).first()
+    row = ApiAccessKey.objects.filter(digest=digest, enabled=True, allow_diyp=True).first()
     if row:
         request._epg_issue_credential = bool(provided)
         now = timezone.now()
@@ -90,16 +89,15 @@ class ApiAccessMiddleware:
                                     max_age=86400, httponly=True, secure=request.is_secure(), samesite='Lax')
         return response
 
-    def process_view(self, request, view_func, view_args, view_kwargs):
-        from . import views, public_channels
-        scope = ('diyp' if view_func == views.diyp else
-                 'web' if view_func in (views.web_single_channel_epg, public_channels.detail) else None)
-        if scope is None:
+    def process_view(self, request, view_func, _view_args, _view_kwargs):
+        from . import views
+        if view_func != views.diyp:
             return
+        scope = 'diyp'
         request._epg_api_scope = scope
         opts = request_options(request)
-        if not opts['diyp_enabled' if scope == 'diyp' else 'web_api_enabled']:
-            return reply({'error': ('DIYP' if scope == 'diyp' else 'Web API（网页节目详情）') + ' 接口已由管理员关闭。'}, status=403)
+        if not opts['diyp_enabled']:
+            return reply({'error': 'DIYP 已由管理员关闭。'}, status=403)
         try:
             if opts[f'{scope}_rate_limit_enabled']:
                 allowed, retry = quota(scope, request.META.get('REMOTE_ADDR', ''), opts[f'{scope}_rate_limit_per_minute'])
@@ -110,16 +108,7 @@ class ApiAccessMiddleware:
             if opts[f'{scope}_key_required']:
                 key = authorized_key(request, scope)
                 if key is None:
-                    if view_func == public_channels.detail:
-                        from django.shortcuts import render
-                        return render(request, 'public/access_required.html', {
-                            'access_params':[(key,value) for key,value in request.GET.items() if key in ('date','group')],
-                        }, status=401)
                     return reply({'error': '需要有效的接口密钥。请使用 X-API-Key、Authorization: Bearer 或 key 参数。'}, status=401)
                 request._epg_access_key = key
-                if request.GET.get('key') and view_func == public_channels.detail:
-                    params = request.GET.copy()
-                    params.pop('key', None)
-                    return HttpResponseRedirect(request.path + ('?' + params.urlencode() if params else ''))
         except DatabaseError:
             return reply({'error': '访问控制暂不可用，请稍后重试。'}, status=503)

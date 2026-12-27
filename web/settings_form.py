@@ -1,6 +1,6 @@
 from django import forms
 from .forms import RuntimeConfigForm
-from .options import options
+from .options import REMOVED_OPTIONS, options
 from .models import Channel
 
 CUSTOM_OPTIONS={'preview_past_days','preview_future_days','backup_time','cleanup_time','failure_retry_batch_size',
@@ -8,7 +8,6 @@ CUSTOM_OPTIONS={'preview_past_days','preview_future_days','backup_time','cleanup
                 'export_display_name','public_show_logos',
                 'public_show_empty_categories','task_poll_seconds'}
 ACCESS_OPTIONS={'diyp_rate_limit_enabled','diyp_rate_limit_per_minute','diyp_key_required',
-                'web_rate_limit_enabled','web_rate_limit_per_minute','web_key_required',
                 'debug_api_enabled','debug_rate_limit_per_minute',
                 'public_stale_hours','public_coverage_gap_minutes','auto_disable_empty_channels'}
 PUBLIC_CONTENT_OPTIONS={'public_show_notice','public_notice_title','public_notice_text',
@@ -18,6 +17,9 @@ PUBLIC_CONTENT_OPTIONS={'public_show_notice','public_notice_title','public_notic
 
 # key, label, min/max or text marker, section
 SPECS=[
+ ('epg_prefix','节目接口与 XML 访问路径','prefix',40,'访问路径'),
+ ('web_prefix','前台页面访问路径','prefix',40,'访问路径'),
+ ('admin_prefix','管理后台访问路径','prefix',40,'访问路径'),
  ('source_concurrency','同时抓取的来源数',1,8,'抓取并发'),
  ('category_navigation_order','分组显示顺序','ordered_categories',10000,'分组导航'),
  ('public_visible_categories','向访客显示的分组','visible_categories',None,'分组导航'),
@@ -36,9 +38,6 @@ SPECS=[
  ('diyp_rate_limit_enabled','启用 DIYP 按 IP 限流','bool',None,'接口访问控制'),
  ('diyp_rate_limit_per_minute','DIYP 每个 IP 每分钟最大请求数',1,100000,'接口访问控制'),
  ('diyp_key_required','DIYP 必须使用访问密钥','bool',None,'接口访问控制'),
- ('web_rate_limit_enabled','启用 Web API 按 IP 限流','bool',None,'接口访问控制'),
- ('web_rate_limit_per_minute','Web API 每个 IP 每分钟最大请求数',1,100000,'接口访问控制'),
- ('web_key_required','Web API 与频道详情必须使用访问密钥','bool',None,'接口访问控制'),
  ('debug_api_enabled','启用 AI 调试 API','bool',None,'接口访问控制'),
  ('debug_rate_limit_per_minute','AI 调试 API 每密钥每分钟最大请求数',1,100000,'接口访问控制'),
  ('public_stale_hours','首页多久未成功抓取视为过期（小时）',1,8760,'网页与后台'),
@@ -64,7 +63,6 @@ SPECS=[
  ('diyp_normalize_replacements','文字替换规则（每行一条）','lines',10000,'DIYP 名称清理'),
  ('diyp_normalize_format_tags','清理方括号、码率及分辨率标记','bool',None,'DIYP 名称清理'),
  ('diyp_normalize_cctv','启用 CCTV 特殊名称整理','bool',None,'DIYP 名称清理'),
- ('web_api_enabled','启用 Web API（网页节目详情）','bool',None,'接口访问控制'),
  ('catalog_bootstrap_new_sources','新来源首次自动抓取目录','bool',None,'频道列表自动抓取'),
  ('catalog_retry_failed_on_restart','重启后重试首次目录抓取失败的来源','bool',None,'频道列表自动抓取'),
  ('catalog_refresh_on_restart','每次重启刷新频道目录','bool',None,'频道列表自动抓取'),
@@ -228,6 +226,8 @@ class SettingsForm(RuntimeConfigForm):
             if kind=='categories': groups.update(self.opts[key])
         for key,label,kind,maximum,_ in SPECS:
             if kind=='bool': field=forms.BooleanField(label=label,required=False)
+            elif kind=='prefix': field=forms.CharField(label=label,required=False,max_length=maximum,strip=True,
+                widget=forms.TextInput(attrs={'autocomplete':'off','spellcheck':'false','placeholder':'仅填写路径名称'}))
             elif kind=='time': field=forms.TimeField(label=label,required=False,input_formats=['%H:%M'],widget=forms.TimeInput(format='%H:%M',attrs={'type':'time','step':60}))
             elif kind=='display_name': field=forms.ChoiceField(label=label,required=False,choices=[('tvg_name','匹配用的 tvg-name'),('name','频道显示名称')])
             elif kind=='channel': field=forms.CharField(label=label,required=False,max_length=maximum,widget=DefaultChannelInput())
@@ -282,6 +282,9 @@ class SettingsForm(RuntimeConfigForm):
                 field.initial = [value for value, _ in public_choices]
             self.fields[key]=field
         self.fields['public_visible_categories'].help_text = '默认全部显示。可搜索并勾选访客可见的分组，全部取消则访客不显示任何频道；全选恢复默认，并自动开放以后新增的分组。选择部分后，新分组默认隐藏。多分组频道匹配任一已选分组即可显示，隐藏标签不展示。当前已登录的有效后台管理员不受限制。仅影响网页，不改变 DIYP 或 XMLTV 导出。'
+        self.fields['epg_prefix'].help_text='DIYP 与 XML 下载的统一路径前缀，默认 epg，即 /epg/。只填写路径名称；保存后立即切换，旧路径不再保留。'
+        self.fields['web_prefix'].help_text='前台频道目录和详情页的路径前缀，默认 web，即 /web/。只填写路径名称；根路径保持空白。'
+        self.fields['admin_prefix'].help_text='管理后台的路径前缀，默认 admin，即 /admin/。只填写路径名称；修改后请使用新地址重新登录或继续访问。'
         for key in ('public_columns_desktop','public_columns_mobile'):
             self.fields[key].help_text='勾选显示列并用上移／下移调整顺序；频道名称必须保留。手机端适用于宽度不超过 767 像素的页面。只影响前台表格。'
         self.fields['notification_webhook_url'].help_text='通过 HTTP POST 发送 JSON。开启通知时需配置地址，输入新地址后保存即可替换。'
@@ -308,9 +311,9 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['auto_disable_failed_channels'].help_text='默认关闭，与“连续 5 天无节目”规则相互独立。开启后按北京时间自然日记录普通节目抓取和失败补抓：同一轮任务中某频道所有目标日期均失败记 1 次失败，任一日成功则清零当天连续失败次数。连续达到设定天数且每天至少达到设定次数时，自动将“是否有节目表”设为否；手动重新启用、修改来源映射或开启本开关会清空证据。预览、单频道测试和指定日期覆盖重抓不计入。'
         self.fields['auto_disable_failure_days'].help_text='默认 3 天；必须连续自然日，缺一天即重新计数。'
         self.fields['auto_disable_failure_count'].help_text='默认 3 次；按频道每轮完整抓取结果计数，同一轮多个日期都失败只算一次。'
-        for prefix in ('diyp','web'):
+        for prefix in ('diyp',):
             self.fields[prefix+'_rate_limit_enabled'].help_text='按直接连接 IP 计数，同一接口跨进程共享；超过限制返回 429 和 Retry-After。反向代理后的用户可能共享同一 IP，不信任客户端转发头。'
-            self.fields[prefix+'_key_required'].help_text='在侧栏“接口访问密钥”创建密钥，可分别授权 DIYP / Web API。支持 X-API-Key、Bearer 或 key 参数。网页详情首次用 key 打开后，签名 Cookie 有效 24 小时；停用或重置密钥立即失效。'
+            self.fields[prefix+'_key_required'].help_text='在侧栏“接口访问密钥”创建并启用允许 DIYP 的密钥。支持 X-API-Key、Authorization: Bearer 或 key 参数；停用或重置密钥立即失效。'
         self.fields['debug_api_enabled'].help_text='只读诊断接口。必须使用勾选“允许 AI 调试 API”的访问密钥，并通过 X-API-Key 或 Authorization: Bearer 请求；不接受 URL 参数密钥。不返回代理、Token、环境变量值、Webhook 地址或原始日志。'
         self.fields['debug_rate_limit_per_minute'].help_text='按访问密钥与直接连接 IP 共同计数；超过限制返回 429 和 Retry-After。'
         self.fields['public_coverage_gap_minutes'].help_text='筛选“全天覆盖不完整”时使用；按已保存的真实节目区间检查，不使用“精彩继续”补全掩盖缺口。'
@@ -337,11 +340,11 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['public_show_notice'].help_text='开启且公告内容非空时，在首页和频道详情页顶部显示。'
         for key in ('public_notice_text','public_footer_text','public_empty_text','public_detail_note'):
             self.fields[key].help_text='支持多行纯文字，自动换行；HTML 按文字显示。留空不显示此说明。'
-        self.fields['public_show_admin_link'].help_text='仅隐藏前台入口，仍可直接访问 /admin/ 登录后台。'
+        self.fields['public_show_admin_link'].help_text='仅控制前台是否显示后台入口；直接访问当前管理后台路径不受影响。'
         self.fields['public_admin_link_label'].help_text='留空使用“后台管理”。'
         self.fields['public_search_button'].help_text='留空使用“搜索频道”。'
         self.fields['diyp_default_channel'].help_text='可选择已有频道，或填写 tvg-name / tvg-id；缺少 ch 时使用，默认 CCTV1。缺少 date 时使用北京时间当天，不会触发远程抓取。'
-        self.fields['diyp_enabled'].help_text='关闭后 /epg/ 对所有访问者返回 403，隐藏首页接口地址；保存立即生效，不影响 XML 下载或后台抓取。'
+        self.fields['diyp_enabled'].help_text='关闭后节目接口对所有访问者返回 403，隐藏首页接口地址；保存立即生效，不影响 XML 下载或后台抓取。'
         self.fields['access_log_enabled'].help_text='默认开启。记录路径、状态码、响应耗时、直接连接 IP 和登录身份；不记录查询参数、POST 内容或 Cookie，不信任客户端自行填写的转发 IP。静态文件、台标、健康探测和日志查看页不记录。'
         self.fields['access_log_retention_days'].help_text='写入访问日志时定期清理过期记录；不影响抓取日志。'
         self.fields['access_log_max_rows'].help_text='定期清理超过条数上限的旧记录；高流量时可关闭日志记录。'
@@ -351,12 +354,11 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['diyp_fuzzy_enabled'].help_text='默认开启。精确匹配、频道正则和清理后精确匹配均未命中时，节目单按“数据库频道名以查询名开头（较短优先）→查询名包含数据库频道名（较长优先）”匹配；台标映射、台标库和 XMLTV 台标目录按双向包含匹配。关闭后只接受精确、正则及清理后的精确名称。'
         self.fields['diyp_xmltv_fallback'].help_text='默认开启。本地频道没有可用节目时，按来源创建顺序查询启用了“用于 DIYP 兜底”的 XMLTV 保留库与当前快照。关闭后 DIYP 只读取本地频道节目。'
         self.fields['diyp_default_logo_enabled'].help_text='默认关闭。开启后，DIYP 在映射、频道台标、XMLTV 台标和模糊匹配都没有结果时返回台标管理中配置的默认台标；留空仍不返回。'
-        self.fields['diyp_normalize_enabled'].help_text='只用于 DIYP 在精确匹配和频道正则均未命中后的查找；不修改数据库名称、来源 ID、网页搜索、Web API 或 XML。关闭后，下方名称清理规则不执行。'
+        self.fields['diyp_normalize_enabled'].help_text='只用于 DIYP 在精确匹配和频道正则均未命中后的查找；不修改数据库名称、来源 ID、前台搜索、频道详情或 XML。关闭后，下方名称清理规则不执行。'
         self.fields['diyp_normalize_remove_terms'].help_text='按普通文字匹配，忽略大小写，较长词优先；不是正则。例如每行填写“高清”“HD”“频道”。清空表示不移除任何词。'
         self.fields['diyp_normalize_replacements'].help_text='普通文字按行顺序替换，忽略大小写，例如 BTV=>北京、央视综合=>CCTV1。右侧留空表示删除；反斜杠按普通文字处理。清空表示不替换。'
         self.fields['diyp_normalize_format_tags'].help_text='清理 [...]、1080P、720、8M、50FPS 等旧版格式标记；需要保留这些文字时关闭。'
         self.fields['diyp_normalize_cctv'].help_text='沿用旧逻辑：CCTV01 去前导零，部分 CCTV 名称去附加 4K 或非数字前缀；CCTV4K、CCTV5+ 保留。'
-        self.fields['web_api_enabled'].help_text='关闭后 /api/web/ 对所有访问者返回 403，首页频道不再提供节目详情链接；不影响后台节目预览、DIYP 或 XML 下载。'
         self.fields['public_show_channel_count'].help_text='后台已配置的频道总数，包含停用频道；不随前台分类或搜索变化。'
         self.fields['public_page_size'].help_text='默认每页 100 个，减少大量频道时的页面加载；分页保留分类、搜索和后台排序。0 表示不分页。'
         self.fields['public_show_logos'].help_text='关闭后首页不加载外部台标图片，适合网络较慢时使用；不影响频道配置和 XML 导出。'
@@ -377,7 +379,7 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['cleanup_time'].help_text='留空沿用每隔 24 小时清理；填写后按北京时间每日定时，需要开启自动清理。'
         self.fields['task_poll_seconds'].help_text='默认 2 秒；仅控制任务详情页面刷新频率，不改变后台调度和抓取频率。切换到其他标签页时暂停刷新。'
         self.fields['public_show_enabled_count'].help_text='当前前台已启用、可展示的频道数，不随分类或搜索变化。'
-        self.fields['all_filename'].help_text='默认 all.xml；同时生成同名 .gz 文件。保存后自动提交 XML 生成任务，首页下载地址随之更新；/epg/all.xml 和 /epg/all.xml.gz 仍可使用。'
+        self.fields['all_filename'].help_text='默认 all.xml；同时生成同名 .gz 文件。保存后自动提交 XML 生成任务，首页下载地址随之更新。'
         self.fields['split_midnight'].help_text='所有来源统一处理；次日 00:00 至首档开始使用前一日末档名称，避免重叠。缺失时段以“精彩继续”补齐，日尾 23:59:59。原始数据保留。'
         self.fields['auto_retry_failures'].help_text='只补抓今天及配置抓取范围内的失败频道/日期；不抓过去日期，不改变来源 ID 顺序。正常整批抓取仍独立执行。保存后对新到期项生效。'
         self.fields['failure_retry_rounds'].help_text='补抓轮数不含原始整批抓取；每轮内部仍使用单来源尝试次数。成功后自动清除失败状态。'
@@ -409,7 +411,7 @@ class SettingsForm(RuntimeConfigForm):
             data['fill_programme_gaps']=self.instance.fill_programme_gaps
         for key,_,kind,_,_ in SPECS:
             new_option=key.startswith('catalog_')
-            preserve_new=(new_option and not modern) or (key.startswith('public_') and not public_modern) or (key in CUSTOM_OPTIONS and self.data.get('_settings_version') not in ('4','5','6','7','8')) or (key in ('diyp_enabled','web_api_enabled') and self.data.get('_settings_version') not in ('5','6','7','8')) or (key=='diyp_regex_enabled' and self.data.get('_settings_version') not in ('6','7','8')) or (key=='diyp_fuzzy_enabled' and self.data.get('_diyp_fuzzy_version')!='1') or (key=='diyp_xmltv_fallback' and self.data.get('_diyp_fallback_version')!='1') or (key=='xmltv_retain_days' and self.data.get('_xmltv_retention_version')!='1') or (key.startswith('diyp_normalize_') and self.data.get('_settings_version') not in ('7','8')) or (key in ('access_log_enabled','diyp_pretty_json','diyp_info_url') and self.data.get('_settings_version')!='8')
+            preserve_new=(new_option and not modern) or (key.startswith('public_') and not public_modern) or (key in CUSTOM_OPTIONS and self.data.get('_settings_version') not in ('4','5','6','7','8')) or (key=='diyp_enabled' and self.data.get('_settings_version') not in ('5','6','7','8')) or (key=='diyp_regex_enabled' and self.data.get('_settings_version') not in ('6','7','8')) or (key=='diyp_fuzzy_enabled' and self.data.get('_diyp_fuzzy_version')!='1') or (key=='diyp_xmltv_fallback' and self.data.get('_diyp_fallback_version')!='1') or (key=='xmltv_retain_days' and self.data.get('_xmltv_retention_version')!='1') or (key.startswith('diyp_normalize_') and self.data.get('_settings_version') not in ('7','8')) or (key in ('access_log_enabled','diyp_pretty_json','diyp_info_url') and self.data.get('_settings_version')!='8')
             preserve_new = preserve_new or (key in ACCESS_OPTIONS and key not in self.data and self.data.get('_access_settings_version') != '1')
             preserve_new = preserve_new or (key in PUBLIC_CONTENT_OPTIONS and self.data.get('_public_content_version') != '1')
             preserve_new = preserve_new or (key == 'public_show_source' and self.data.get('_public_source_version') != '1')
@@ -447,6 +449,19 @@ class SettingsForm(RuntimeConfigForm):
             except (ValueError,TypeError):self.add_error('backup_time','备份小时应为 0 至 23。')
         for key in ('site_name','admin_name'):
             if not data.get(key): self.add_error(key,'名称不能为空。')
+        from .path_config import validate_prefix
+        prefix_values={}
+        for key in ('epg_prefix','web_prefix','admin_prefix'):
+            value=data.get(key,self.opts.get(key,''))
+            try:
+                normalized=validate_prefix(value)
+            except ValueError as exc:
+                self.add_error(key,str(exc))
+                continue
+            data[key]=normalized
+            prefix_values[key]=normalized.casefold()
+        if len(set(prefix_values.values())) != len(prefix_values):
+            self.add_error(None,'节目接口、前台页面和管理后台的访问路径不能重复。')
         if not data.get('diyp_default_channel'):
             self.add_error('diyp_default_channel','默认频道不能为空。')
         if not data.get('backup_time'):self.add_error('backup_time','请选择每日备份时间。')
@@ -502,7 +517,6 @@ class SettingsForm(RuntimeConfigForm):
             value=data.get(key,'')
             if not re.fullmatch(r'[A-Za-z0-9_-]+\.xml',value): self.add_error(key,'使用不含路径的英文、数字、下划线或横线文件名，扩展名 .xml。')
             files.append(value.casefold())
-            if key!='all_filename' and value.casefold()=='all.xml': self.add_error(key,'all.xml 保留为总表兼容地址，请使用其他名称。')
         if len(set(files))!=4: self.add_error(None,'导出文件名不能重复（不区分大小写）。')
         from .channel_names import replacement_pairs
         try:
@@ -512,13 +526,11 @@ class SettingsForm(RuntimeConfigForm):
         if len(data.get('diyp_normalize_remove_terms', []))>100:
             self.add_error('diyp_normalize_remove_terms','最多填写 100 个清理词。')
         from .models import ApiAccessKey
-        for prefix, permission in (('diyp','allow_diyp'),('web','allow_web')):
-            enabled_key = 'diyp_enabled' if prefix == 'diyp' else 'web_api_enabled'
-            activating = (not self.opts[prefix+'_key_required'] or
-                          (not self.opts[enabled_key] and data.get(enabled_key)))
-            if (activating and data.get(enabled_key) and data.get(prefix+'_key_required')
-                    and not ApiAccessKey.objects.filter(enabled=True, **{permission:True}).exists()):
-                self.add_error(prefix+'_key_required','请先在“接口访问密钥”创建并启用一个允许此接口的密钥。')
+        activating = (not self.opts['diyp_key_required'] or
+                      (not self.opts['diyp_enabled'] and data.get('diyp_enabled')))
+        if (activating and data.get('diyp_enabled') and data.get('diyp_key_required')
+                and not ApiAccessKey.objects.filter(enabled=True, allow_diyp=True).exists()):
+            self.add_error('diyp_key_required','请先在“接口访问密钥”创建并启用一个允许 DIYP 的密钥。')
         return data
 
     def save(self,commit=True):
@@ -527,6 +539,8 @@ class SettingsForm(RuntimeConfigForm):
         reset_failed = not self.opts['auto_disable_failed_channels'] and self.cleaned_data['auto_disable_failed_channels']
         instance.options={**(instance.options or {}), **{key:self.cleaned_data[key] for key,*_ in SPECS}}
         instance.options.pop('list_per_page', None)
+        for key in REMOVED_OPTIONS:
+            instance.options.pop(key, None)
         if commit:
             from django.db import transaction
             with transaction.atomic():

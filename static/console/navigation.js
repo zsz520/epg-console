@@ -47,7 +47,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   links.forEach(link => {
     const path = new URL(link.href, location.href).pathname;
-    if (path !== '/admin/' && location.pathname.startsWith(path)) link.setAttribute('aria-current', 'page');
+    if (!link.classList.contains('epg-navigation-home') && location.pathname.startsWith(path)) link.setAttribute('aria-current', 'page');
   });
   const resize = () => {
     trigger.hidden = !compact.matches;

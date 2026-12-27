@@ -17,7 +17,7 @@ from web.settings_form import SettingsForm
 class PublicCategoryVisibilityTests(TestCase):
     def setUp(self):
         self.config = get_config()
-        self.config.options = {'web_rate_limit_enabled': False, 'public_show_empty_categories': False}
+        self.config.options = {'public_show_empty_categories': False}
         self.config.save()
         self.channels = {}
         for index, (name, group) in enumerate((('开放频道', '央视'), ('隐藏频道', '香港'),
@@ -44,7 +44,7 @@ class PublicCategoryVisibilityTests(TestCase):
         return reverse('public-channel', args=[self.channels[name].pk])
 
     def test_default_all_and_private_cache(self):
-        response = self.client.get('/')
+        response = self.client.get('/web/')
         self.assertEqual(self.ids(response), set(self.channels))
         self.assertIn('private', response['Cache-Control'])
         self.assertIn('no-store', response['Cache-Control'])
@@ -52,7 +52,7 @@ class PublicCategoryVisibilityTests(TestCase):
 
     def test_whitelist_filters_rows_badges_navigation_and_statistics(self):
         self.scope(['央视'])
-        response = self.client.get('/')
+        response = self.client.get('/web/')
         self.assertEqual(self.ids(response), {'开放频道', '多分组频道'})
         self.assertEqual(response.context['channel_no'], 2)
         self.assertEqual(response.context['channel_total'], 2)
@@ -65,7 +65,7 @@ class PublicCategoryVisibilityTests(TestCase):
     def test_empty_whitelist_hides_all_including_empty_navigation_groups(self):
         self.config.options['public_show_empty_categories'] = True
         self.scope([])
-        response = self.client.get('/')
+        response = self.client.get('/web/')
         self.assertEqual(self.ids(response), set())
         self.assertEqual(response.context['public_categories'], [])
         self.assertEqual(response.context['epg_no'], 0)
@@ -73,39 +73,37 @@ class PublicCategoryVisibilityTests(TestCase):
 
     def test_ungrouped_choice_and_complete_token_matching(self):
         self.scope([''])
-        self.assertEqual(self.ids(self.client.get('/')), {'未分组频道'})
+        self.assertEqual(self.ids(self.client.get('/web/')), {'未分组频道'})
         self.scope(['央'])
-        self.assertEqual(self.ids(self.client.get('/')), set())
+        self.assertEqual(self.ids(self.client.get('/web/')), set())
 
     def test_search_status_and_manual_group_urls_cannot_bypass(self):
         self.scope(['央视'])
-        self.assertEqual(self.ids(self.client.get('/', {'q': '隐藏频道'})), set())
-        self.assertEqual(self.ids(self.client.get('/', {'q': 'scope-1', 'status': 'empty'})), set())
-        self.assertEqual(self.client.get('/', {'sort': '香港'}).status_code, 404)
-        self.assertEqual(self.client.get('/category/overseas/').status_code, 404)
-        self.assertEqual(self.ids(self.client.get('/category/cctv/')), {'开放频道', '多分组频道'})
+        self.assertEqual(self.ids(self.client.get('/web/', {'q': '隐藏频道'})), set())
+        self.assertEqual(self.ids(self.client.get('/web/', {'q': 'scope-1', 'status': 'empty'})), set())
+        self.assertEqual(self.client.get('/web/', {'sort': '香港'}).status_code, 404)
+        self.assertEqual(self.client.get('/web/category/overseas/').status_code, 404)
+        self.assertEqual(self.ids(self.client.get('/web/category/cctv/')), {'开放频道', '多分组频道'})
 
     def test_preset_matches_only_allowed_groups_even_on_multi_category_channel(self):
         self.scope(['央视', '台湾'])
-        self.assertEqual(self.ids(self.client.get('/category/overseas/')), set())
+        self.assertEqual(self.ids(self.client.get('/web/category/overseas/')), set())
 
-    def test_hidden_detail_blocked_by_id_name_and_legacy_web_route(self):
+    def test_hidden_detail_blocked_by_id_and_name(self):
         self.scope(['央视'])
         channel = self.channels['隐藏频道']
-        for url in (self.detail(channel.name), reverse('public-channel-name', args=[channel.name]),
-                    '/api/web/?channel_id=' + str(channel.pk)):
+        for url in (self.detail(channel.name), reverse('public-channel-name', args=[channel.name])):
             self.assertEqual(self.client.get(url).status_code, 404, url)
 
-    def test_shared_detail_filters_badges_and_siblings_including_legacy_route(self):
+    def test_shared_detail_filters_badges_and_siblings(self):
         self.scope(['央视'])
         channel = self.channels['多分组频道']
-        for url in (self.detail(channel.name), '/api/web/?channel_id=' + str(channel.pk)):
-            response = self.client.get(url, {'group': '香港', 'channel_id': channel.pk})
-            self.assertEqual(response.status_code, 200)
-            self.assertEqual(response.context['public_category_names'], ['央视'])
-            self.assertEqual(response.context['sibling_group'], '央视')
-            self.assertEqual({row.name for row in response.context['siblings']}, {'开放频道', '多分组频道'})
-            self.assertNotContains(response, '香港')
+        response = self.client.get(self.detail(channel.name), {'group': '香港'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['public_category_names'], ['央视'])
+        self.assertEqual(response.context['sibling_group'], '央视')
+        self.assertEqual({row.name for row in response.context['siblings']}, {'开放频道', '多分组频道'})
+        self.assertNotContains(response, '香港')
 
     def test_regular_user_restricted_staff_and_superuser_bypass_logout_restores_scope(self):
         self.scope([])
@@ -114,10 +112,10 @@ class PublicCategoryVisibilityTests(TestCase):
                                       ('super', {'is_superuser': True}, set(self.channels))):
             user = User.objects.create_user(name, **flags)
             self.client.force_login(user)
-            self.assertEqual(self.ids(self.client.get('/')), expected)
+            self.assertEqual(self.ids(self.client.get('/web/')), expected)
             self.assertEqual(self.client.get(self.detail('隐藏频道')).status_code, 200 if flags else 404)
             self.client.logout()
-            self.assertEqual(self.ids(self.client.get('/')), set())
+            self.assertEqual(self.ids(self.client.get('/web/')), set())
 
     def test_admin_navigation_is_not_restricted(self):
         self.scope([])
@@ -130,12 +128,12 @@ class PublicCategoryVisibilityTests(TestCase):
     def test_inactive_admin_does_not_bypass_and_scope_is_only_cached_on_request(self):
         from web.public_access import allowed_categories
         self.scope(['央视'])
-        request = RequestFactory().get('/')
+        request = RequestFactory().get('/web/')
         request.user = get_user_model()(is_staff=True, is_active=False)
         self.assertEqual(allowed_categories(request), frozenset({'央视'}))
         self.scope([])
         self.assertEqual(allowed_categories(request), frozenset({'央视'}))
-        self.assertEqual(allowed_categories(RequestFactory().get('/')), frozenset())
+        self.assertEqual(allowed_categories(RequestFactory().get('/web/')), frozenset())
 
     def test_diyp_remains_available_for_hidden_group(self):
         query = {'ch': self.channels['隐藏频道'].tvg_id}
@@ -186,6 +184,6 @@ class PublicCategoryVisibilityTests(TestCase):
         self.scope(['央视'])
         self.channels['其他频道'].sort = '新分组'
         self.channels['其他频道'].save()
-        self.assertNotIn('其他频道', self.ids(self.client.get('/')))
+        self.assertNotIn('其他频道', self.ids(self.client.get('/web/')))
         self.scope(None)
-        self.assertIn('其他频道', self.ids(self.client.get('/')))
+        self.assertIn('其他频道', self.ids(self.client.get('/web/')))

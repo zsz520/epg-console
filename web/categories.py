@@ -24,9 +24,13 @@ def ordered_names(names, preferred=()):
 
 
 def navigation(request):
-    if not (request.path in ('/', '/api/web/') or request.path.startswith(('/category/', '/channel/', '/admin/'))):
+    from .path_config import active_prefixes
+    prefixes = active_prefixes()
+    public_base = f"/{prefixes['web_prefix']}/"
+    admin_base = f"/{prefixes['admin_prefix']}/"
+    if not (request.path.startswith(public_base) or request.path.startswith(admin_base)):
         return {}
-    public = not request.path.startswith('/admin/')
+    public = request.path.startswith(public_base)
     from .options import request_options
     from .public_access import allowed_categories, filter_channels
     opts = request_options(request)
@@ -47,12 +51,12 @@ def navigation(request):
     sort = request.GET.get('sort', request.GET.get('sort__exact', ''))
     if sort:
         active.add(sort)
-    base = '/' if public else reverse('admin:web_channel_changelist')
+    base = reverse('public-index') if public else reverse('admin:web_channel_changelist')
     param = 'sort' if public else 'sort__exact'
     items = [{'label': name, 'count': counts[name], 'active': name in active,
               'url': base + '?' + urlencode({param: name})}
              for name in ordered_names(names, opts['category_navigation_order'])]
-    return {'category_all_active': not selected and not sort, 'all_channel_count': len(values),
+    return {'category_all_url': base, 'category_all_active': not selected and not sort, 'all_channel_count': len(values),
             'public_categories': items if public else [], 'display_categories': items}
 
 

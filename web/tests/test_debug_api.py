@@ -39,7 +39,6 @@ class DebugApiTests(TestCase):
         self.key = ApiAccessKey.objects.create(
             name='ai-debug',
             allow_diyp=False,
-            allow_web=False,
             allow_debug=True,
         )
         self.secret = create_secret(self.key)
@@ -47,7 +46,6 @@ class DebugApiTests(TestCase):
         self.no_debug = ApiAccessKey.objects.create(
             name='normal',
             allow_diyp=True,
-            allow_web=True,
             allow_debug=False,
         )
         self.no_debug_secret = create_secret(self.no_debug)

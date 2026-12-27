@@ -55,13 +55,13 @@ class ManagementApiTests(TestCase):
             channel_id='<cctv:cctv1>', ineed=1, has_epg=1,
         )
         self.write_key = ApiAccessKey.objects.create(
-            name='manage-write', allow_diyp=False, allow_web=False,
+            name='manage-write', allow_diyp=False,
             allow_debug=False, allow_write=True,
         )
         self.write_secret = create_secret(self.write_key)
         self.write_key.save()
         self.debug_key = ApiAccessKey.objects.create(
-            name='debug-only', allow_diyp=False, allow_web=False,
+            name='debug-only', allow_diyp=False,
             allow_debug=True, allow_write=False,
         )
         self.debug_secret = create_secret(self.debug_key)

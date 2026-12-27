@@ -1,4 +1,4 @@
-"""Public channel pages share stored programme data with the existing Web API."""
+"""Public channel detail pages rendered from stored programme data."""
 import datetime
 import re
 from urllib.parse import urlencode
@@ -32,15 +32,7 @@ def channel_url(channel, day=None, group=''):
     return url + ('?' + urlencode(params) if params else '')
 
 
-def closed():
-    response = HttpResponse('Web API（网页节目详情）已由管理员关闭。', status=403, content_type='text/plain; charset=utf-8')
-    response['Cache-Control'] = 'no-store'
-    return response
-
-
 def detail(request, pk=None, name=None):
-    if not request_options(request)['web_api_enabled']:
-        return closed()
     channels = filter_channels(Channel.objects.filter(ineed=1, has_epg=1), request)
     if pk is not None:
         channel = channels.filter(pk=pk).first()

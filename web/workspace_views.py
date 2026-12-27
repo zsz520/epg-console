@@ -1,4 +1,5 @@
 """Small management workspaces sharing existing permissions and tasks."""
+import re
 from django.contrib import messages
 from django.core import signing
 from django.core.exceptions import ValidationError
@@ -77,7 +78,7 @@ def inspection(site, request):
 def changes(site, request, pk=None):
     site.require(request,'web.view_changeset')
     from .change_history import (
-        OPERATIONS, reversible, undo, changed_fields, operation_label, operator_label,
+        OPERATIONS, admin_path_prefixes, reversible, undo, changed_fields, operation_label, operator_label,
     )
     if pk is not None:
         row=get_object_or_404(ChangeSet,pk=pk)
@@ -113,13 +114,16 @@ def changes(site, request, pk=None):
     query=request.GET.get('q','').strip()[:100]
     rows=ChangeSet.objects.select_related('user','undone_by')
     if query:
-        paths = [path for path, label in OPERATIONS.items() if query in label]
-        dynamic = [pattern for label, pattern in (
-            ('快速编辑频道', r'^/admin/(?:web/channel|channels|changes)/\d+/quick/?$'),
-            ('编辑频道', r'^/admin/(?:web/channel|channels)/\d+/change/?$'),
-            ('删除频道', r'^/admin/(?:web/channel|channels)/\d+/delete/?$'),
-            ('撤销修改', r'^/admin/changes/\d+/?$'),
-        ) if query in label]
+        prefixes = admin_path_prefixes()
+        paths = [f'/{prefix}/{relative}' for prefix in prefixes
+                 for relative, label in OPERATIONS.items() if query in label]
+        dynamic = [rf'^/{re.escape(prefix)}/{pattern}$' for prefix in prefixes
+                   for label, pattern in (
+                       ('快速编辑频道', r'(?:web/channel|channels|changes)/\d+/quick/?'),
+                       ('编辑频道', r'(?:web/channel|channels)/\d+/change/?'),
+                       ('删除频道', r'(?:web/channel|channels)/\d+/delete/?'),
+                       ('撤销修改', r'changes/\d+/?'),
+                   ) if query in label]
         condition = Q(title__icontains=query) | Q(title__in=paths) | Q(user__username__icontains=query)
         if dynamic:
             condition |= Q(title__regex='(?:' + '|'.join(dynamic) + ')')

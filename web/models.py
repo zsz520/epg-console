@@ -630,7 +630,6 @@ class ApiAccessKey(models.Model):
     name = models.CharField('名称', max_length=80)
     enabled = models.BooleanField('启用', default=True)
     allow_diyp = models.BooleanField('允许 DIYP', default=True)
-    allow_web = models.BooleanField('允许 Web API 与频道详情', default=True)
     allow_debug = models.BooleanField(
         '允许 AI 调试 API',
         default=False,

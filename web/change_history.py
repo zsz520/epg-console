@@ -130,7 +130,9 @@ class ChangeHistoryMiddleware:
 
     def __call__(self, request):
         user = getattr(request, 'user', None)
-        if (request.method not in ('GET','HEAD','OPTIONS') and request.path.startswith('/admin/')
+        from .path_config import active_prefixes
+        admin_base = f"/{active_prefixes()['admin_prefix']}/"
+        if (request.method not in ('GET','HEAD','OPTIONS') and request.path.startswith(admin_base)
                 and user and user.is_active and (user.is_staff or user.is_superuser)):
             with capture(user, request.path):
                 return self.get_response(request)
@@ -140,24 +142,39 @@ class ChangeHistoryMiddleware:
 MODELS = {'channel': Channel, 'runtimeconfig': RuntimeConfig}
 
 OPERATIONS = {
-    '/admin/settings/': '保存系统设置',
-    '/admin/operations/': '更新抓取计划',
-    '/admin/catalog-changes/': '处理来源目录变更',
-    '/admin/channels/reorder/': '调整频道顺序',
-    '/admin/channels/transfer/': '导入频道',
-    '/admin/channel-aliases/': '批量更新频道别名',
-    '/admin/web/channel/': '编辑频道列表',
-    '/admin/web/channel/add/': '新增频道',
-    '/admin/web/channel_list/': '整理来源频道',
-    '/admin/catalog/': '导入来源目录',
+    'settings/': '保存系统设置',
+    'operations/': '更新抓取计划',
+    'catalog-changes/': '处理来源目录变更',
+    'channels/reorder/': '调整频道顺序',
+    'channels/transfer/': '导入频道',
+    'channel-aliases/': '批量更新频道别名',
+    'web/channel/': '编辑频道列表',
+    'web/channel/add/': '新增频道',
+    'web/channel_list/': '整理来源频道',
+    'catalog/': '导入来源目录',
 }
 
 
+def admin_path_prefixes():
+    from .path_config import active_prefixes
+    current = active_prefixes()['admin_prefix']
+    return tuple(dict.fromkeys((current, 'admin')))
+
+
+def _admin_relative(title):
+    for prefix in admin_path_prefixes():
+        base = f'/{prefix}/'
+        if title.startswith(base):
+            return title[len(base):]
+    return None
+
+
 def operation_label(title):
-    if title in OPERATIONS:
-        return OPERATIONS[title]
-    if title.startswith('/admin/'):
-        match = re.fullmatch(r'/admin/(?:web/channel|channels|changes)/(\d+)/(change|delete|quick)?/?', title)
+    relative = _admin_relative(title)
+    if relative in OPERATIONS:
+        return OPERATIONS[relative]
+    if relative is not None:
+        match = re.fullmatch(r'(?:web/channel|channels|changes)/(\d+)/(change|delete|quick)?/?', relative)
         if match:
             action = {'quick': '快速编辑频道', 'change': '编辑频道', 'delete': '删除频道', None: '撤销修改'}
             return action[match[2]]
@@ -248,6 +265,9 @@ def undo(change_id, user, *, actor='', trusted=False):
         with capture(user, '撤销修改 #' + str(change.pk), actor=actor):
             for obj in plans:
                 obj.save()
+        if any(isinstance(obj, RuntimeConfig) for obj in plans):
+            from .path_config import reload_urls
+            reload_urls()
         change.undone_at = timezone.now()
         change.undone_by = user
         change.undone_actor = str(actor or '')[:120]

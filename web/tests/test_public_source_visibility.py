@@ -17,7 +17,7 @@ from web.runtime_config import get_config
 class PublicSourceVisibilityTests(TestCase):
     def setUp(self):
         self.config = get_config()
-        self.config.options = {'web_rate_limit_enabled': False}
+        self.config.options = {}
         self.config.save()
         self.channel = Channel.objects.create(
             name='来源可见性测试', tvg_id='source-visibility', sort='央视',
@@ -37,9 +37,8 @@ class PublicSourceVisibilityTests(TestCase):
         self.assertIn('no-store', response['Cache-Control'])
         self.assertIn('Cookie', response['Vary'])
 
-    def test_guest_defaults_to_hidden_in_both_detail_routes(self):
+    def test_guest_defaults_to_hidden_in_detail_routes(self):
         self.assert_source(self.client.get(self.url), False)
-        self.assert_source(self.client.get('/api/web/', {'channel_id': self.channel.pk}), False)
         self.assert_source(self.client.get(reverse('public-channel-name', args=[self.channel.name])), False)
 
     def test_logged_in_staff_sees_source_and_logout_hides_it(self):

@@ -29,7 +29,7 @@ def site_settings(request):
         'public_show_help':bool(opts['public_show_help'] and opts['diyp_enabled']),
         'public_ui':{key.removeprefix('public_'):value for key,value in opts.items() if key.startswith('public_')},
         'diyp_default_channel':opts['diyp_default_channel'],
-        'diyp_enabled':opts['diyp_enabled'], 'web_api_enabled':opts['web_api_enabled'],
+        'diyp_enabled':opts['diyp_enabled'],
         'public_endpoints':{
             'xml':base + reverse('epg-download',kwargs={'title':opts['all_filename']}),
             'gzip':base + reverse('epg-download',kwargs={'title':opts['all_filename']+'.gz'}),

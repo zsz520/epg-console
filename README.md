@@ -1,6 +1,6 @@
 # EPG 控制台
 
-EPG 控制台用于管理 IPTV 频道、聚合多来源节目单，并提供 DIYP、XMLTV 与 Web API。
+EPG 控制台用于管理 IPTV 频道、聚合多来源节目单，并提供前台频道目录、DIYP 与 XMLTV。
 
 主要功能：
 
@@ -19,7 +19,7 @@ docker compose pull
 docker compose up -d
 ```
 
-- 首页：`http://设备IP:8000/`
+- 前台：`http://设备IP:8000/web/`
 - 后台：`http://设备IP:8000/admin/`
 - 初始账号：`admin` / `admin`，登录后请修改
 - 数据目录：`./data`
@@ -32,10 +32,9 @@ docker compose up -d
 - XML：`/epg/all.xml`
 - XML.GZ：`/epg/all.xml.gz`
 - DIYP：`/epg/?ch=频道名&date=YYYYMMDD`
-- Web API：`/api/web/?ch=频道名&date=YYYYMMDD`
 - AI API 索引：`/api/ai/`
 
-XML 总表文件名可在设置中心修改，首页展示当前地址。XMLTV 导出使用 UTF-8 和标准 `xmltv.dtd`。
+`/epg`、`/web`、`/admin` 可在设置中心修改，默认使用以上地址；根路径保持空白。XML 总表文件名也可在设置中心修改，前台展示当前地址。XMLTV 导出使用 UTF-8 和标准 `xmltv.dtd`。
 
 DIYP 的节目单和台标分别匹配：
 
@@ -59,8 +58,10 @@ DIYP 的节目单和台标分别匹配：
 
 在后台“接口访问密钥”中创建密钥并授权。请求使用 `X-API-Key` 或 `Authorization: Bearer` 请求头；可用接口和字段说明由 `/api/ai/` 索引返回。
 
+仓库内置 AI 管理技能 `.agents/skills/epg-console-admin/`，包含连接、修改验证、接口载荷和台标制作规范。
+
 - `GET /api/ai/`：只读调试与状态查询
-- `POST /api/ai/manage/`：频道、台标、来源、任务、设置等管理操作
+- `POST /api/ai/manage/<资源>/`：频道、台标、来源、任务、设置等管理操作
 - 删除、覆盖、清理和撤销等操作需要显式传入 `"confirm": true`
 - 密钥、Token、密码、代理和 Webhook 地址不会在响应或日志中回显
 

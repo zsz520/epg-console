@@ -103,7 +103,9 @@ class WebAccessMiddleware:
         started = time.monotonic()
         response = self.get_response(request)
         path = request.path
-        if path.startswith(('/static/', '/logo/', '/admin/access-logs/', '/admin/csrf-token/')) or path in ('/healthz/', '/favicon.ico'):
+        from .path_config import active_prefixes
+        admin_base = f"/{active_prefixes()['admin_prefix']}/"
+        if path.startswith(('/static/', '/logo/', admin_base + 'access-logs/', admin_base + 'csrf-token/')) or path in ('/healthz/', '/favicon.ico'):
             return response
         try:
             from .options import options

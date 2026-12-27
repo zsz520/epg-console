@@ -9,7 +9,7 @@ from django.db.models import Q
 from django.http import JsonResponse, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
-from django.urls import path
+from django.urls import path, reverse
 from django.utils import timezone
 from .catalog import SOURCE_NAMES, import_catalog
 from crawl.source_registry import registry as source_registry
@@ -42,10 +42,9 @@ class ConsoleSite(AdminSite):
     def get_app_list(self, request, app_label=None):
         apps = super().get_app_list(request, app_label)
         if request.user.is_active and request.user.is_staff and not any(a['app_label']=='web' for a in apps):
-            apps.append({'name':'EPG 管理','app_label':'web','app_url':'/admin/','has_module_perms':True,'models':[]})
+            apps.append({'name':'EPG 管理','app_label':'web','app_url':reverse('admin:index'),'has_module_perms':True,'models':[]})
         for app in apps:
             if app['app_label'] == 'web' and request.user.has_perm('web.view_task'):
-                from django.urls import reverse
                 position = next((i for i, model in enumerate(app['models']) if model['object_name'] == 'Task'), 0)
                 app['models'] = [model for model in app['models'] if model['object_name'] != 'Task']
                 app['models'].insert(position, {'name': '任务中心', 'object_name': 'TaskWorkspace',
@@ -53,31 +52,31 @@ class ConsoleSite(AdminSite):
                     'add_url': None, 'view_only': True})
             if app['app_label'] == 'web':
                 app['models'].insert(3,{'name':'环境变量','object_name':'SourceEnvironmentWorkspace','perms':{'view':True},
-                    'admin_url':'/admin/source-environments/','add_url':None,'view_only':True})
+                    'admin_url':reverse('admin:source-environments'),'add_url':None,'view_only':True})
                 if request.user.has_perm('web.view_runtimeconfig'):
                     app['models'].insert(2,{'name':'设置中心','object_name':'SettingsWorkspace','perms':{'view':True},
-                        'admin_url':'/admin/settings/','add_url':None,'view_only':True})
+                        'admin_url':reverse('admin:settings-center'),'add_url':None,'view_only':True})
                     app['models'].insert(3,{'name':'维护中心','object_name':'MaintenanceWorkspace','perms':{'view':True},
-                        'admin_url':'/admin/maintenance/','add_url':None,'view_only':True})
+                        'admin_url':reverse('admin:maintenance'),'add_url':None,'view_only':True})
                 if request.user.has_perm('web.view_channel'):
                     position=next(i+1 for i,model in enumerate(app['models'])
                         if model['object_name']=='SourceEnvironmentWorkspace')
                     app['models'].insert(position,{'name':'台标管理','object_name':'LogoWorkspace','perms':{'view':True},
-                        'admin_url':'/admin/logos/','add_url':None,'view_only':True})
+                        'admin_url':reverse('admin:logo-management'),'add_url':None,'view_only':True})
                     position+=1
                     app['models'].insert(position,{'name':'别名管理','object_name':'AliasWorkspace','perms':{'view':True},
-                        'admin_url':'/admin/channel-aliases/','add_url':None,'view_only':True})
+                        'admin_url':reverse('admin:channel-aliases'),'add_url':None,'view_only':True})
                     position+=1
                 position=next((i+1 for i,model in enumerate(app['models']) if model['object_name']=='AliasWorkspace'),
                               next((i+1 for i,model in enumerate(app['models']) if model['object_name']=='LogoWorkspace'),
                                    next(i+1 for i,model in enumerate(app['models']) if model['object_name']=='SourceEnvironmentWorkspace')))
                 for permission,label,object_name,url in [
-                        (('web.view_inspectionreport','web.view_channel','web.view_epg'),'频道体检','InspectionWorkspace','/admin/channel-inspection/'),
-                        ('web.view_changeset','修改记录','ChangeWorkspace','/admin/changes/'),
-                        (('web.view_catalogchange','web.view_channel_list','web.view_channel'),'目录变更','CatalogChangesWorkspace','/admin/catalog-changes/'),
-                        ('web.view_alertevent','异常通知','NotificationsWorkspace','/admin/notifications/'),
-                        ('web.view_sourcehealth','来源健康','SourceHealthWorkspace','/admin/source-health/'),
-                        ('web.view_webaccesslog','访问日志','WebAccessWorkspace','/admin/access-logs/')]:
+                        (('web.view_inspectionreport','web.view_channel','web.view_epg'),'频道体检','InspectionWorkspace',reverse('admin:channel-inspection')),
+                        ('web.view_changeset','修改记录','ChangeWorkspace',reverse('admin:changes')),
+                        (('web.view_catalogchange','web.view_channel_list','web.view_channel'),'目录变更','CatalogChangesWorkspace',reverse('admin:catalog-changes')),
+                        ('web.view_alertevent','异常通知','NotificationsWorkspace',reverse('admin:notifications')),
+                        ('web.view_sourcehealth','来源健康','SourceHealthWorkspace',reverse('admin:source-health')),
+                        ('web.view_webaccesslog','访问日志','WebAccessWorkspace',reverse('admin:access-logs'))]:
                     if request.user.has_perms(permission if isinstance(permission,tuple) else (permission,)):
                         app['models'].insert(position,{'name':label,'object_name':object_name,'perms':{'view':True},
                             'admin_url':url,'add_url':None,'view_only':True})
@@ -211,7 +210,7 @@ class ConsoleSite(AdminSite):
         from .options import options
         opts=options()
         return {**super().each_context(request),'site_header':opts['admin_name'],'site_title':opts['admin_name'],
-                'allowed_tasks': allowed_tasks(request.user)}
+                'allowed_tasks': allowed_tasks(request.user),'site_url':reverse('public-index')}
 
     def settings_view(self, request):
         self.require(request,'web.view_runtimeconfig')
@@ -228,6 +227,10 @@ class ConsoleSite(AdminSite):
             if form.is_valid():
                 saved=form.save()
                 current=options(saved)
+                path_keys={'epg_prefix','web_prefix','admin_prefix'}
+                if any(previous[key]!=current[key] for key in path_keys):
+                    from .path_config import reload_urls
+                    reload_urls({key:current[key] for key in path_keys})
                 export_keys={'all_filename','cc_filename','local_filename','overseas_filename','cc_categories','local_categories','overseas_categories',
                     'exclude_categories','include_channels','export_days','title_suffix','description_suffix','traditional_to_simplified',
                     'export_display_name','export_include_logos','export_include_descriptions',

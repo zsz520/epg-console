@@ -2,6 +2,7 @@ import datetime
 from unittest.mock import patch
 
 from django.test import TestCase, override_settings
+from django.urls import reverse
 from django.utils import timezone
 
 from web.channel_inspection import inspect
@@ -17,7 +18,7 @@ from web.runtime_config import get_config
 class PublicConsistencyTests(TestCase):
     def setUp(self):
         self.config = get_config()
-        self.config.options = {'diyp_rate_limit_enabled': False, 'web_rate_limit_enabled': False}
+        self.config.options = {'diyp_rate_limit_enabled': False}
         self.config.save()
         self.channel = self.create_channel('one', '央视')
         self.day = timezone.localdate()
@@ -35,10 +36,10 @@ class PublicConsistencyTests(TestCase):
     def test_placeholder_only_day_has_no_live_card_or_programme_count(self):
         self.programme(-60, 0, '昨天的节目')
         self.programme(0, 1440, '精彩继续')
-        listing = self.client.get('/', {'status': 'missing'})
+        listing = self.client.get('/web/', {'status': 'missing'})
         self.assertEqual(listing.context['epg_no'], 0)
         self.assertEqual(listing.context['channels'][0].public_programme_count, 0)
-        response = self.client.get(f'/channel/{self.channel.pk}/')
+        response = self.client.get(f'/web/channel/{self.channel.pk}/')
         self.assertIsNone(response.context['on_air_programme'])
         self.assertEqual(response.context['programme_count'], 0)
         self.assertContains(response, '暂无节目单')
@@ -46,11 +47,11 @@ class PublicConsistencyTests(TestCase):
     def test_carry_in_counts_for_coverage_but_not_todays_starts(self):
         self.programme(-60, 60, '跨日节目')
         self.programme(60, 1439, '今天的节目')
-        page = self.client.get('/')
+        page = self.client.get('/web/')
         self.assertEqual(page.context['epg_no'], 1)
         self.assertEqual(page.context['channels'][0].public_programme_count, 1)
-        self.assertEqual(self.client.get(f'/channel/{self.channel.pk}/').context['programme_count'], 2)
-        self.assertEqual(self.client.get('/?status=incomplete').context['visible_channel_count'], 0)
+        self.assertEqual(self.client.get(f'/web/channel/{self.channel.pk}/').context['programme_count'], 2)
+        self.assertEqual(self.client.get('/web/?status=incomplete').context['visible_channel_count'], 0)
         kinds = {row['kind'] for row in inspect(None).issues}
         self.assertFalse(kinds & {'gap', 'missing', 'overlap'})
 
@@ -72,22 +73,25 @@ class PublicConsistencyTests(TestCase):
         visible = self.create_channel('two', '公开')
         self.config.options.update(public_visible_categories=['公开'], public_show_logos=False)
         self.config.save()
-        self.assertNotContains(self.client.get('/'), 'data-column="logo"')
-        response = self.client.get('/api/web/?ch=CCTV1')
+        self.assertNotContains(self.client.get('/web/'), 'data-column="logo"')
+        response = self.client.get(reverse('public-channel', args=[visible.pk]))
         self.assertEqual(response.context['channel'].pk, visible.pk)
         with patch('web.models.Epg.get_single_epg') as schedule:
-            self.assertEqual(self.client.get('/api/web/', {'channel_id': self.channel.pk}).status_code, 404)
+            self.assertEqual(self.client.get(reverse('public-channel', args=[self.channel.pk])).status_code, 404)
             schedule.assert_not_called()
 
     def test_mixed_case_group_is_not_granted_by_sqlite_like(self):
         self.create_channel('private', 'CHC|隐藏')
         self.config.options.update(public_visible_categories=['chc'])
         self.config.save()
-        self.assertEqual(self.client.get('/').context['visible_channel_count'], 0)
+        self.assertEqual(self.client.get('/web/').context['visible_channel_count'], 0)
 
-    def test_legacy_web_channel_id_overflow_is_a_bad_request(self):
-        response = self.client.get('/api/web/?channel_id=' + '9' * 19)
-        self.assertIn(response.status_code, (400, 404))
+    def test_root_and_legacy_web_api_expose_nothing(self):
+        root = self.client.get('/')
+        self.assertEqual(root.status_code, 404)
+        self.assertEqual(root.content, b'')
+        for url in ('/api/web/', '/api/web/?channel_id=' + '9' * 19):
+            self.assertEqual(self.client.get(url).status_code, 404)
 
     def test_relative_logo_without_local_prefix_is_reported(self):
         self.channel.logo = 'not-a-logo'
@@ -123,3 +127,4 @@ class PublicConsistencyTests(TestCase):
             self.client.get('/api/diyp/', {'ch': 'CCTV1'}).status_code,
             404,
         )
+        self.assertEqual(self.client.get('/download/all.xml').status_code, 404)

@@ -25,7 +25,7 @@ def channel(name='测试频道', identity='cctv1', **kwargs):
 class PublicColumnTests(TestCase):
     def setUp(self):
         self.config=get_config()
-        self.config.options={'web_rate_limit_enabled':False}
+        self.config.options={}
         self.config.save()
         channel()
 
@@ -57,7 +57,7 @@ class PublicColumnTests(TestCase):
     def test_columns_save_in_order_and_mobile_rendering(self):
         form=self.form(public_columns_desktop='latest\nname',public_columns_mobile='logo\nname')
         self.assertTrue(form.is_valid(),form.errors);form.save()
-        result=self.client.get('/')
+        result=self.client.get('/web/')
         self.assertEqual(result.status_code,200)
         self.assertEqual([c['key'] for c in result.context['public_columns_desktop']],['latest','name'])
         self.assertContains(result,'public-table-mobile')

@@ -9,7 +9,6 @@ import hashlib
 import json
 import logging
 from functools import wraps
-from urllib.parse import urlsplit, urlunsplit
 
 from django import forms
 from django.db import DatabaseError, transaction
@@ -713,6 +712,10 @@ def update_settings(request, payload):
             saved.save(update_fields=['options'])
     saved.refresh_from_db()
     current = options(saved)
+    path_keys = {'epg_prefix', 'web_prefix', 'admin_prefix'}
+    if any(previous[key] != current[key] for key in path_keys):
+        from .path_config import reload_urls
+        reload_urls({key: current[key] for key in path_keys})
     changed = []
     for key in payload:
         if key in spec_kinds:
@@ -1403,7 +1406,6 @@ def tasks(request, payload):
     if kind == 'purge':
         _require_confirm(payload, '删除节目单')
         from .programme_management import selection
-        from .models import Epg
         from django.db.models import Max
         scope = payload.get('scope')
         if scope not in ('dates', 'all'):

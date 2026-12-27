@@ -1,7 +1,7 @@
 from django.db import connection
 from django.http import JsonResponse
 from django.urls import path
-from .urls import urlpatterns as upstream_urls
+from . import urls as upstream_urls
 
 
 def health(request):
@@ -10,4 +10,13 @@ def health(request):
     return JsonResponse({'status': 'ok'})
 
 
-urlpatterns = [path('healthz/', health), *upstream_urls]
+def build_urlpatterns(prefixes=None):
+    return [path('healthz/', health), *upstream_urls.build_urlpatterns(prefixes)]
+
+
+urlpatterns = build_urlpatterns()
+
+
+def configure(prefixes=None):
+    global urlpatterns
+    urlpatterns = build_urlpatterns(prefixes)

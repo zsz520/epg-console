@@ -1,6 +1,5 @@
 import datetime
 import os
-import re
 from urllib.parse import parse_qs
 
 from django.core.paginator import Paginator
@@ -86,10 +85,15 @@ def download(requests, title):
         return HttpResponseNotAllowed(['GET','HEAD'])
     if title != os.path.basename(title) or title in ('.', '..'):
         raise Http404
-    # Keep existing player subscriptions on the current complete export.
-    if title in ('all.xml','all.xml.gz'):
-        from .options import options
-        title=options()['all_filename'] + ('.gz' if title.endswith('.gz') else '')
+    from .options import options
+    opts = options()
+    allowed = set()
+    for key in ('all_filename', 'cc_filename', 'local_filename', 'overseas_filename'):
+        name = opts.get(key)
+        if name:
+            allowed.update((name, name + '.gz'))
+    if title not in allowed:
+        raise Http404
     try:
         file = open(os.path.join(root_dir, title), "rb")
     except (FileNotFoundError, IsADirectoryError):
@@ -116,12 +120,6 @@ def download(requests, title):
         file.close()
         raise
     return response
-
-
-def exact_channel(channels, name):
-    if not name:
-        return None
-    return channels.filter(tvg_name=name).first() or channels.filter(tvg_id=name).first()
 
 
 def diyp(request):
@@ -184,33 +182,6 @@ def diyp(request):
         'icon': resolved['icon'],
         'epg_data': data,
     })
-
-
-def web_single_channel_epg(request):
-    """Resolve legacy Web links within the same scope as the public detail page."""
-    from .public_channels import closed, detail
-    if not request_options(request)['web_api_enabled']:
-        return closed()
-    channel_id = request.GET.get('channel_id')
-    name = request.GET.get('ch', '')
-    if request.method != 'GET' or not (name or channel_id):
-        return HttpResponse('请提供频道名称或有效的频道链接。', status=400, content_type='text/plain; charset=utf-8')
-    if channel_id is not None:
-        if not re.fullmatch(r'[0-9]{1,19}', channel_id):
-            return HttpResponse('频道链接无效。', status=400, content_type='text/plain; charset=utf-8')
-        try:
-            return detail(request, pk=int(channel_id))
-        except (ValueError, OverflowError):
-            return HttpResponse('频道链接无效。', status=400, content_type='text/plain; charset=utf-8')
-    if name in ('CCTV5 ', 'IPTV5 ', 'IPTV6 ', 'IPTV3 '):
-        name = name.strip() + '+'
-    channels = filter_channels(Channel.objects.filter(ineed=1, has_epg=1), request)
-    channel = exact_channel(channels, name)
-    if channel is None:
-        raise Http404('没有此频道')
-    return detail(request, pk=channel.pk)
-
-
 def standardize_channel_name(channel, opts=None):
     from .channel_names import normalize_name
     from .options import options

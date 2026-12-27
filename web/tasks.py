@@ -142,7 +142,7 @@ def _run_job(task, stopping):
 
 def worker():
     stopping = [False]
-    def shutdown(signum, frame):
+    def shutdown(_signum, _frame):
         stopping[0] = True
     signal.signal(signal.SIGTERM, shutdown)
     signal.signal(signal.SIGINT, shutdown)

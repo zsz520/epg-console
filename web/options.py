@@ -1,14 +1,14 @@
 """Typed, public runtime knobs. Deployment/security settings remain in Compose."""
 DEFAULTS = {
+    'epg_prefix':'epg', 'web_prefix':'web', 'admin_prefix':'admin',
     'diyp_rate_limit_enabled':True, 'diyp_rate_limit_per_minute':120, 'diyp_key_required':False,
-    'web_rate_limit_enabled':True, 'web_rate_limit_per_minute':120, 'web_key_required':False,
     'debug_api_enabled':True, 'debug_rate_limit_per_minute':60,
     'public_stale_hours':48, 'public_coverage_gap_minutes':5,
     'auto_disable_empty_channels':False,
     'auto_disable_failed_channels':False, 'auto_disable_failure_days':3, 'auto_disable_failure_count':3,
     'access_log_enabled':True, 'access_log_retention_days':7, 'access_log_max_rows':20000,
     'diyp_pretty_json':True, 'diyp_info_url':'',
-    'diyp_enabled':True, 'web_api_enabled':True, 'diyp_regex_enabled':True,
+    'diyp_enabled':True, 'diyp_regex_enabled':True,
     'diyp_fuzzy_enabled':True, 'diyp_xmltv_fallback':True,
     'diyp_normalize_enabled':True, 'diyp_normalize_uppercase':True,
     'diyp_normalize_whitespace':True, 'diyp_normalize_format_tags':True,
@@ -82,6 +82,12 @@ DEFAULTS = {
     'git_push_message':'更新 EPG 节目单 {date}', 'git_push_author_name':'', 'git_push_author_email':'',
     'git_push_timeout_seconds':60,
 }
+REMOVED_OPTIONS = frozenset({
+    'web_api_enabled',
+    'web_rate_limit_enabled',
+    'web_rate_limit_per_minute',
+    'web_key_required',
+})
 
 
 def options(config=None):
@@ -90,6 +96,8 @@ def options(config=None):
         config=get_config()
     saved=config.options or {}
     result={**DEFAULTS, **saved}
+    for key in REMOVED_OPTIONS:
+        result.pop(key, None)
     if 'backup_time' not in saved:
         result['backup_time']=f"{result['backup_hour']:02d}:00"
     return result

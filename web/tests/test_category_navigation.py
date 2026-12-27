@@ -23,7 +23,7 @@ class CategoryNavigationTests(TestCase):
 
     def test_public_and_admin_have_the_same_category_order(self):
         factory = RequestFactory()
-        public = navigation(factory.get('/'))
+        public = navigation(factory.get('/web/'))
         admin = navigation(factory.get('/admin/web/channel/'))
         self.assertEqual(
             [item['label'] for item in public['display_categories']],
@@ -34,7 +34,7 @@ class CategoryNavigationTests(TestCase):
         RuntimeConfig.objects.update_or_create(pk=1, defaults={
             'options': {'category_navigation_order': ['不存在', '广东', '卫视']},
         })
-        for route in ('/', '/admin/web/channel/'):
+        for route in ('/web/', '/admin/web/channel/'):
             context = navigation(RequestFactory().get(route))
             self.assertEqual([item['label'] for item in context['display_categories']],
                              ['广东', '卫视', '央视', '数字付费'])
@@ -45,7 +45,7 @@ class CategoryNavigationTests(TestCase):
         })
         Channel.objects.create(name='新增分组频道', tvg_id='new-group', source='cctv',
                                channel_id='<cctv:cctv1>', sort='重庆|湖南', ineed=1, has_epg=1)
-        context = navigation(RequestFactory().get('/'))
+        context = navigation(RequestFactory().get('/web/'))
         labels = [item['label'] for item in context['public_categories']]
         self.assertEqual(labels[:2], ['广东', '卫视'])
         self.assertIn('重庆', labels)
@@ -58,7 +58,7 @@ class CategoryNavigationTests(TestCase):
         RuntimeConfig.objects.update_or_create(pk=1, defaults={
             'options': {'category_navigation_order': ['广东', '数字付费', '卫视', '央视']},
         })
-        navigation(RequestFactory().get('/'))
+        navigation(RequestFactory().get('/web/'))
         self.assertEqual(before, list(ordered_channels(Channel.objects.all()).values_list('pk', flat=True)))
 
     def test_order_respects_hidden_empty_and_disabled_categories(self):
@@ -67,7 +67,7 @@ class CategoryNavigationTests(TestCase):
             'category_navigation_order': ['卫视', '不存在', '广东'],
             'public_show_empty_categories': False,
         }})
-        public = navigation(RequestFactory().get('/'))
+        public = navigation(RequestFactory().get('/web/'))
         admin = navigation(RequestFactory().get('/admin/web/channel/'))
         self.assertEqual(public['display_categories'][0]['label'], '广东')
         self.assertNotIn('卫视', [item['label'] for item in public['display_categories']])
