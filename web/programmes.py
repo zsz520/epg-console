@@ -48,7 +48,12 @@ def prepare(records, strict=False):
         rows=list(unique.values())
     for index,row in enumerate(rows[:-1]):
         next_row=rows[index+1]
-        if row['endtime'] is None and str(row.get('channel_id'))==str(next_row.get('channel_id')) and next_row['starttime']>row['starttime']:
+        if (
+            row['endtime'] is None
+            and str(row.get('channel_id'))==str(next_row.get('channel_id'))
+            and next_row['starttime']>row['starttime']
+            and next_row['program_date']==row['program_date']
+        ):
             row['endtime']=next_row['starttime']; row['inferred_end']=True
     return rows
 

@@ -151,6 +151,90 @@ class PublicConsistencyTests(TestCase):
         self.assertEqual((formatted[0]['starttime'], formatted[0]['endtime']), ('00:00', '00:25'))
         self.assertFalse(any(row['starttime'] == row['endtime'] for row in formatted))
 
+    def test_missing_end_time_is_not_inferred_across_days(self):
+        from web.programmes import prepare, project
+
+        records = [
+            {
+                'channel_id': self.channel.pk,
+                'starttime': self.start - datetime.timedelta(hours=1, minutes=5),
+                'endtime': None,
+                'title': '昨晚末档',
+                'desc': '',
+            },
+            {
+                'channel_id': self.channel.pk,
+                'starttime': self.start + datetime.timedelta(days=1, hours=11),
+                'endtime': self.start + datetime.timedelta(days=1, hours=12),
+                'title': '次日第一档',
+                'desc': '',
+            },
+        ]
+        prepared = prepare(records)
+        self.assertIsNone(prepared[0]['endtime'])
+        self.assertFalse(prepared[0].get('inferred_end'))
+
+        rows = project(
+            records,
+            split=True,
+            fill=False,
+            midnight_fill=True,
+            gap_title='精彩继续',
+            midnight_title='开始',
+            date=self.day,
+            channel_ids=[self.channel.pk],
+        )
+        self.assertEqual(rows, [])
+
+        ranged = project(
+            records,
+            split=True,
+            fill=False,
+            midnight_fill=True,
+            gap_title='精彩继续',
+            midnight_title='开始',
+            date_range=(self.day, self.day + datetime.timedelta(days=1)),
+            channel_ids=[self.channel.pk],
+        )
+        self.assertEqual(
+            [(row['title'], row['starttime'], row['endtime']) for row in ranged],
+            [
+                (
+                    '开始',
+                    self.start + datetime.timedelta(days=1),
+                    self.start + datetime.timedelta(days=1, hours=11),
+                ),
+                (
+                    '次日第一档',
+                    self.start + datetime.timedelta(days=1, hours=11),
+                    self.start + datetime.timedelta(days=1, hours=12),
+                ),
+            ],
+        )
+
+        same_day = [
+            {
+                'channel_id': self.channel.pk,
+                'starttime': self.start + datetime.timedelta(hours=10),
+                'endtime': None,
+                'title': '当天第一档',
+                'desc': '',
+            },
+            {
+                'channel_id': self.channel.pk,
+                'starttime': self.start + datetime.timedelta(hours=11),
+                'endtime': self.start + datetime.timedelta(hours=12),
+                'title': '当天第二档',
+                'desc': '',
+            },
+        ]
+        prepared_same_day = prepare(same_day)
+        self.assertEqual(
+            prepared_same_day[0]['endtime'],
+            self.start + datetime.timedelta(hours=11),
+        )
+        self.assertTrue(prepared_same_day[0]['inferred_end'])
+
     def test_sub_minute_programme_does_not_display_as_zero_length(self):
         from web.programmes import project
 
