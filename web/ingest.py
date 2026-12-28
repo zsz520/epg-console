@@ -8,12 +8,13 @@ def save_programmes(channel, result, date_range=None):
     records = result.get('epgs') or []
     if not records or any(str(record.get('channel_id')) != str(channel.pk) for record in records):
         raise ValueError('节目列表为空或包含不属于此频道的记录。')
-    from .programmes import prepare
+    from .programmes import prepare, validate_programme_titles
     records=prepare(records,strict=True)
     if date_range:
         records=[row for row in records if date_range[0]<=row['program_date']<=date_range[1]]
         if not records:
             raise ValueError('来源没有返回本轮日期范围内的节目，原数据保持不变。')
+    validate_programme_titles(records)
     result={**result,'epgs':records}
     context=prepare(result.get('context_epgs') or [],strict=True)
     if date_range:

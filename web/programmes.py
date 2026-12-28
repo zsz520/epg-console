@@ -3,6 +3,12 @@ from datetime import datetime, time, timedelta
 from django.utils import timezone
 
 
+class ProgrammeDataError(ValueError):
+    """Source data that is structurally valid but cannot describe a schedule."""
+
+    health_category = 'data'
+
+
 def aware(value):
     if not isinstance(value,datetime):
         raise ValueError('来源未返回有效节目时间。')
@@ -45,6 +51,32 @@ def prepare(records, strict=False):
         if row['endtime'] is None and str(row.get('channel_id'))==str(next_row.get('channel_id')) and next_row['starttime']>row['starttime']:
             row['endtime']=next_row['starttime']; row['inferred_end']=True
     return rows
+
+
+def validate_programme_titles(records):
+    """Reject collapsed schedules that repeat one title for every timeslot.
+
+    One or two matching titles can be legitimate programme parts. Three or more
+    identical titles for the same day usually means the source returned its
+    channel name as every programme title and must be treated as a failed fetch.
+    """
+    by_day = {}
+    for row in records:
+        day = row.get('program_date') or row.get('starttime')
+        if isinstance(day, datetime):
+            day = day.date()
+        title = ' '.join(str(row.get('title') or '').split())
+        by_day.setdefault(day, []).append(title)
+    for day, titles in by_day.items():
+        if len(titles) < 3:
+            continue
+        distinct = {title.casefold() for title in titles if title}
+        if len(distinct) == 1:
+            sample = titles[0][:80]
+            raise ProgrammeDataError(
+                f'来源返回 {day} 的 {len(titles)} 条节目名称全部相同'
+                f'（“{sample}”），疑似异常节目单，已拒绝保存。'
+            )
 
 
 def project(records, split=None, date=None, strict=False, fill=None, channel_ids=None, date_range=None):

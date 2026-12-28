@@ -26,7 +26,7 @@ def epg_func(channel,id,dt,func_arg=0,source=0):
             return {**result,'success':0,'epgs':[]}
         if result.get('success') == 0 and result['epgs']:
             raise ValueError(result.get('msg') or '来源标记抓取失败，保留原数据。')
-        from web.programmes import prepare
+        from web.programmes import prepare, validate_programme_titles
         rows=prepare(result['epgs'],strict=True)
         if any(str(row.get('channel_id'))!=str(channel.pk) for row in rows):
             raise ValueError('节目所属频道不符。')
@@ -34,8 +34,14 @@ def epg_func(channel,id,dt,func_arg=0,source=0):
         from django.utils import timezone
         day=dt.date() if isinstance(dt,datetime.datetime) else dt
         midnight=timezone.make_aware(datetime.datetime.combine(day,datetime.time.min))
-        if rows and not any(row['program_date']==day or (row['starttime']<midnight and row['endtime'] and row['endtime']>midnight) for row in rows):
+        requested_rows=[
+            row for row in rows
+            if row['program_date']==day or
+            (row['starttime']<midnight and row['endtime'] and row['endtime']>midnight)
+        ]
+        if rows and not requested_rows:
             raise ValueError('来源未返回请求日期的真实节目。')
+        validate_programme_titles(requested_rows)
         result['epgs']=rows
         result['success']=int(bool(result['epgs']))
         observe(identifier,'epg',result['success'],result.get('msg') or (f'获取 {len(rows)} 条节目。' if rows else '来源未返回节目。'),elapsed=time.monotonic()-started,context=context,category=result.get('error_category'))
