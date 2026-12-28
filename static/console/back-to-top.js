@@ -18,7 +18,9 @@
                     [left+4, end-4], [right-4, end-4]];
     return points.some(([x, y]) => document.elementsFromPoint(x, y).some(elem => {
       const control = elem.closest('a[href],button,input,select,textarea,summary,label,[role="button"]');
-      return control && control !== top && control !== bottom;
+      const text = elem.closest('td,th,p,li,h1,h2,h3,.badge,.endpoint,.stat');
+      return (control && control !== top && control !== bottom)
+        || (text && text !== top && text !== bottom);
     }));
   };
   let frame;

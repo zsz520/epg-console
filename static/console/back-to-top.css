@@ -4,7 +4,7 @@
   display:inline-flex; align-items:center; justify-content:center;
   box-shadow:var(--epg-shadow-hover); cursor:pointer;
 }
-.epg-app .back-to-top { bottom:calc(max(16px,env(safe-area-inset-bottom)) + 50px + var(--epg-scroll-clearance,0px)); }
+.epg-app .back-to-top { bottom:calc(max(16px,env(safe-area-inset-bottom)) + 46px + var(--epg-scroll-clearance,0px)); }
 .epg-app .settings-save .scroll-actions { display:flex; gap:7px; margin-left:auto; }
 .epg-app .settings-save .scroll-actions button { position:static; width:38px; height:38px; min-height:38px; border-radius:8px; }
 .epg-app button:is(.back-to-top,.back-to-bottom)[hidden] { display:none; }

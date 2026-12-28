@@ -22,8 +22,8 @@
       <label class="logo-select-all-label"><input type="checkbox" class="logo-select-all" aria-label="选择本页全部本地台标"> 全选本页</label>
       <button type="submit" name="action" value="download" class="secondary" data-logo-selection>下载选中</button>
       {% if perms.web.change_channel %}
-      <button type="submit" name="action" value="delete_selected" class="secondary" data-logo-selection data-logo-confirm="删除所选文件中未被引用且创建超过 10 分钟的台标？">删除选中未使用台标</button>
-      <button type="submit" name="action" value="delete_unused" class="danger" data-logo-confirm="清理全部未被引用且创建超过 10 分钟的台标？">一键删除未使用台标</button>
+      <button type="submit" name="action" value="delete_selected" class="secondary" data-logo-selection data-confirm="删除所选文件中未被引用且创建超过 10 分钟的台标？" data-confirm-label="删除" data-confirm-danger>删除选中未使用台标</button>
+      <button type="submit" name="action" value="delete_unused" class="danger" data-confirm="清理全部未被引用且创建超过 10 分钟的台标？" data-confirm-label="删除" data-confirm-danger>一键删除未使用台标</button>
       {% endif %}
       <span class="logo-selection-status hint" role="status" aria-live="polite"></span>
     </div>
@@ -139,7 +139,7 @@
           <button type="button" class="secondary logo-url-upload">上传</button>
           <input class="logo-file-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/x-icon,image/bmp,image/svg+xml" hidden>
           <button type="submit" name="action" value="mapping_update" class="primary">保存</button>
-          <button type="submit" name="action" value="mapping_delete" class="danger">删除</button>
+          <button type="submit" name="action" value="mapping_delete" class="danger" data-confirm="删除这个频道名与台标的映射？" data-confirm-label="删除" data-confirm-danger>删除</button>
         </div>
         <span class="logo-row-status hint" role="status" aria-live="polite"></span>
         {% else %}

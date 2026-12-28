@@ -1,4 +1,6 @@
 """Escape provider/user text as valid XML 1.0 content and attributes."""
+from contextlib import contextmanager
+import fcntl
 import re
 import gzip
 import os
@@ -20,6 +22,19 @@ def text(value):
 def attribute(value):
     # Preserve whitespace exactly through XML attribute normalization.
     return quoteattr(clean(value), {'\n':'&#10;', '\r':'&#13;', '\t':'&#9;'})
+
+
+@contextmanager
+def export_lock(directory):
+    """Serialize complete XML/M3U snapshots across task processes."""
+    root = Path(directory)
+    root.mkdir(parents=True, exist_ok=True)
+    with (root / '.export.lock').open('a+') as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(stream, fcntl.LOCK_UN)
 
 
 def compress_xml(filename):

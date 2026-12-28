@@ -68,7 +68,7 @@ docker run -d \
 > [!NOTE]
 > Compose 使用仓库中的 [compose.yaml](./compose.yaml)，PostgreSQL 数据保存在 `./data/postgres`，Redis 数据保存在 `./data/redis`，与来源文件、台标、XMLTV 快照和导出文件一起放在 `./data` 目录中。直接运行镜像且未设置数据库或 Redis 连接环境变量时，继续使用 SQLite、数据库会话和数据库限流。
 >
-> Docker 镜像内置 nginx.org 官方 Nginx：对外只监听 `8000`，`/logo/` 和 `/static/` 由 Nginx 直接返回。Compose 默认按 PostgreSQL 配置为 4 个 worker、每个 4 线程；单独运行镜像时默认 2 × 4。两者都可通过 `EPG_WEB_WORKERS`、`EPG_WEB_THREADS` 调整。
+> Docker 镜像内置 nginx.org 官方 Nginx：对外只监听 `8000`，同时接受 IPv4 和 IPv6 连接，`/logo/` 和 `/static/` 由 Nginx 直接返回。Compose 保留 IPv6 网络配置，实际外网访问还需宿主机与路由器允许 IPv6。Compose 默认按 PostgreSQL 配置为 4 个 worker、每个 4 线程；单独运行镜像时默认 2 × 4。两者都可通过 `EPG_WEB_WORKERS`、`EPG_WEB_THREADS` 调整。
 
 ## 访问入口
 
@@ -115,7 +115,7 @@ Redis 可通过 `EPG_REDIS_URL`（或兼容变量 `REDIS_URL`）连接，也支�
 
 脚本来源的基础结构和返回值见 [新增来源模板说明](./新增来源模板说明.md)。XMLTV 来源可在后台直接维护地址、优先级、加速地址、User-Agent 和独立更新时间。
 
-任务中心负责提交和查看后台任务；设置中心统一管理抓取计划、并发、通知、Git 推送、访问限制和站点外观。
+任务中心负责提交和查看后台任务，并按抓取、导出、维护、台标和通知通道并行执行；抓取类任务保持串行，恢复备份和清空节目仍独占执行。设置中心统一管理抓取计划、并发、通知、Git 推送、访问限制和站点外观。
 
 ## AI 管理接口
 

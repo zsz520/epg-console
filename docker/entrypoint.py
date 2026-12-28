@@ -99,15 +99,17 @@ if role in ('web', 'all'):
         marker.touch()
     from crawl.crawl import gen_xml
     from utils.general import xmlinfo
+    from web.xml_output import export_lock
     from web.options import apply_legacy
     apply_legacy()
-    for config in xmlinfo:
-        if restored or upgrading or not (data / 'download' / xmlinfo[config]['basename']).exists():
-            _,filename=gen_xml(config)
-            import gzip,shutil
-            with open(filename,'rb') as src,gzip.open(filename+'.gz.tmp','wb') as dst:
-                shutil.copyfileobj(src,dst)
-            os.replace(filename+'.gz.tmp',filename+'.gz')
+    with export_lock(data / 'download'):
+        for config in xmlinfo:
+            if restored or upgrading or not (data / 'download' / xmlinfo[config]['basename']).exists():
+                _,filename=gen_xml(config)
+                import gzip,shutil
+                with open(filename,'rb') as src,gzip.open(filename+'.gz.tmp','wb') as dst:
+                    shutil.copyfileobj(src,dst)
+                os.replace(filename+'.gz.tmp',filename+'.gz')
     if restored or upgrading:
         from crawl.crawl import gen_test_m3u
         from utils.general import dirs

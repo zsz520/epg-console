@@ -170,48 +170,50 @@ def git_blob_sha(data):
 def selected_files(opts, root=None):
     from utils import general
     root = Path(root) if root is not None else Path(general.dirs['share'])
-    directory = normalize_repo_path(opts.get('git_push_path', ''))
-    names = {
-        'all': opts.get('all_filename', 'all.xml'),
-        'cc': opts.get('cc_filename', 'cc.xml'),
-        'local': opts.get('local_filename', 'difang.xml'),
-        'overseas': opts.get('overseas_filename', 'gat.xml'),
-    }
-    wanted = list(opts.get('git_push_files') or [])
-    if not wanted:
-        raise PushError('未选择任何待推送文件。')
-    if any(key not in PUSH_FILE_KEYS for key in wanted):
-        raise PushError('推送文件选择无效。')
-    result, seen, total = [], set(), 0
-    for key in PUSH_FILE_KEYS:
-        if key not in wanted:
-            continue
-        if key == 'test_m3u':
-            name = 'test.m3u'
-        else:
-            sort = key[:-3] if key.endswith('_gz') else key
-            name = names[sort] + ('.gz' if key.endswith('_gz') else '')
-        if Path(name).name != name or name in ('.', '..') or '\\' in name or re.search(r'[\x00-\x1f]', name):
-            raise PushError(f'导出文件名无效：{name}')
-        path = root / name
-        if path.is_symlink() or not path.is_file():
-            raise PushError(f'待推送文件不存在：{name}，请先重新生成 XML。')
-        size = path.stat().st_size
-        if size == 0:
-            raise PushError(f'待推送文件为空：{name}。')
-        if size > MAX_FILE_BYTES:
-            raise PushError(f'{name} 超过单文件 50 MiB 上限，无法通过仓库接口推送。')
-        total += size
-        if total > MAX_TOTAL_BYTES:
-            raise PushError('待推送文件合计超过 150 MiB 上限，请减少推送文件。')
-        data = path.read_bytes()
-        remote = f'{directory}/{name}' if directory else name
-        if remote in seen:
-            raise PushError(f'推送目标路径重复：{remote}')
-        seen.add(remote)
-        result.append({'key': key, 'local_name': name, 'remote_path': remote,
-                       'size': size, 'data': data, 'blob_sha': git_blob_sha(data)})
-    return result
+    from .xml_output import export_lock
+    with export_lock(root):
+        directory = normalize_repo_path(opts.get('git_push_path', ''))
+        names = {
+            'all': opts.get('all_filename', 'all.xml'),
+            'cc': opts.get('cc_filename', 'cc.xml'),
+            'local': opts.get('local_filename', 'difang.xml'),
+            'overseas': opts.get('overseas_filename', 'gat.xml'),
+        }
+        wanted = list(opts.get('git_push_files') or [])
+        if not wanted:
+            raise PushError('未选择任何待推送文件。')
+        if any(key not in PUSH_FILE_KEYS for key in wanted):
+            raise PushError('推送文件选择无效。')
+        result, seen, total = [], set(), 0
+        for key in PUSH_FILE_KEYS:
+            if key not in wanted:
+                continue
+            if key == 'test_m3u':
+                name = 'test.m3u'
+            else:
+                sort = key[:-3] if key.endswith('_gz') else key
+                name = names[sort] + ('.gz' if key.endswith('_gz') else '')
+            if Path(name).name != name or name in ('.', '..') or '\\' in name or re.search(r'[\x00-\x1f]', name):
+                raise PushError(f'导出文件名无效：{name}')
+            path = root / name
+            if path.is_symlink() or not path.is_file():
+                raise PushError(f'待推送文件不存在：{name}，请先重新生成 XML。')
+            size = path.stat().st_size
+            if size == 0:
+                raise PushError(f'待推送文件为空：{name}。')
+            if size > MAX_FILE_BYTES:
+                raise PushError(f'{name} 超过单文件 50 MiB 上限，无法通过仓库接口推送。')
+            total += size
+            if total > MAX_TOTAL_BYTES:
+                raise PushError('待推送文件合计超过 150 MiB 上限，请减少推送文件。')
+            data = path.read_bytes()
+            remote = f'{directory}/{name}' if directory else name
+            if remote in seen:
+                raise PushError(f'推送目标路径重复：{remote}')
+            seen.add(remote)
+            result.append({'key': key, 'local_name': name, 'remote_path': remote,
+                           'size': size, 'data': data, 'blob_sha': git_blob_sha(data)})
+        return result
 
 
 def commit_message(opts, now=None):

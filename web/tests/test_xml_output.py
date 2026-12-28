@@ -1,5 +1,6 @@
 import datetime
 import tempfile
+import threading
 from pathlib import Path
 from unittest.mock import patch
 from xml.etree import ElementTree as ET
@@ -14,6 +15,41 @@ from utils.general import noepg
 
 
 class XmlOutputTests(TestCase):
+    def test_export_lock_serializes_snapshot_writers(self):
+        from web.xml_output import export_lock
+
+        entered = threading.Event()
+        release = threading.Event()
+        second = threading.Event()
+        with tempfile.TemporaryDirectory() as directory:
+            def first():
+                with export_lock(directory):
+                    entered.set()
+                    release.wait(3)
+
+            def waiting():
+                entered.wait(3)
+                with export_lock(directory):
+                    second.set()
+
+            writer = threading.Thread(target=first)
+            reader = threading.Thread(target=waiting)
+            writer.start()
+            try:
+                self.assertTrue(entered.wait(1))
+                reader.start()
+                self.assertFalse(second.wait(0.1))
+                release.set()
+                writer.join(2)
+                reader.join(2)
+                self.assertTrue(second.is_set())
+                self.assertFalse(writer.is_alive() or reader.is_alive())
+            finally:
+                release.set()
+                writer.join(2)
+                if reader.ident is not None:
+                    reader.join(2)
+
     def test_export_switches_default_to_no_logos_and_yes_descriptions(self):
         opts = options()
         self.assertFalse(opts['export_include_logos'])

@@ -16,6 +16,7 @@ from web.git_push import (PushError, commit_message, config_status, config_summa
 from web.models import Task
 from web.options import DEFAULTS
 from web.runtime_config import get_config
+from web.xml_output import export_lock
 
 STATIC = {
     'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
@@ -81,7 +82,9 @@ class GitPushClientTests(TestCase):
 
     def test_file_selection_and_commit_message(self):
         opts = valid_options(git_push_files=['all', 'all_gz', 'test_m3u'])
-        files = selected_files(opts, self.root)
+        with patch('web.xml_output.export_lock', wraps=export_lock) as lock:
+            files = selected_files(opts, self.root)
+            lock.assert_called_once_with(self.root)
         self.assertEqual([row['remote_path'] for row in files],
                          ['epg/all.xml', 'epg/all.xml.gz', 'epg/test.m3u'])
         self.assertEqual(files[0]['blob_sha'], git_blob_sha(self.all_bytes))

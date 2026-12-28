@@ -328,11 +328,15 @@ def _run(task):
         try:
             from crawl.crawl import gen_test_m3u, gen_xml
             from utils.general import dirs, xmlinfo
-            from .xml_output import compress_xml
-            for sort in xmlinfo:
-                _, filename = gen_xml(sort)
-                compress_xml(filename)
-            gen_test_m3u(Channel.get_need_channels(Channel, 'all')[0], dirs['testm3u_dir'])
+            from .xml_output import compress_xml, export_lock
+            with export_lock(dirs['share']):
+                for sort in xmlinfo:
+                    _, filename = gen_xml(sort)
+                    compress_xml(filename)
+                gen_test_m3u(
+                    Channel.get_need_channels(Channel, 'all')[0],
+                    dirs['testm3u_dir'],
+                )
         except Exception as exc:
             xml_error = clean_reason(exc)
             print(f'重新生成 XML 失败：{xml_error}', flush=True)

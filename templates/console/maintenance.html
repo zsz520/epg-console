@@ -10,7 +10,7 @@
 {% if code_update.update_available %}
   {% if code_update.requires_image %}<p class="errornote">本次更新包含依赖或 Docker 层变更，请使用 Docker 镜像升级。</p>
   {% elif not code_current.writable %}<p class="errornote">程序目录不可写，无法使用代码升级。</p>
-  {% else %}<form method="post" onsubmit="return confirm('确认更新到 {{ code_update.latest.version }} 并重启容器？');">{% csrf_token %}<input type="hidden" name="action" value="code-apply"><input type="hidden" name="confirmed" value="on"><button type="submit" class="primary">立即升级到 {{ code_update.latest.version }}</button></form>{% endif %}
+  {% else %}<form method="post" data-confirm="确认更新到 {{ code_update.latest.version }} 并重启容器？" data-confirm-label="确认升级">{% csrf_token %}<input type="hidden" name="action" value="code-apply"><input type="hidden" name="confirmed" value="on"><button type="submit" class="primary">立即升级到 {{ code_update.latest.version }}</button></form>{% endif %}
 {% elif code_update.relation == 'current_newer' %}<p>当前代码版本高于 GitHub 主分支。</p>
 {% else %}<p>当前已经是最新代码。</p>{% endif %}
 {% endif %}

@@ -74,8 +74,9 @@ def main(pk):
         if task.kind=='restore':
             if not task.requested_by or not task.requested_by.is_active or not task.requested_by.is_superuser:raise PermissionError('恢复仅限当前有效管理员。')
             from .backups import request_restore
+            request_restore(task.params)
             Task.objects.filter(pk=pk).update(status='success',summary='备份已确认，单容器将自动重启恢复；恢复后使用备份中的账号登录。分容器模式请停止 crawler 后重启 web。')
-            request_restore(task.params);return
+            return
     if task.kind=='purge':
         from .programme_management import execute
         from .tasks import enqueue
@@ -341,14 +342,17 @@ def main(pk):
             if opts['enable_retention']:
                 cutoff=run_date-timedelta(days=opts['retain_days'])
                 Epg.objects.filter(program_date__lt=cutoff).delete()
-            from utils.general import xmlinfo
-            for sort in xmlinfo:
-                _,filename=gen_xml(sort)
-                from .xml_output import compress_xml
-                compress_xml(filename)
-            from crawl.crawl import gen_test_m3u
-            from utils.general import dirs
-            gen_test_m3u(Channel.get_need_channels(Channel,'all')[0],dirs['testm3u_dir'])
+            from utils.general import dirs, xmlinfo
+            from .xml_output import compress_xml, export_lock
+            with export_lock(dirs['share']):
+                for sort in xmlinfo:
+                    _, filename = gen_xml(sort)
+                    compress_xml(filename)
+                from crawl.crawl import gen_test_m3u
+                gen_test_m3u(
+                    Channel.get_need_channels(Channel, 'all')[0],
+                    dirs['testm3u_dir'],
+                )
             ids=[str(channel.pk) for channel in channels]
             covered=Epg.objects.filter(channel_id__in=ids,program_date=run_date).values('channel_id').distinct().count()
             from .models import CrawlFailure
@@ -363,15 +367,18 @@ def main(pk):
             from .git_push import queue_after_export
             queue_after_export(task)
         else:
-            from utils.general import xmlinfo
-            for sort in xmlinfo:
-                _, filename = gen_xml(sort)
-                from .xml_output import compress_xml
-                compress_xml(filename)
-            from crawl.crawl import gen_test_m3u
-            from utils.general import dirs
+            from utils.general import dirs, xmlinfo
             from .models import Channel
-            gen_test_m3u(Channel.get_need_channels(Channel, 'all')[0], dirs['testm3u_dir'])
+            from .xml_output import compress_xml, export_lock
+            with export_lock(dirs['share']):
+                for sort in xmlinfo:
+                    _, filename = gen_xml(sort)
+                    compress_xml(filename)
+                from crawl.crawl import gen_test_m3u
+                gen_test_m3u(
+                    Channel.get_need_channels(Channel, 'all')[0],
+                    dirs['testm3u_dir'],
+                )
             from .git_push import queue_after_export
             queue_after_export(task)
 

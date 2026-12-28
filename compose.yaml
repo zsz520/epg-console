@@ -58,3 +58,10 @@ services:
       EPG_REDIS_RATE_LIMIT: "${EPG_REDIS_RATE_LIMIT:-1}"
     ports: ["8000:8000"]
     volumes: ["./data:/data"]
+
+networks:
+  default:
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: "fd57:6570:6720::/64"

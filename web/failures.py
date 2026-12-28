@@ -139,10 +139,12 @@ def run(task):
             if state['success'] or state['failed']
         ],when=task.started_at or timezone.now())
     if passed:
-        from .xml_output import compress_xml
-        for group in xmlinfo:
-            _,filename=gen_xml(group)
-            compress_xml(filename)
+        from utils.general import dirs
+        from .xml_output import compress_xml, export_lock
+        with export_lock(dirs['share']):
+            for group in xmlinfo:
+                _, filename = gen_xml(group)
+                compress_xml(filename)
     if deferred:
         status='partial'
         summary=(f'失败项补抓 {passed}/{attempted} 成功，跳过 {skipped} 项，'

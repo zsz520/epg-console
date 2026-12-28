@@ -3,6 +3,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
+import yaml
 from django.test import RequestFactory, SimpleTestCase
 
 from docker import supervisor, web_runtime
@@ -42,6 +43,20 @@ class ContainerRuntimeTests(SimpleTestCase):
             'EPG_WEB_THREADS': 'bad',
         }):
             self.assertEqual(web_runtime.web_process_counts(), (8, 4))
+
+    def test_container_keeps_ipv6_network_and_listener(self):
+        repo = Path(__file__).resolve().parents[2]
+        nginx = (repo / 'docker' / 'nginx.conf').read_text(encoding='utf-8')
+        self.assertIn('listen [::]:8000', nginx)
+        compose = yaml.safe_load(
+            (repo / 'compose.yaml').read_text(encoding='utf-8')
+        )
+        network = compose['networks']['default']
+        self.assertTrue(network['enable_ipv6'])
+        self.assertIn(
+            'fd57:6570:6720::/64',
+            [item['subnet'] for item in network['ipam']['config']],
+        )
 
     def test_container_supervisor_monitors_gunicorn_nginx_and_scheduler(self):
         with patch('docker.supervisor.supervise', return_value=0) as supervise:

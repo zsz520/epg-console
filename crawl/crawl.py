@@ -188,17 +188,18 @@ def main():
             for state in channel_outcomes.values()
             if state['success'] or state['failed']
         ], when=run_when)
-    for s in xmlinfo:
-        xmlgen_ret = gen_xml(s)
-        epgs_no1, epgsdir = xmlgen_ret[0], xmlgen_ret[1]
-        epgs_no = epgs_no1 if epgs_no1 > epgs_no else epgs_no
-        from web.xml_output import compress_xml
-        compress_xml(epgsdir)
-        log('压缩文件已生成：' + epgsdir + '.gz')
-        # 生成html主页
-    # 生成test.m3u
-    channels = Channel.get_need_channels(Channel, "all")[0]
-    gen_test_m3u_ret = gen_test_m3u(channels, dirs["testm3u_dir"])
+    from web.xml_output import compress_xml, export_lock
+    with export_lock(dirs["share"]):
+        for s in xmlinfo:
+            xmlgen_ret = gen_xml(s)
+            epgs_no1, epgsdir = xmlgen_ret[0], xmlgen_ret[1]
+            epgs_no = epgs_no1 if epgs_no1 > epgs_no else epgs_no
+            compress_xml(epgsdir)
+            log('压缩文件已生成：' + epgsdir + '.gz')
+            # 生成html主页
+        # 生成test.m3u
+        channels = Channel.get_need_channels(Channel, "all")[0]
+        gen_test_m3u_ret = gen_test_m3u(channels, dirs["testm3u_dir"])
     if gen_test_m3u_ret[0]:
         log(gen_test_m3u_ret[1])
     if opts['enable_retention']:
@@ -444,28 +445,36 @@ def gen_xml(sort):
 
 
 def gen_test_m3u(channels, test_dir):
-    with open(test_dir, "w", encoding="utf-8", errors="ignore") as f:
-        f.write("#EXTM3U\n")
-        n = 0  # 计数，用于随机填写节目源
-        for channel in channels:
-            n += 1
-            logo = channel.logo
-            tvgname = channel.tvg_name
-            name = channel.name
-            grouptitle = ';'.join(channel.category_names)
-            channel_id = channel.xmltv_id
-            if grouptitle in ["香港", "澳门", "海外"]:
-                grouptitle = "港澳及国外"
-            if grouptitle not in ["央视", "卫视", "港澳及国外", "台湾", "数字付费"]:
-                grouptitle = "地方台"
+    temporary = str(test_dir) + ".tmp"
+    try:
+        with open(temporary, "w", encoding="utf-8", errors="ignore") as f:
+            f.write("#EXTM3U\n")
+            n = 0  # 计数，用于随机填写节目源
+            for channel in channels:
+                n += 1
+                logo = channel.logo
+                tvgname = channel.tvg_name
+                name = channel.name
+                grouptitle = ';'.join(channel.category_names)
+                channel_id = channel.xmltv_id
+                if grouptitle in ["香港", "澳门", "海外"]:
+                    grouptitle = "港澳及国外"
+                if grouptitle not in ["央视", "卫视", "港澳及国外", "台湾", "数字付费"]:
+                    grouptitle = "地方台"
 
-            line = (
-                '#EXTINF:-1 tvg-logo="%s" tvg-id="%s" tvg-name="%s" group-title="%s",%s\n'
-                % (logo, channel_id, tvgname, grouptitle, name)
-            )
-            line1 = "http://192.168.1.1/%s.ts\n" % (n)
-            f.write(line)
-            f.write(line1)
+                line = (
+                    '#EXTINF:-1 tvg-logo="%s" tvg-id="%s" tvg-name="%s" group-title="%s",%s\n'
+                    % (logo, channel_id, tvgname, grouptitle, name)
+                )
+                line1 = "http://192.168.1.1/%s.ts\n" % (n)
+                f.write(line)
+                f.write(line1)
+        os.replace(temporary, test_dir)
+    finally:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
     msg = "生成%s个频道的测试m3u文件：%s" % (channels.count(), dirs["testm3u_dir"])
     return [1, msg]
 

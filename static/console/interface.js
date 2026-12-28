@@ -1,4 +1,85 @@
 document.addEventListener('DOMContentLoaded', () => {
+  const confirmDialog = (() => {
+    let active = null;
+    let dialog = null;
+    let title = null;
+    let message = null;
+    let confirm = null;
+    let cancel = null;
+    const ensure = () => {
+      if (dialog) return;
+      dialog = document.createElement('dialog');
+      dialog.className = 'epg-confirm-dialog';
+      dialog.setAttribute('aria-labelledby', 'epg-confirm-title');
+      const form = document.createElement('form');
+      form.method = 'dialog';
+      const header = document.createElement('header');
+      title = document.createElement('h2');
+      title.id = 'epg-confirm-title';
+      header.append(title);
+      const body = document.createElement('div');
+      body.className = 'epg-confirm-body';
+      message = document.createElement('p');
+      body.append(message);
+      const footer = document.createElement('footer');
+      cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'secondary';
+      cancel.addEventListener('click', () => dialog.close('cancel'));
+      confirm = document.createElement('button');
+      confirm.type = 'button';
+      confirm.addEventListener('click', () => dialog.close('confirm'));
+      footer.append(cancel, confirm);
+      form.append(header, body, footer);
+      dialog.append(form);
+      dialog.addEventListener('click', event => {
+        if (event.target === dialog) dialog.close('cancel');
+      });
+      dialog.addEventListener('close', () => {
+        const resolve = active;
+        active = null;
+        if (resolve) resolve(dialog.returnValue === 'confirm');
+      });
+      document.body.append(dialog);
+    };
+    return (text, options = {}) => {
+      ensure();
+      if (dialog.open) return Promise.resolve(false);
+      title.textContent = options.title || '请确认';
+      message.textContent = String(text || '');
+      cancel.textContent = options.cancelText || '取消';
+      confirm.textContent = options.confirmText || '确认';
+      confirm.className = options.danger ? 'danger' : 'primary';
+      dialog.returnValue = 'cancel';
+      return new Promise(resolve => {
+        active = resolve;
+        dialog.showModal();
+        (options.danger ? cancel : confirm).focus();
+      });
+    };
+  })();
+  window.epgConfirm = confirmDialog;
+  document.addEventListener('submit', async event => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || form.dataset.epgConfirmBypass === '1') return;
+    const submitter = event.submitter;
+    const text = submitter?.dataset.confirm || form.dataset.confirm;
+    if (!text) return;
+    event.preventDefault();
+    const accepted = await confirmDialog(text, {
+      danger: Boolean(submitter?.classList.contains('danger') || submitter?.hasAttribute('data-confirm-danger')),
+      confirmText: submitter?.dataset.confirmLabel || form.dataset.confirmLabel || '确认',
+    });
+    if (!accepted) return;
+    form.dataset.epgConfirmBypass = '1';
+    try {
+      if (submitter) submitter.click();
+      else form.submit();
+    } finally {
+      delete form.dataset.epgConfirmBypass;
+    }
+  });
+
   const key = 'epg-table-density';
   let compact = false;
   try { compact = localStorage.getItem(key) === 'compact'; } catch (_) {}
