@@ -33,6 +33,11 @@ def _url(request, *, drop=(), **updates):
     return f'{request.path}?{query}' if query else request.path
 
 
+def same_page_url(request, *, drop=(), fragment='', **updates):
+    """Build a return URL for a filtered console page."""
+    return _url(request, drop=drop, **updates) + fragment
+
+
 def _payload(
     request, *, paginator, number, total, page_size,
     label='条', position='', extra_class='', show_all_url='', cl=None,

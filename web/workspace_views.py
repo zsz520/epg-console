@@ -8,10 +8,9 @@ from django.db.models import Q
 from django.http import HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
-from django.urls import reverse
 
 from .models import ChangeSet, Channel, InspectionReport, CatalogChange, AlertEvent, AlertState
-from .pagination import paginate
+from .pagination import paginate, same_page_url
 
 
 def page(request, query):
@@ -51,13 +50,13 @@ def inspection(site, request):
                     task,_=enqueue('epg',user=request.user,params={'channel_ids':ids,'inspection':report.pk})
                 if not request.user.has_perm('web.view_task'):
                     messages.success(request, f'已提交节目单任务 #{task.pk}。')
-                    return redirect('admin:channel-inspection')
+                    return redirect(same_page_url(request))
                 return redirect('admin:operation-detail',pk=task.pk)
             site.require(request,'web.add_inspectionreport')
             scope=request.POST.get('scope','enabled')
             if scope not in ('enabled','all'):raise ValidationError('检查范围无效。')
             report=inspect(request.user,scope)
-            return redirect(reverse('admin:channel-inspection')+'?report='+str(report.pk))
+            return redirect(same_page_url(request, drop=('page',), report=report.pk))
         except (ValidationError,ValueError) as exc:messages.error(request,'；'.join(exc.messages) if isinstance(exc,ValidationError) else '频道选择无效。')
     elif request.method!='GET':return HttpResponseNotAllowed(['GET','POST'])
     rows=report.issues if report else []
@@ -146,7 +145,7 @@ def catalog_changes(site, request):
                 if request.POST.get('confirmed')!='on':raise ValidationError('请勾选确认应用预览中的修改。')
                 count,channels=apply(request.POST.get('token',''),request.user)
                 messages.success(request,f'已处理 {count} 条变更，修改／新增 {channels} 个频道。')
-                return redirect('admin:catalog-changes')
+                return redirect(same_page_url(request))
             ids=[int(pk) for pk in request.POST.getlist('ids')]
             action=request.POST.get('operation','')
             rows,token=preview(ids,action,request.user)

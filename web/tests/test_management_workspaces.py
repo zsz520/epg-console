@@ -1,6 +1,7 @@
 import datetime
 import json
 from unittest.mock import Mock, patch
+from urllib.parse import parse_qs, urlsplit
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -290,6 +291,33 @@ class ChannelInspectionTests(TestCase):
             self.client.post('/admin/channel-inspection/',{'action':'crawl','report':report.pk,'channel_ids':[99999]})
             queue.assert_not_called()
 
+    def test_restart_keeps_inspection_filters_and_opens_new_report(self):
+        channel()
+        get_config().save()
+        old_report = InspectionReport.objects.create(
+            user=self.user,
+            day=timezone.localdate(),
+            channel_count=1,
+            issues=[],
+        )
+        self.client.force_login(self.user)
+        response = self.client.post(
+            '/admin/channel-inspection/?report={}&q=missing&kind=missing'
+            '&per_page=25&page=2'.format(old_report.pk),
+            {'scope': 'enabled'},
+        )
+        report = InspectionReport.objects.exclude(pk=old_report.pk).get()
+        self.assertEqual(response.status_code, 302)
+        location = urlsplit(response['Location'])
+        self.assertEqual(location.path, '/admin/channel-inspection/')
+        self.assertEqual(location.fragment, '')
+        self.assertEqual(parse_qs(location.query), {
+            'q': ['missing'],
+            'kind': ['missing'],
+            'per_page': ['25'],
+            'report': [str(report.pk)],
+        })
+
     def test_bad_logo_url_does_not_abort_other_inspection_results(self):
         from web.channel_inspection import inspect
         channel(logo='http://[')
@@ -305,6 +333,34 @@ class CatalogChangeTests(TestCase):
     def refresh(self, rows):
         from web.catalog import refresh_catalog
         return refresh_catalog('cctv',[{'name':name,'id':[identity]} for identity,name in rows])
+
+    def test_confirm_redirect_preserves_catalog_filters(self):
+        from web.catalog_changes import preview
+        self.refresh([('one', '一台')])
+        event = CatalogChange.objects.get()
+        _, token = preview([event.pk], 'dismiss', self.user)
+        self.client.force_login(self.user)
+        response = self.client.post(
+            '/admin/catalog-changes/?source=cctv&kind=added&status=pending'
+            '&per_page=25&page=2',
+            {
+                'action': 'confirm',
+                'token': token,
+                'confirmed': 'on',
+            },
+        )
+        event.refresh_from_db()
+        self.assertEqual(event.status, 'dismissed')
+        self.assertEqual(response.status_code, 302)
+        location = urlsplit(response['Location'])
+        self.assertEqual(location.path, '/admin/catalog-changes/')
+        self.assertEqual(parse_qs(location.query), {
+            'source': ['cctv'],
+            'kind': ['added'],
+            'status': ['pending'],
+            'per_page': ['25'],
+            'page': ['2'],
+        })
 
     def test_refresh_reports_new_renamed_removed_returned_and_unique_id_candidate(self):
         self.refresh([('one','一台'),('two','二台'),('three','三台')]);CatalogChange.objects.all().delete()

@@ -14,11 +14,10 @@ from django.http import FileResponse
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.templatetags.static import static
-from django.urls import reverse
 from .logos import directory, local_name, LOCAL_NAME, address, file_lock, url_path
 from .models import Channel, Channel_list, LogoMapping
 from .ordering import ordered_channels
-from .pagination import paginate
+from .pagination import paginate, same_page_url
 
 GRACE_SECONDS = 600
 _XML_REFERENCE_CACHE = {}
@@ -338,7 +337,7 @@ def center(site, request):
                 messages.error(request, '频道名与现有映射冲突，请刷新页面后重试。')
             except ValueError as exc:
                 messages.error(request, str(exc))
-            return redirect(reverse('admin:logo-management') + '#logo-mappings')
+            return redirect(same_page_url(request, fragment='#logo-mappings'))
         if action in ('default_logo_update', 'channel_logo_update'):
             site.require(request, 'web.change_channel')
             try:
@@ -356,7 +355,7 @@ def center(site, request):
                             request,
                             '已更新 DIYP 默认台标。' if value else '已清空 DIYP 默认台标。',
                         )
-                    return redirect(reverse('admin:logo-management') + '#logo-default')
+                    return redirect(same_page_url(request, fragment='#logo-default'))
                 raw_id = request.POST.get('channel_id', '')
                 if not raw_id.isdecimal():
                     raise ValueError('频道编号无效，请刷新页面。')
@@ -388,12 +387,12 @@ def center(site, request):
                                     'channel_id': pk, 'revision': revision(current),
                                 })
                         transaction.on_commit(queue_export, robust=True)
-                return redirect(reverse('admin:logo-management') + '#logo-mappings')
+                return redirect(same_page_url(request, fragment='#logo-mappings'))
             except forms.ValidationError as exc:
                 messages.error(request, '；'.join(exc.messages))
             except ValueError as exc:
                 messages.error(request, str(exc))
-            return redirect(reverse('admin:logo-management') + '#logo-mappings')
+            return redirect(same_page_url(request, fragment='#logo-mappings'))
         if request.POST.get('action') != 'download':
             site.require(request,'web.change_channel')
         try:
@@ -432,7 +431,7 @@ def center(site, request):
                 raise ValueError('请先选择文件。')
             removed, skipped = delete_files(allowed,selected)
             messages.success(request,f'已删除 {removed} 个未使用台标；{skipped} 个仍被引用、最近创建或已经变化的文件已保留。')
-            return redirect('admin:logo-management')
+            return redirect(same_page_url(request))
         except (KeyError,signing.BadSignature):
             error = '文件或管理凭证无效，请刷新页面后重试。'
         except ValueError as exc:

@@ -2,6 +2,7 @@ import datetime
 import json
 from types import SimpleNamespace
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
@@ -152,6 +153,32 @@ class SourceCleanupViewTests(SourceCleanupBase):
         })
         self.assertEqual(confirmed.status_code, 302)
         self.assertFalse(Channel_list.objects.filter(source='retired').exists())
+
+    @patch('crawl.source_registry.discover', return_value=(ACTIVE, []))
+    def test_confirm_cleanup_redirect_preserves_health_filters(self, _):
+        filtered_url = (
+            '/admin/source-health/?q=retired&status=success&category=timeout'
+            '&per_page=25&page=2'
+        )
+        preview_response = self.client.post(
+            filtered_url, {'action': 'preview-cleanup'},
+        )
+        self.assertEqual(preview_response.status_code, 200)
+        response = self.client.post(filtered_url, {
+            'action': 'confirm-cleanup',
+            'token': preview_response.context['cleanup_token'],
+            'confirmed': 'on',
+        })
+        self.assertEqual(response.status_code, 302)
+        location = urlsplit(response['Location'])
+        self.assertEqual(location.path, '/admin/source-health/')
+        self.assertEqual(parse_qs(location.query), {
+            'q': ['retired'],
+            'status': ['success'],
+            'category': ['timeout'],
+            'per_page': ['25'],
+            'page': ['2'],
+        })
 
     @patch('crawl.source_registry.discover', return_value=(ACTIVE, []))
     def test_source_health_and_dashboard_show_sparse_programme_alert(self, _):

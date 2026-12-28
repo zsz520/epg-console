@@ -12,7 +12,7 @@ from django.utils import timezone
 from .models import WebAccessLog, SourceHealth, XmltvFeed
 from .observability import CATEGORIES
 from .options import options
-from .pagination import paginate
+from .pagination import paginate, same_page_url
 from .public_status import sparse_programmes
 
 
@@ -88,7 +88,7 @@ def source_health(site, request):
                 if result['channel_count']:
                     text += f"仍有 {result['channel_count']} 个频道引用旧来源 ID，请到频道体检中处理。"
                 messages.success(request, text)
-                return redirect('admin:source-health')
+                return redirect(same_page_url(request))
             elif action == 'recrawl-sparse':
                 site.require(request, 'web.add_task', 'web.change_channel')
                 from .tasks import enqueue
@@ -106,7 +106,7 @@ def source_health(site, request):
                 messages.success(request, f'已提交节目条数异常频道的覆盖重抓任务 #{task.pk}（{len(ids)} 个频道，失败保留旧数据）。')
                 if request.user.has_perm('web.view_task'):
                     return redirect('admin:operation-detail', pk=task.pk)
-                return redirect('admin:source-health')
+                return redirect(same_page_url(request))
             else:
                 raise ValidationError('清理操作无效。')
         except (ValidationError, signing.BadSignature) as exc:

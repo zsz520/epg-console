@@ -5,6 +5,7 @@ import shutil
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
@@ -191,11 +192,18 @@ class LogoMappingTests(TestCase):
         self.assertContains(page, '仅单独映射')
         self.assertContains(page, 'data-search=')
 
-        self.client.post('/admin/logos/', {
+        mapping_delete = self.client.post('/admin/logos/?q=CCTV&kind=mapping&per_page=25&page=1', {
             'action': 'mapping_delete',
             'mapping_id': mapping.pk,
         })
         self.assertFalse(LogoMapping.objects.exists())
+        location = urlsplit(mapping_delete['Location'])
+        self.assertEqual(mapping_delete.status_code, 302)
+        self.assertEqual(location.path, '/admin/logos/')
+        self.assertEqual(location.fragment, 'logo-mappings')
+        self.assertEqual(parse_qs(location.query), {
+            'q': ['CCTV'], 'kind': ['mapping'], 'per_page': ['25'], 'page': ['1'],
+        })
 
         viewer = get_user_model().objects.create_user(
             'mapping-viewer', is_staff=True, password='test'
@@ -501,13 +509,27 @@ class LogoMappingTests(TestCase):
         channel.save(update_fields=['logo'])
         self.client.force_login(self.admin)
 
-        page = self.client.get('/admin/logos/')
-        response = self.client.post('/admin/logos/', {
+        filtered_url = (
+            '/admin/logos/?q=unused&filter=unused&kind=file'
+            '&per_page=25&page=1'
+        )
+        page = self.client.get(filtered_url)
+        response = self.client.post(filtered_url, {
             'action': 'delete_selected',
             'plan': page.context['plan'],
             'selected': ['unused.png', 'used.png'],
         })
         self.assertEqual(response.status_code, 302)
+        location = urlsplit(response['Location'])
+        self.assertEqual(location.path, '/admin/logos/')
+        self.assertEqual(location.fragment, '')
+        self.assertEqual(parse_qs(location.query), {
+            'q': ['unused'],
+            'filter': ['unused'],
+            'kind': ['file'],
+            'per_page': ['25'],
+            'page': ['1'],
+        })
         self.assertFalse(unused.exists())
         self.assertTrue(used.exists())
 
