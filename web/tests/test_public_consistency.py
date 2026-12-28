@@ -55,6 +55,191 @@ class PublicConsistencyTests(TestCase):
         kinds = {row['kind'] for row in inspect(None).issues}
         self.assertFalse(kinds & {'gap', 'missing', 'overlap'})
 
+    def test_only_actual_cross_midnight_programmes_are_carried_into_next_day(self):
+        from web.programmes import project
+
+        records = [
+            {
+                'channel_id': self.channel.pk,
+                'starttime': self.start - datetime.timedelta(minutes=60),
+                'endtime': self.start - datetime.timedelta(minutes=30),
+                'title': '昨晚最后一条',
+                'desc': '',
+            },
+            {
+                'channel_id': self.channel.pk,
+                'starttime': self.start + datetime.timedelta(minutes=60),
+                'endtime': self.start + datetime.timedelta(minutes=120),
+                'title': '今天第一条',
+                'desc': '',
+            },
+        ]
+        rows = project(
+            records,
+            split=True,
+            fill=False,
+            midnight_fill=False,
+            date=self.day,
+            channel_ids=[self.channel.pk],
+        )
+        self.assertEqual([row['title'] for row in rows], ['今天第一条'])
+        self.assertFalse(any(row.get('carry_in') for row in rows))
+
+        crossing = [{
+            'channel_id': self.channel.pk,
+            'starttime': self.start - datetime.timedelta(minutes=60),
+            'endtime': self.start + datetime.timedelta(minutes=60),
+            'title': '真正跨日节目',
+            'desc': '',
+        }] + records[1:]
+        rows = project(
+            crossing,
+            split=True,
+            fill=False,
+            date=self.day,
+            channel_ids=[self.channel.pk],
+        )
+        self.assertEqual([row['title'] for row in rows], ['真正跨日节目', '今天第一条'])
+        self.assertTrue(rows[0]['carry_in'])
+        self.assertEqual(rows[0]['starttime'], self.start)
+        self.assertEqual(rows[0]['endtime'], self.start + datetime.timedelta(minutes=60))
+
+    def test_missing_first_morning_slot_uses_start_placeholder_only_once(self):
+        from web.programmes import project
+
+        records = [
+            {
+                'channel_id': self.channel.pk,
+                'starttime': self.start - datetime.timedelta(minutes=60),
+                'endtime': self.start - datetime.timedelta(minutes=30),
+                'title': '昨晚正常结束的节目',
+                'desc': '',
+            },
+            {
+                'channel_id': self.channel.pk,
+                'starttime': self.start + datetime.timedelta(minutes=60),
+                'endtime': self.start + datetime.timedelta(minutes=120),
+                'title': '今天第一条',
+                'desc': '',
+            },
+            {
+                'channel_id': self.channel.pk,
+                'starttime': self.start + datetime.timedelta(minutes=180),
+                'endtime': self.start + datetime.timedelta(minutes=240),
+                'title': '今天第二条',
+                'desc': '',
+            },
+        ]
+        rows = project(
+            records,
+            split=True,
+            fill=True,
+            date=self.day,
+            channel_ids=[self.channel.pk],
+        )
+        self.assertEqual(
+            [(row['title'], row['starttime'], row['endtime']) for row in rows],
+            [
+                ('开始', self.start, self.start + datetime.timedelta(minutes=60)),
+                ('今天第一条', self.start + datetime.timedelta(minutes=60),
+                 self.start + datetime.timedelta(minutes=120)),
+                ('精彩继续', self.start + datetime.timedelta(minutes=120),
+                 self.start + datetime.timedelta(minutes=180)),
+                ('今天第二条', self.start + datetime.timedelta(minutes=180),
+                 self.start + datetime.timedelta(minutes=240)),
+                ('精彩继续', self.start + datetime.timedelta(minutes=240),
+                 self.start + datetime.timedelta(hours=23, minutes=59, seconds=59)),
+            ],
+        )
+        self.assertTrue(rows[0]['gap_filler'])
+        self.assertEqual([row['title'] for row in rows].count('开始'), 1)
+
+        custom = project(
+            records,
+            split=True,
+            fill=True,
+            midnight_fill=True,
+            gap_title='休息',
+            midnight_title='开场',
+            date=self.day,
+            channel_ids=[self.channel.pk],
+        )
+        self.assertEqual(
+            [row['title'] for row in custom],
+            ['开场', '今天第一条', '休息', '今天第二条', '休息'],
+        )
+        midnight_only = project(
+            records,
+            split=True,
+            fill=False,
+            midnight_fill=True,
+            gap_title='休息',
+            midnight_title='开场',
+            date=self.day,
+            channel_ids=[self.channel.pk],
+        )
+        self.assertEqual(
+            [row['title'] for row in midnight_only],
+            ['开场', '今天第一条', '今天第二条'],
+        )
+        no_midnight = project(
+            records,
+            split=True,
+            fill=True,
+            midnight_fill=False,
+            gap_title='休息',
+            midnight_title='开场',
+            date=self.day,
+            channel_ids=[self.channel.pk],
+        )
+        self.assertEqual(
+            [row['title'] for row in no_midnight],
+            ['今天第一条', '休息', '今天第二条', '休息'],
+        )
+
+        crossing = [{
+            'channel_id': self.channel.pk,
+            'starttime': self.start - datetime.timedelta(minutes=60),
+            'endtime': self.start + datetime.timedelta(minutes=30),
+            'title': '真正跨日节目',
+            'desc': '',
+        }] + records[1:]
+        rows = project(
+            crossing,
+            split=True,
+            fill=True,
+            date=self.day,
+            channel_ids=[self.channel.pk],
+        )
+        self.assertEqual(rows[0]['title'], '真正跨日节目')
+        self.assertFalse(any(row['title'] == '开始' for row in rows))
+
+    def test_gap_fill_settings_defaults_and_custom_values(self):
+        from web.options import options
+        from web.settings_form import SettingsForm
+
+        opts = options(self.config)
+        self.assertEqual(opts['gap_filler_title'], '精彩继续')
+        self.assertTrue(opts['fill_midnight_start'])
+        self.assertEqual(opts['midnight_start_title'], '开始')
+        form = SettingsForm(
+            {
+                'task_timeout_seconds': 3600,
+                'source_timeout_seconds': 120,
+                '_gap_settings_version': '1',
+                'gap_filler_title': '休息',
+                'fill_midnight_start': 'on',
+                'midnight_start_title': '开场',
+            },
+            instance=self.config,
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        saved = form.save()
+        opts = options(saved)
+        self.assertEqual(opts['gap_filler_title'], '休息')
+        self.assertTrue(opts['fill_midnight_start'])
+        self.assertEqual(opts['midnight_start_title'], '开场')
+
     def test_single_programme_day_is_flagged_as_sparse_anomaly(self):
         self.programme(0, 90, '仅一条兜底节目')
         sparse = sparse_programmes(self.day, 1)

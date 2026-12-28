@@ -8,6 +8,8 @@ DEFAULTS = {
     'auto_disable_failed_channels':False, 'auto_disable_failure_days':3, 'auto_disable_failure_count':3,
     'access_log_enabled':True, 'access_log_retention_days':7, 'access_log_max_rows':20000,
     'diyp_pretty_json':True, 'diyp_info_url':'',
+    'gap_filler_title':'精彩继续', 'fill_midnight_start':True,
+    'midnight_start_title':'开始',
     'diyp_enabled':True, 'diyp_regex_enabled':True,
     'diyp_fuzzy_enabled':True, 'diyp_xmltv_fallback':True,
     'diyp_normalize_enabled':True, 'diyp_normalize_uppercase':True,
@@ -96,6 +98,14 @@ def options(config=None):
         config=get_config()
     saved=config.options or {}
     result={**DEFAULTS, **saved}
+    for key, fallback in (
+        ('gap_filler_title', '精彩继续'),
+        ('midnight_start_title', '开始'),
+    ):
+        result[key] = str(result.get(key) or '').strip() or fallback
+    result['fill_midnight_start'] = bool(
+        result.get('fill_midnight_start', True)
+    )
     for key in REMOVED_OPTIONS:
         result.pop(key, None)
     if 'backup_time' not in saved:

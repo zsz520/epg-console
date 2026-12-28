@@ -234,7 +234,8 @@ class ConsoleSite(AdminSite):
                 export_keys={'all_filename','cc_filename','local_filename','overseas_filename','cc_categories','local_categories','overseas_categories',
                     'exclude_categories','include_channels','export_days','title_suffix','description_suffix','traditional_to_simplified',
                     'export_display_name','export_include_logos','export_include_descriptions',
-                    'export_generator_info_url','export_include_placeholder'}
+                    'export_generator_info_url','export_include_placeholder',
+                    'gap_filler_title','fill_midnight_start','midnight_start_title'}
                 unordered={'cc_categories','local_categories','overseas_categories','exclude_categories','include_channels'}
                 changed=previous_projection!=(saved.split_midnight,saved.fill_programme_gaps) or any(
                     set(previous[key])!=set(current[key]) if key in unordered else previous[key]!=current[key] for key in export_keys)

@@ -6,7 +6,8 @@ from .models import Channel
 CUSTOM_OPTIONS={'preview_past_days','preview_future_days','backup_time','cleanup_time','failure_retry_batch_size',
                 'export_include_placeholder','export_include_logos','export_include_descriptions','export_generator_info_url',
                 'export_display_name','public_show_logos',
-                'public_show_empty_categories','task_poll_seconds'}
+                'public_show_empty_categories','task_poll_seconds',
+                'gap_filler_title','fill_midnight_start','midnight_start_title'}
 ACCESS_OPTIONS={'diyp_rate_limit_enabled','diyp_rate_limit_per_minute','diyp_key_required',
                 'debug_api_enabled','debug_rate_limit_per_minute',
                 'public_stale_hours','public_coverage_gap_minutes','auto_disable_empty_channels'}
@@ -96,6 +97,9 @@ SPECS=[
  ('refresh_existing','每轮重抓前 N 天已存在节目','bool',None,'抓取与历史'),
  ('fetch_previous_day','分割模式下补抓缺失的前一日跨日衔接','bool',None,'抓取与历史'),
  ('fallback','失败后尝试其他已配置来源','bool',None,'抓取与历史'),
+ ('gap_filler_title','其他空档补全节目名','text',100,'任务超时与统一处理'),
+ ('fill_midnight_start','补齐凌晨首档缺失','bool',None,'任务超时与统一处理'),
+ ('midnight_start_title','凌晨首档补全节目名','text',100,'任务超时与统一处理'),
  ('enable_retention','启用历史节目自动清理','bool',None,'抓取与历史'),('retain_days','历史节目保留天数',1,3650,'抓取与历史'),
  ('title_suffix','节目标题附加文字','text',200,'节目与导出'),('description_suffix','节目描述附加文字','text',1000,'节目与导出'),
  ('all_filename','总表导出文件名','file',None,'节目与导出'),
@@ -380,7 +384,11 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['task_poll_seconds'].help_text='默认 2 秒；仅控制任务详情页面刷新频率，不改变后台调度和抓取频率。切换到其他标签页时暂停刷新。'
         self.fields['public_show_enabled_count'].help_text='当前前台已启用、可展示的频道数，不随分类或搜索变化。'
         self.fields['all_filename'].help_text='默认 all.xml；同时生成同名 .gz 文件。保存后自动提交 XML 生成任务，首页下载地址随之更新。'
-        self.fields['split_midnight'].help_text='所有来源统一处理；次日 00:00 至首档开始使用前一日末档名称，避免重叠。缺失时段以“精彩继续”补齐，日尾 23:59:59。原始数据保留。'
+        self.fields['split_midnight'].help_text='默认开启；所有来源统一处理，只有前一天节目实际结束时间超过午夜时才拆分并沿用名称。原始数据保留。'
+        self.fields['fill_programme_gaps'].help_text='默认开启；控制其他时段空档是否使用补全节目名。关闭后不生成其他空档占位。'
+        self.fields['gap_filler_title'].help_text='默认“精彩继续”；只用于其他时段空档，凌晨开头缺失段使用单独的设置。'
+        self.fields['fill_midnight_start'].help_text='默认开启；只在当天开头缺少第一条节目且无法由前一天跨午夜节目衔接时，用凌晨补全节目名补齐。'
+        self.fields['midnight_start_title'].help_text='默认“开始”；用于当天开头无法跨午夜衔接的缺失段。'
         self.fields['auto_retry_failures'].help_text='只补抓今天及配置抓取范围内的失败频道/日期；不抓过去日期，不改变来源 ID 顺序。正常整批抓取仍独立执行。保存后对新到期项生效。'
         self.fields['failure_retry_rounds'].help_text='补抓轮数不含原始整批抓取；每轮内部仍使用单来源尝试次数。成功后自动清除失败状态。'
         self.fields['quality_check'].help_text='默认关闭。检查有足够旧节目的日期，数量骤减或空缺过长时保留旧节目并记录失败项。判断在入库前执行，原始节目参与比较。'
@@ -400,6 +408,12 @@ class SettingsForm(RuntimeConfigForm):
                 raise forms.ValidationError('请填写不含账号密码的 HTTP/HTTPS 公开信息地址。')
         return value
 
+    def clean_gap_filler_title(self):
+        return (self.cleaned_data.get('gap_filler_title') or '').strip() or '精彩继续'
+
+    def clean_midnight_start_title(self):
+        return (self.cleaned_data.get('midnight_start_title') or '').strip() or '开始'
+
     def clean(self):
         data=super().clean()
         full=self.data.get('_settings_full')=='1'
@@ -416,6 +430,8 @@ class SettingsForm(RuntimeConfigForm):
             preserve_new = preserve_new or (key in PUBLIC_CONTENT_OPTIONS and self.data.get('_public_content_version') != '1')
             preserve_new = preserve_new or (key == 'public_show_source' and self.data.get('_public_source_version') != '1')
             preserve_new = preserve_new or (key == 'public_visible_categories' and self.data.get('_public_categories_version') != '1')
+            preserve_new = preserve_new or (key in ('gap_filler_title','fill_midnight_start','midnight_start_title')
+                                            and self.data.get('_gap_settings_version') != '1')
             preserve_new = preserve_new or (key == 'export_include_descriptions'
                                             and self.data.get('_export_description_version') != '1')
             preserve_new = preserve_new or (key == 'export_generator_info_url'

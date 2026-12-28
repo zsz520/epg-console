@@ -675,6 +675,7 @@ def update_settings(request, payload):
     data.update({
         '_settings_full': '1',
         '_settings_version': '8',
+        '_gap_settings_version': '1',
         '_diyp_fuzzy_version': '1',
         '_diyp_fallback_version': '1',
         '_xmltv_retention_version': '1',
@@ -735,6 +736,7 @@ def update_settings(request, payload):
         'export_display_name', 'export_include_logos',
         'export_include_descriptions', 'export_generator_info_url',
         'export_include_placeholder', 'split_midnight', 'fill_programme_gaps',
+        'gap_filler_title', 'fill_midnight_start', 'midnight_start_title',
     }
     unordered = {
         'cc_categories', 'local_categories', 'overseas_categories',

@@ -79,17 +79,30 @@ def validate_programme_titles(records):
             )
 
 
-def project(records, split=None, date=None, strict=False, fill=None, channel_ids=None, date_range=None):
+def project(
+    records, split=None, date=None, strict=False, fill=None, channel_ids=None,
+    date_range=None, *, midnight_fill=None, gap_title=None, midnight_title=None,
+):
     """Align days after fetching: yesterday supplies title, today supplies timing.
 
     Synthetic rows are projections only and never written into raw snapshots.
     Real starts take precedence over previous-day duration and overlapping stops.
     """
-    if split is None or fill is None:
+    if any(value is None for value in (
+        split, fill, midnight_fill, gap_title, midnight_title,
+    )):
         from .runtime_config import get_config
+        from .options import options
         config=get_config()
+        opts=options(config)
         if split is None: split=config.split_midnight
         if fill is None: fill=config.fill_programme_gaps
+        if midnight_fill is None:
+            midnight_fill=bool(opts.get('fill_midnight_start', True))
+        if gap_title is None:
+            gap_title=str(opts.get('gap_filler_title') or '').strip() or '精彩继续'
+        if midnight_title is None:
+            midnight_title=str(opts.get('midnight_start_title') or '').strip() or '开始'
     rows=[]; seen=set()
     for row in prepare(records,strict=strict):
         key=(str(row.get('channel_id','')),row['starttime'],row['endtime'],row.get('title',''))
@@ -115,11 +128,15 @@ def project(records, split=None, date=None, strict=False, fill=None, channel_ids
             midnight=timezone.make_aware(datetime.combine(day,time.min))
             day_end=timezone.make_aware(datetime.combine(day,time(23,59,59)))
             actual=[dict(row) for row in original if row['program_date']==day]
-            # First actual programme has authoritative start time. Use yesterday's
-            # final title for 00:00 -> that start, even if yesterday's stop disagrees.
-            previous=[row for row in original if row['program_date']<day and
-                      (row['program_date']==day-timedelta(days=1) or
-                       (row['endtime'] and row['endtime']>midnight))]
+            # Only a programme whose actual end time passes midnight can carry
+            # its title into this day. A normal last programme from yesterday
+            # must not be used to fill an early-morning gap.
+            previous=[
+                row for row in original
+                if row['program_date'] < day
+                and row.get('endtime')
+                and row['endtime'] > midnight
+            ]
             carry=max(previous,key=lambda row:row['starttime']) if previous else None
             segments=[]
             if split and carry:
@@ -141,17 +158,28 @@ def project(records, split=None, date=None, strict=False, fill=None, channel_ids
                 if end.date()>day: row['split_fragment']=True
                 segments.append(row)
             cursor=midnight
+            start_gap = bool(
+                not carry and actual and actual[0]['starttime'] > midnight
+            )
             for segment in segments:
                 if not str(segment.get('title') or '').strip(): continue
                 start=max(segment['starttime'],cursor)
                 end=min(segment['endtime'],day_end)
-                if fill and _visible_gap(cursor,start):
-                    result.append(_gap(channel_id,day,cursor,start))
+                if start_gap:
+                    if midnight_fill and _visible_gap(cursor,start):
+                        result.append(_gap(
+                            channel_id, day, cursor, start, midnight_title,
+                        ))
+                    start_gap = False
+                elif fill and _visible_gap(cursor,start):
+                    result.append(_gap(
+                        channel_id, day, cursor, start, gap_title,
+                    ))
                 if end>start:
                     if split: result.append({**segment,'starttime':start,'endtime':end})
                     cursor=end
             if fill and _visible_gap(cursor,day_end):
-                result.append(_gap(channel_id,day,cursor,day_end))
+                result.append(_gap(channel_id,day,cursor,day_end,gap_title))
     if not split:
         result.extend(row for row in rows if (date is None or row['program_date']==date) and
                       (date_range is None or date_range[0]<=row['program_date']<=date_range[1]))
@@ -173,12 +201,18 @@ def format_day(records, date, *, channel_id=None, config=None, opts=None):
         else sorted({str(row.get('channel_id','')) for row in records if row.get('channel_id')})
     )
     result=[]
+    midnight_fill=bool(opts.get('fill_midnight_start', True))
+    gap_title=str(opts.get('gap_filler_title') or '').strip() or '精彩继续'
+    midnight_title=str(opts.get('midnight_start_title') or '').strip() or '开始'
     for row in project(
         records,
         split=config.split_midnight,
         fill=config.fill_programme_gaps,
         date=date,
         channel_ids=identifiers,
+        midnight_fill=midnight_fill,
+        gap_title=gap_title,
+        midnight_title=midnight_title,
     ):
         start,end=row['starttime'],row['endtime']
         if row.get('title') == '精彩继续':
@@ -201,17 +235,21 @@ def _visible_gap(start,end):
     return end.replace(second=0,microsecond=0)>start.replace(second=0,microsecond=0)
 
 
-def _gap(channel_id,day,start,end):
+def _gap(channel_id,day,start,end,title='精彩继续'):
     return {'channel_id':channel_id,'program_date':day,'starttime':start,'endtime':end,
-            'title':'精彩继续','descr':'','desc':'','source':'','gap_filler':True}
+            'title':title,'descr':'','desc':'','source':'','gap_filler':True}
 
 
 def merge_previous_context(previous, current, date):
     """Use yesterday only for carry-in; current fetch owns today and its future."""
     midnight=timezone.make_aware(datetime.combine(date,time.min))
     yesterday=date-timedelta(days=1)
-    context=[row for row in previous
-             if yesterday<=aware(row['starttime']).date()<date]
+    context=[
+        row for row in previous
+        if yesterday <= aware(row['starttime']).date() < date
+        and row.get('endtime')
+        and aware(row['endtime']) > midnight
+    ]
     current_rows=prepare(current,strict=True)
     # Some sources already include yesterday in the current response.
     current_keys={(str(row.get('channel_id')),row['starttime']) for row in current_rows}
@@ -237,7 +275,12 @@ def add_previous_context(channel,result,date,identifier,source):
     previous=epg_func(channel,identifier,date-timedelta(days=1),source=source)
     if previous.get('epgs'):
         combined=merge_previous_context(previous['epgs'],current,date)
-        previous_rows=[row for row in combined if row['program_date']==date-timedelta(days=1)]
+        previous_rows=[
+            row for row in combined
+            if row['program_date'] == date - timedelta(days=1)
+            and row.get('endtime')
+            and aware(row['endtime']) > midnight
+        ]
         carry=[max(previous_rows,key=lambda row:row['starttime'])] if previous_rows else []
         return {**result,'context_epgs':carry}
     return result
