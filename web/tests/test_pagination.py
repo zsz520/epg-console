@@ -1,3 +1,6 @@
+import html
+import re
+
 from django.contrib.auth import get_user_model
 from django.test import RequestFactory, TestCase, override_settings
 
@@ -82,6 +85,95 @@ class SharedPaginationTests(TestCase):
         self.assertContains(catalog_admin, 'data-page-size-select')
         self.assertContains(catalog_admin, 'selected>25 条')
         self.assertContains(catalog_admin, '第 1 / 3 页')
+
+    def test_catalog_admin_next_page_keeps_all_filters(self):
+        for index in range(60):
+            matches = index < 30
+            Channel_list.objects.create(
+                source='test' if matches else 'other',
+                out_channel_id=str(index + 1),
+                out_name=f'目录频道{index + 1:02d}',
+                normalized_name=f'目录频道{index + 1:02d}',
+                category='新闻' if matches else '其他',
+                inner_channel_id=index + 1,
+                is_alive=1,
+            )
+        query = (
+            'source__exact=test&is_alive__exact=1&'
+            'category__exact=%E6%96%B0%E9%97%BB&per_page=25'
+        )
+        first = self.client.get('/admin/web/channel_list/?' + query)
+        self.assertEqual(first.status_code, 200)
+        next_match = re.search(
+            r'<a href="([^"]+)"[^>]*>下一页</a>'.encode(),
+            first.content,
+        )
+        self.assertIsNotNone(next_match)
+        next_url = html.unescape(next_match.group(1).decode())
+        self.assertIn('source__exact=test', next_url)
+        self.assertIn('is_alive__exact=1', next_url)
+        self.assertIn('category__exact=', next_url)
+        self.assertIn('per_page=25', next_url)
+        self.assertIn('p=2', next_url)
+        self.assertNotRegex(next_url, r'(?:[?&])page=')
+
+        second = self.client.get(next_url)
+        self.assertEqual(
+            second.status_code, 200,
+            (next_url, second.get('Location')),
+        )
+        changelist = second.context['cl']
+        self.assertEqual(changelist.result_count, 30)
+        self.assertEqual(len(changelist.result_list), 5)
+        self.assertTrue(all(
+            row.source == 'test'
+            and row.is_alive == 1
+            and row.category == '新闻'
+            for row in changelist.result_list
+        ))
+        legacy = self.client.get(
+            '/admin/web/channel_list/?' + query + '&page=2'
+        )
+        self.assertEqual(legacy.status_code, 200)
+        self.assertEqual(legacy.context['cl'].result_count, 30)
+        self.assertEqual(len(legacy.context['cl'].result_list), 5)
+
+    def test_channel_admin_next_page_keeps_filters_with_custom_ignored_params(self):
+        for index in range(60):
+            matches = index < 30
+            Channel.objects.create(
+                name=f'分页频道{index + 1:02d}',
+                tvg_name=f'分页频道{index + 1:02d}',
+                tvg_id=f'paging-{index + 1}',
+                sort='测试',
+                source='cctv' if matches else 'tvmao',
+                channel_id=f'<{"cctv" if matches else "tvmao"}:{index + 1}>',
+                ineed=1,
+                has_epg=1,
+            )
+        first = self.client.get(
+            '/admin/web/channel/?source__exact=cctv&ineed__exact=1&per_page=25'
+        )
+        next_match = re.search(
+            r'<a href="([^"]+)"[^>]*>下一页</a>'.encode(),
+            first.content,
+        )
+        self.assertIsNotNone(next_match)
+        next_url = html.unescape(next_match.group(1).decode())
+        self.assertIn('source__exact=cctv', next_url)
+        self.assertIn('ineed__exact=1', next_url)
+        self.assertIn('p=2', next_url)
+        self.assertNotRegex(next_url, r'(?:[?&])page=')
+
+        second = self.client.get(next_url)
+        self.assertEqual(second.status_code, 200)
+        changelist = second.context['cl']
+        self.assertEqual(changelist.result_count, 30)
+        self.assertEqual(len(changelist.result_list), 5)
+        self.assertTrue(all(
+            row.source == 'cctv' and row.ineed == 1
+            for row in changelist.result_list
+        ))
 
     def test_custom_console_pages_use_shared_pagination(self):
         for index in range(60):

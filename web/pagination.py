@@ -36,9 +36,12 @@ def _url(request, *, drop=(), **updates):
 def _payload(
     request, *, paginator, number, total, page_size,
     label='条', position='', extra_class='', show_all_url='', cl=None,
+    page_param='page',
 ):
     number = max(1, int(number or 1))
     num_pages = max(1, int(getattr(paginator, 'num_pages', 1) or 1))
+    page_keys = {'page', 'p'} if page_param == 'p' else {page_param}
+    page_drop = ('all', 'per_page', *page_keys)
     page_links = []
     if paginator is not None and num_pages > 1:
         ellipsis = getattr(paginator, 'ELLIPSIS', None)
@@ -52,14 +55,17 @@ def _payload(
                     'number': item,
                     'current': item == number,
                     'url': _url(
-                        request, drop=('all', 'per_page'),
-                        page=item, per_page=page_size,
+                        request, drop=page_drop,
+                        **{page_param: item, 'per_page': page_size},
                     ),
                 })
     page_sizes = [{
         'size': size,
         'active': size == page_size,
-        'url': _url(request, drop=('all',), page=None, per_page=size),
+        'url': _url(
+            request, drop=('all', *page_keys),
+            per_page=size,
+        ),
     } for size in PAGE_SIZE_OPTIONS]
     return {
         'cl': cl,
@@ -72,19 +78,20 @@ def _payload(
         'has_previous': number > 1,
         'has_next': number < num_pages,
         'first_url': _url(
-            request, drop=('all', 'per_page'), page=1, per_page=page_size,
+            request, drop=page_drop,
+            **{page_param: 1, 'per_page': page_size},
         ),
         'previous_url': _url(
-            request, drop=('all', 'per_page'),
-            page=number - 1, per_page=page_size,
+            request, drop=page_drop,
+            **{page_param: number - 1, 'per_page': page_size},
         ),
         'next_url': _url(
-            request, drop=('all', 'per_page'),
-            page=number + 1, per_page=page_size,
+            request, drop=page_drop,
+            **{page_param: number + 1, 'per_page': page_size},
         ),
         'last_url': _url(
-            request, drop=('all', 'per_page'),
-            page=num_pages, per_page=page_size,
+            request, drop=page_drop,
+            **{page_param: num_pages, 'per_page': page_size},
         ),
         'page_links': page_links,
         'page_sizes': page_sizes,
@@ -130,6 +137,7 @@ def changelist_pagination_payload(
         extra_class=extra_class,
         show_all_url=show_all_url,
         cl=cl,
+        page_param='p',
     )
 
 
@@ -146,13 +154,21 @@ class PaginationAdminMixin:
         class PaginatedChangeList(base):
             def __init__(self, *args, **kwargs):
                 values = list(args)
+                request = values[0]
+                if 'page' in request.GET:
+                    params = request.GET.copy()
+                    if 'p' not in params:
+                        params['p'] = params['page']
+                    params.pop('page', None)
+                    request.GET = params
                 if len(values) > 8:
-                    values[8] = requested_page_size(values[0])
+                    values[8] = requested_page_size(request)
                 super().__init__(*values, **kwargs)
 
             def get_filters_params(self, params=None):
                 values = super().get_filters_params(params)
-                for key in model_admin.pagination_ignored_lookup_params:
+                ignored = {'page', *model_admin.pagination_ignored_lookup_params}
+                for key in ignored:
                     values.pop(key, None)
                 return values
 
