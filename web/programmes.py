@@ -183,6 +183,11 @@ def project(
     if not split:
         result.extend(row for row in rows if (date is None or row['program_date']==date) and
                       (date_range is None or date_range[0]<=row['program_date']<=date_range[1]))
+    result=[
+        row for row in result
+        if row.get('endtime') is None
+        or _visible_gap(row['starttime'],row['endtime'])
+    ]
     return sorted(result,key=lambda row:(row['starttime'],str(row.get('channel_id',''))))
 
 
@@ -230,8 +235,8 @@ def format_day(records, date, *, channel_id=None, config=None, opts=None):
 
 
 def _visible_gap(start,end):
-    # All public programme times are shown to the minute. Do not create a
-    # placeholder whose two endpoints would both display as the same minute.
+    # All public programme times are shown to the minute. Never expose a
+    # segment or placeholder whose two endpoints display as the same minute.
     return end.replace(second=0,microsecond=0)>start.replace(second=0,microsecond=0)
 
 

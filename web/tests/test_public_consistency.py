@@ -104,6 +104,84 @@ class PublicConsistencyTests(TestCase):
         self.assertEqual(rows[0]['starttime'], self.start)
         self.assertEqual(rows[0]['endtime'], self.start + datetime.timedelta(minutes=60))
 
+    def test_invisible_midnight_fragments_are_not_exposed(self):
+        from web.programmes import format_day, project
+
+        records = [
+            {
+                'channel_id': self.channel.pk,
+                'starttime': self.start - datetime.timedelta(minutes=30, seconds=10),
+                'endtime': self.start + datetime.timedelta(seconds=8),
+                'title': '侦察英雄(26)',
+                'desc': '',
+            },
+            {
+                'channel_id': self.channel.pk,
+                'starttime': self.start + datetime.timedelta(seconds=8),
+                'endtime': self.start + datetime.timedelta(minutes=25, seconds=9),
+                'title': '贵州新闻联播',
+                'desc': '',
+            },
+        ]
+        rows = project(
+            records,
+            split=True,
+            fill=False,
+            midnight_fill=True,
+            gap_title='精彩继续',
+            midnight_title='开始',
+            date=self.day,
+            channel_ids=[self.channel.pk],
+        )
+        self.assertEqual([row['title'] for row in rows], ['贵州新闻联播'])
+        self.assertFalse(any(row.get('carry_in') or row.get('inferred_end') for row in rows))
+        self.assertEqual(rows[0]['starttime'], self.start + datetime.timedelta(seconds=8))
+        self.assertEqual(
+            rows[0]['endtime'],
+            self.start + datetime.timedelta(minutes=25, seconds=9),
+        )
+
+        formatted = format_day(
+            records,
+            self.day,
+            channel_id=self.channel.pk,
+            config=self.config,
+        )
+        self.assertEqual(formatted[0]['title'], '贵州新闻联播')
+        self.assertEqual((formatted[0]['starttime'], formatted[0]['endtime']), ('00:00', '00:25'))
+        self.assertFalse(any(row['starttime'] == row['endtime'] for row in formatted))
+
+    def test_sub_minute_programme_does_not_display_as_zero_length(self):
+        from web.programmes import project
+
+        records = [
+            {
+                'channel_id': self.channel.pk,
+                'starttime': self.start + datetime.timedelta(seconds=8),
+                'endtime': self.start + datetime.timedelta(seconds=50),
+                'title': '不足一分钟的节目',
+                'desc': '',
+            },
+            {
+                'channel_id': self.channel.pk,
+                'starttime': self.start + datetime.timedelta(minutes=1),
+                'endtime': self.start + datetime.timedelta(hours=1),
+                'title': '正常节目',
+                'desc': '',
+            },
+        ]
+        rows = project(
+            records,
+            split=True,
+            fill=False,
+            midnight_fill=False,
+            gap_title='精彩继续',
+            midnight_title='开始',
+            date=self.day,
+            channel_ids=[self.channel.pk],
+        )
+        self.assertEqual([row['title'] for row in rows], ['正常节目'])
+
     def test_missing_first_morning_slot_uses_start_placeholder_only_once(self):
         from web.programmes import project
 
