@@ -284,7 +284,7 @@ html[data-theme="dark"] .epg-app .eyebrow { color:var(--epg-muted)!important; }
   .epg-admin #changelist-filter.filter-panel { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:0 18px; align-items:start; }
   .epg-admin #changelist-filter .filter-panel-head,
   .epg-admin #changelist-filter .filter-facet-toggle { grid-column:1/-1; }
-  .epg-admin .epg-filter-group { border-bottom:0; padding-bottom:0; }
+  .epg-admin #changelist-filter details.epg-filter-group { border-bottom:0; padding-bottom:0; }
 }
 @media(max-width:767px) {
 
