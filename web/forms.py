@@ -374,6 +374,18 @@ class ChannelForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if 'logo' in self.fields:
+            from .logos import readable_url
+            if self.is_bound:
+                key = self.add_prefix('logo')
+                raw_logo = self.data.get(key, '')
+                readable = readable_url(raw_logo)
+                if readable != raw_logo:
+                    data = self.data.copy()
+                    data[key] = readable
+                    self.data = data
+            elif self.instance and self.instance.logo:
+                self.initial['logo'] = readable_url(self.instance.logo)
         try:
             mapping = parse_mapping_entries(self.data.get(self.add_prefix('channel_id'), '') if self.is_bound else self.instance.channel_id)
             if self.is_bound:

@@ -765,3 +765,28 @@ class LogoMappingTests(TestCase):
         self.assertContains(page, '/logo/北京卫视4K.png')
         self.assertNotContains(page, '?v=abc')
         self.assertNotContains(page, '%E5%8C%97%E4%BA%AC')
+
+    def test_channel_edit_form_shows_readable_chinese_logo_address(self):
+        channel = self.make_channel('北京卫视')
+        channel.logo = '/logo/%E5%8C%97%E4%BA%AC%E5%8D%AB%E8%A7%86.png?v=abc'
+        channel.save(update_fields=['logo'])
+        self.client.force_login(self.admin)
+
+        page = self.client.get(f'/admin/web/channel/{channel.pk}/change/')
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(
+            page.context['adminform'].form['logo'].value(),
+            '/logo/北京卫视.png',
+        )
+        self.assertNotContains(page, '%E5%8C%97%E4%BA%AC')
+        self.assertNotContains(page, '?v=abc')
+
+        from web.forms import ChannelForm
+        form = ChannelForm(
+            data={'logo': '/logo/%E5%8C%97%E4%BA%AC%E5%8D%AB%E8%A7%86.png?v=abc'},
+            instance=channel,
+        )
+        self.assertEqual(
+            form['logo'].value(),
+            '/logo/北京卫视.png',
+        )
