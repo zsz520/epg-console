@@ -261,13 +261,25 @@ def get_epg(channel, dt, func_arg=0, earliest_date=None):
         return {'success':0,'epgs':[],'msg':'主来源未配置或未注册，且没有可用备用来源。','ban':0,'source':primary}
     ret={'success':0,'epgs':[],'msg':'没有可用节目。','ban':0,'source':primary}
     empty_results = []
+    from django.utils import timezone
+    target_day = dt.date() if isinstance(dt, datetime.datetime) else dt
+    future_date = target_day > timezone.localdate()
     for source,identifier in sources:
         for attempt in range(1,opts['retries']+1):
             ret=epg_func(channel,identifier,dt,func_arg=func_arg,source=source)
             ret={**ret,'source':source,'source_identifier':identifier}
             from web.empty_channels import is_empty_result
-            empty_results.append(is_empty_result(ret))
+            empty = is_empty_result(ret)
+            empty_results.append(empty)
             if ret.get('epgs') or ret.get('ban'):
+                break
+            if future_date and empty:
+                log(
+                    f'{channel.pk}-{channel.name}-{source} ({identifier}) '
+                    f'第 {attempt}/{opts["retries"]} 次获取失败（未来日期尚未发布，不重试）：'
+                    f'{ret.get("msg","")}',
+                    level=2,
+                )
                 break
             log(f'{channel.pk}-{channel.name}-{source} ({identifier}) 第 {attempt}/{opts["retries"]} 次获取失败：{ret.get("msg","")}',level=2)
             if attempt<opts['retries'] and opts['retry_delay_seconds']:

@@ -18,7 +18,13 @@ def is_empty_result(result):
     if re.search(r'超时|连接|网络|证书|认证|授权|token|密码|用户名|拒绝|失败|配置|解析|冲突|异常|无效|HTTP|timeout|refused|forbidden|unauthorized|ssl|dns', message, re.I):
         return False
     return bool(result.get('empty_confirmed') or re.search(
-        r'暂无节目|没有节目|节目列表为空|节目单为空|没有可用节目|未返回节目|未提供请求日期|未返回请求日期', message))
+        r'暂无.{0,12}(?:有效)?节目|没有.{0,24}(?:有效)?节目|'
+        r'节目列表为空|节目单为空|没有可用节目|未返回.{0,24}节目|'
+        r'未提供.{0,24}节目|只提供(?:当天|今天|对应周)|不能查询|'
+        r'对应周的节目|不提供未来|未来节目单|尚未发布|未发布|'
+        r'空页面|空响应',
+        message,
+    ))
 
 
 @retry_sqlite_busy

@@ -54,6 +54,27 @@ def enqueue(kind, source='', user=None, params=None):
         return Task.objects.create(kind=kind, source=source, requested_by=user, params=params or {}), True
 
 
+def is_full_epg_task(task):
+    params = task.params or {}
+    return (
+        task.kind == 'epg'
+        and not task.source
+        and not params.get('channel_ids')
+        and not params.get('rolling_refresh')
+    )
+
+
+def task_priority(task):
+    if task.kind == 'retry' and (task.params or {}).get('automatic'):
+        return 1
+    return 0
+
+
+def next_queued_task():
+    queued = list(Task.objects.filter(status='queued').only('pk', 'kind', 'source', 'params'))
+    return min(queued, key=lambda task: (task_priority(task), task.pk), default=None)
+
+
 def heartbeat():
     (DATA / 'worker-heartbeat').touch()
 
@@ -183,7 +204,7 @@ def worker():
                     except BlockingIOError:
                         time.sleep(1)
                         continue
-                    task = Task.objects.filter(status='queued').order_by('id').first()
+                    task = next_queued_task()
                     if task and Task.objects.filter(pk=task.pk, status='queued').update(status='running', started_at=timezone.now(), summary='任务已开始执行…'):
                         print(f'Start task #{task.pk}: {task.kind}', flush=True)
                         run_job(task, stopping)

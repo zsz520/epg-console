@@ -20,11 +20,30 @@ def failed(channel,day,reason):
     return True
 
 
-def eligible(now=None):
+def eligible(now=None, *, include_future=True):
     from .options import options
     today=timezone.localdate(now)
-    return CrawlFailure.objects.filter(resolved=False,channel__ineed=1,channel__has_epg=1,
-        program_date__gte=today,program_date__lt=today+datetime.timedelta(days=options()['crawl_days']))
+    rows = CrawlFailure.objects.filter(
+        resolved=False, channel__ineed=1, channel__has_epg=1,
+        program_date__gte=today,
+    )
+    if include_future:
+        rows = rows.filter(
+            program_date__lt=today + datetime.timedelta(days=options()['crawl_days'])
+        )
+    else:
+        rows = rows.filter(program_date=today)
+    return rows
+
+
+def full_epg_pending():
+    from .tasks import is_full_epg_task
+    return any(
+        is_full_epg_task(task)
+        for task in Task.objects.filter(
+            kind='epg', source='', status__in=['queued', 'running']
+        ).only('kind', 'source', 'params')
+    )
 
 
 def queue_due(now=None):
@@ -32,7 +51,12 @@ def queue_due(now=None):
     from .tasks import enqueue
     now=now or timezone.now();opts=options()
     if not opts['auto_retry_failures'] or Task.objects.filter(kind='retry',status__in=['queued','running']).exists():return
-    ids=list(eligible(now).filter(next_retry__lte=now,auto_attempts__lt=opts['failure_retry_rounds']).order_by('next_retry','pk').values_list('pk',flat=True)[:opts['failure_retry_batch_size']])
+    if full_epg_pending():
+        return
+    ids=list(eligible(now, include_future=False).filter(
+        next_retry__lte=now,
+        auto_attempts__lt=opts['failure_retry_rounds'],
+    ).order_by('next_retry','pk').values_list('pk',flat=True)[:opts['failure_retry_batch_size']])
     if ids:enqueue('retry',params={'failure_ids':ids,'automatic':True})
 
 
@@ -51,11 +75,12 @@ def run(task):
         raise ValueError('补抓范围无效。')
     requested=list(dict.fromkeys(requested))
     opts=options()
-    rows=eligible().filter(pk__in=requested)
-    if task.params.get('automatic'):
+    automatic=bool(task.params.get('automatic'))
+    rows=eligible(include_future=not automatic).filter(pk__in=requested)
+    if automatic:
         rows=rows.filter(auto_attempts__lt=opts['failure_retry_rounds'])
     ids=list(rows.order_by('pk').values_list('pk',flat=True))
-    passed=attempted=0
+    passed=attempted=deferred=0
     skipped=len(requested)-len(ids)
     write_errors=[]
     channel_outcomes={}
@@ -63,8 +88,11 @@ def run(task):
         state=channel_outcomes.setdefault(channel.pk,{'channel':channel,'success':False,'failed':False})
         if success:state['success']=True
         else:state['failed']=True
-    for pk in ids:
-        row=eligible().select_related('channel').filter(pk=pk).first()
+    for index, pk in enumerate(ids):
+        if automatic and full_epg_pending():
+            deferred=len(ids)-index
+            break
+        row=eligible(include_future=not automatic).select_related('channel').filter(pk=pk).first()
         if not row:
             skipped+=1
             continue
@@ -115,9 +143,16 @@ def run(task):
         for group in xmlinfo:
             _,filename=gen_xml(group)
             compress_xml(filename)
-    Task.objects.filter(pk=task.pk).update(status='success' if passed==attempted else ('partial' if passed else 'failed'),
-        details=write_errors,
-        summary=f'失败项补抓 {passed}/{attempted} 成功，跳过 {skipped} 项（配置已变更、已过期、停用或达到自动补抓上限）；失败保留旧节目。')
+    if deferred:
+        status='partial'
+        summary=(f'失败项补抓 {passed}/{attempted} 成功，跳过 {skipped} 项，'
+                 f'暂停 {deferred} 项（定时全量任务优先）；失败保留旧节目。')
+    else:
+        status='success' if passed==attempted else ('partial' if passed else 'failed')
+        summary=f'失败项补抓 {passed}/{attempted} 成功，跳过 {skipped} 项（配置已变更、已过期、停用或达到自动补抓上限）；失败保留旧节目。'
+    Task.objects.filter(pk=task.pk).update(
+        status=status, details=write_errors, summary=summary,
+    )
     if passed:
         from .git_push import queue_after_export
         queue_after_export(task)
