@@ -531,6 +531,7 @@ def resolve(original, standardized, day, *, base, opts=None, config=None):
     xmltv_logo = fallback.get('logo', '') if fallback else ''
     icon = _resolve_icon(
         logo_names, logo_channels, xmltv_logo, base, fuzzy, opts, context,
+        exact_channel=exact,
     )
     return {
         'channel': selected,
@@ -542,6 +543,7 @@ def resolve(original, standardized, day, *, base, opts=None, config=None):
 
 def _resolve_icon(
     names, logo_channels, xmltv_logo, base, fuzzy=True, opts=None, context=None,
+    exact_channel=None,
 ):
     for name in names:
         icon = _mapping_logo(name, base)
@@ -549,6 +551,10 @@ def _resolve_icon(
             return icon
     if fuzzy:
         icon = _fuzzy_mapping_logo(names, base)
+        if icon:
+            return icon
+    if exact_channel is not None:
+        icon = _safe_logo(exact_channel.logo, base)
         if icon:
             return icon
     for name in names:
