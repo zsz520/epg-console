@@ -2,7 +2,9 @@ import contextlib
 import datetime
 import io
 import json
+import os
 from pathlib import Path
+import stat
 import subprocess
 import tempfile
 from unittest.mock import Mock, patch
@@ -100,6 +102,41 @@ class BoundaryTests(TestCase):
             with patch('web.maintenance.candidates', side_effect=candidates):
                 files, _ = execute(plan, timezone.now().isoformat())
             self.assertEqual(files, 0)
+
+    def test_data_permissions_leave_postgres_directory_untouched(self):
+        if not hasattr(os, 'geteuid') or os.geteuid() != 0:
+            self.skipTest('需要 root 权限验证 data 权限初始化')
+        from docker.permissions import APP_GID, prepare_data_permissions
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            postgres = root / 'postgres'
+            base = postgres / 'base'
+            base.mkdir(parents=True)
+            marker = base / 'PG_VERSION'
+            marker.write_text('17')
+            os.chmod(postgres, 0o700)
+            os.chmod(base, 0o700)
+            os.chmod(marker, 0o600)
+            before = {
+                path: (path.stat().st_uid, path.stat().st_gid, stat.S_IMODE(path.stat().st_mode))
+                for path in (postgres, base, marker)
+            }
+            logo = root / 'logo'
+            logo.mkdir()
+            logo_file = logo / 'test.png'
+            logo_file.write_bytes(b'png')
+            os.chmod(logo_file, 0o600)
+
+            prepare_data_permissions(root)
+
+            for path, expected in before.items():
+                self.assertEqual(
+                    (path.stat().st_uid, path.stat().st_gid, stat.S_IMODE(path.stat().st_mode)),
+                    expected,
+                )
+            self.assertEqual(logo_file.stat().st_gid, APP_GID)
+            self.assertTrue(stat.S_IMODE(logo_file.stat().st_mode) & stat.S_IWGRP)
 
     def test_one_incomplete_xmltv_result_does_not_abort_other_feeds(self):
         from web.xmltv import refresh_feeds_for_task

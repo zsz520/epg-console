@@ -64,7 +64,7 @@ docker run -d \
 默认账号为 `admin` / `admin`，登录后台后请立即修改密码。镜像支持 Linux `amd64` 和 `arm64`，`latest` 为当前主分支最新构建，也可改用 [Release](https://github.com/zsz520/epg-console/releases/latest) 中给出的具体版本标签。
 
 > [!NOTE]
-> Compose 使用仓库中的 [compose.yaml](./compose.yaml)，PostgreSQL 数据保存在 `postgres-data` 卷，来源文件、台标、XMLTV 快照和导出文件保存在挂载的 `./data` 目录中。直接运行镜像且未设置数据库连接环境变量时，继续使用 SQLite。
+> Compose 使用仓库中的 [compose.yaml](./compose.yaml)，PostgreSQL 数据保存在 `./data/postgres`，与来源文件、台标、XMLTV 快照和导出文件一起放在 `./data` 目录中。直接运行镜像且未设置数据库连接环境变量时，继续使用 SQLite。
 >
 > Docker 镜像内置 nginx.org 官方 Nginx：对外只监听 `8000`，`/logo/` 和 `/static/` 由 Nginx 直接返回。Compose 默认按 PostgreSQL 配置为 4 个 worker、每个 4 线程；单独运行镜像时默认 2 × 4。两者都可通过 `EPG_WEB_WORKERS`、`EPG_WEB_THREADS` 调整。
 
@@ -94,10 +94,11 @@ DIYP 的节目单和台标独立匹配：
 
 ## 数据与来源
 
-SQLite 模式的数据目录：
+数据目录结构：
 
 ```text
 data/
+├── postgres/         # PostgreSQL 数据目录（Compose 模式）
 ├── epg.sqlite3       # SQLite 数据库；切换到 PostgreSQL 后保留作迁移前备份
 ├── logo/             # 本地台标
 ├── sources/          # 外置脚本来源
@@ -131,13 +132,25 @@ docker compose pull
 docker compose up -d --remove-orphans
 ```
 
+从旧版命名卷 `postgres-data` 升级时，首次启动新版前先把旧卷复制到 `./data/postgres`，否则 Compose 会在新目录初始化空库。用 `docker volume ls` 查看实际卷名（通常为 `<项目名>_postgres-data`），停止服务后执行：
+
+```sh
+docker compose down
+export OLD_VOLUME='你的旧卷名'
+mkdir -p data/postgres
+docker run --rm -v "$OLD_VOLUME:/from:ro" -v "$PWD/data/postgres:/to" alpine sh -c 'cp -a /from/. /to/'
+docker compose up -d
+```
+
+确认数据正常后再自行删除旧卷。
+
 已有 SQLite 数据切换到 PostgreSQL 时，Compose 启动后会在空数据库中自动执行结构迁移并导入 `./data/epg.sqlite3`，原 SQLite 文件不会删除。自动迁移可由 `EPG_AUTO_MIGRATE_SQLITE=0` 关闭；也可以停止服务后手动运行：
 
 ```sh
 docker compose run --rm epg-console python manage.py migrate_sqlite_to_postgres /data/epg.sqlite3
 ```
 
-已有账号、设置、频道、来源、台标和 XMLTV 快照会继续保留。后台“维护中心”在 PostgreSQL 模式下生成 `pg_dump` 完整备份，并与 SQLite 模式的备份分开校验，恢复后会取消备份中的旧排队任务。也可直接按 [Compose 配置](./compose.yaml) 备份 `postgres-data` 卷和 `./data` 目录。
+已有账号、设置、频道、来源、台标和 XMLTV 快照会继续保留。后台“维护中心”在 PostgreSQL 模式下生成 `pg_dump` 完整备份，并与 SQLite 模式的备份分开校验，恢复后会取消备份中的旧排队任务。PostgreSQL 数据也已放入 `./data/postgres`；运行中请使用维护中心的完整备份，或先停止服务再整体复制 `./data`，避免直接复制活动数据库文件。
 
 ## 文档
 

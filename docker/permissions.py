@@ -45,8 +45,12 @@ def prepare_data_permissions(root):
         raise exc
 
     try:
-        for directory, _, files, directory_fd in os.fwalk(root, follow_symlinks=False, onerror=failed):
+        for directory, dirs, files, directory_fd in os.fwalk(root, follow_symlinks=False, onerror=failed):
             relative = Path(directory).relative_to(root)
+            # Compose keeps PostgreSQL data under /data/postgres. PostgreSQL
+            # owns that subtree and requires its own UID/GID and strict modes.
+            if not relative.parts and 'postgres' in dirs:
+                dirs.remove('postgres')
             repair(directory_fd, relative, directory=True)
             for filename in files:
                 try:
