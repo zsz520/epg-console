@@ -2,21 +2,19 @@
 import hashlib
 import ipaddress
 import secrets
-import time
 from datetime import timedelta
 from django.core import signing
 from django.db import DatabaseError
-from django.db.models import F, Q
+from django.db.models import Q
 from django.http import JsonResponse
 from django.utils import timezone
 from django.utils.cache import patch_vary_headers
-from .models import ApiAccessKey, ApiRateBucket
+from .models import ApiAccessKey
 from .network import client_ip
 from .options import request_options
 
 COOKIE = 'epg_api_access'
 SALT = 'epg.api-access.v1'
-_last_prune = 0
 
 
 def reply(data, status):
@@ -31,20 +29,12 @@ def create_secret(instance):
 
 
 def quota(scope, ip, limit):
-    global _last_prune
-    now = time.time()
-    minute = int(now // 60)
     try:
         ip = str(ipaddress.ip_address(ip))
     except ValueError:
         ip = 'unknown'
-    identity = hashlib.sha256(ip.encode()).hexdigest()
-    row, _ = ApiRateBucket.objects.get_or_create(scope=scope, identity=identity, minute=minute)
-    changed = ApiRateBucket.objects.filter(pk=row.pk, count__lt=limit).update(count=F('count') + 1)
-    if now - _last_prune >= 60:
-        ApiRateBucket.objects.filter(minute__lt=minute - 2).delete()
-        _last_prune = now
-    return bool(changed), 60 - int(now % 60)
+    from .rate_limit import consume
+    return consume(scope, ip, limit)
 
 
 def authorized_key(request, scope):

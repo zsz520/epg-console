@@ -33,7 +33,7 @@
 | 节目单 | 脚本来源、XMLTV 来源、定时抓取、失败补抓、日期覆盖重抓与完整性保护 |
 | 台标管理 | 上传、转存、频道名映射、默认台标、搜索筛选、批量下载与未使用文件清理 |
 | 输出接口 | XMLTV、XML.GZ、DIYP 节目单与独立台标匹配 |
-| 数据存储 | Compose 默认使用 PostgreSQL 17，也可通过数据库地址连接外部 PostgreSQL；未配置时继续使用 SQLite |
+| 数据存储 | Compose 默认使用 PostgreSQL 17 与 Redis 8.2；也可连接外部 PostgreSQL / Redis，未配置时继续使用 SQLite 与数据库缓存 |
 | 自动化 | 定时任务、Git 仓库推送、异常通知、来源健康记录与访问日志 |
 | 维护 | 修改记录与撤销、来源目录变更处理、完整备份与恢复 |
 | AI 管理 | 独立只读诊断接口与写入 API，提供频道、台标、来源、任务和设置管理 |
@@ -50,7 +50,7 @@ docker compose pull
 docker compose up -d
 ```
 
-Compose 会同时启动 PostgreSQL 17 和 EPG Console。部署前请设置 `EPG_DB_PASSWORD`；PowerShell 使用 `$env:EPG_DB_PASSWORD = '密码'`。也可以直接运行镜像：
+Compose 会同时启动 PostgreSQL 17、Redis 8.2 和 EPG Console。部署前请设置 `EPG_DB_PASSWORD`；PowerShell 使用 `$env:EPG_DB_PASSWORD = '密码'`。也可以直接运行镜像：
 
 ```sh
 docker run -d \
@@ -66,7 +66,7 @@ docker run -d \
 镜像同时发布到 Docker Hub 和 GitHub Container Registry：`zsz520/epg-console:latest`、`ghcr.io/zsz520/epg-console:latest`。GHCR 首次创建后若为私有包，请在仓库的 Packages 设置中改为 Public。
 
 > [!NOTE]
-> Compose 使用仓库中的 [compose.yaml](./compose.yaml)，PostgreSQL 数据保存在 `./data/postgres`，与来源文件、台标、XMLTV 快照和导出文件一起放在 `./data` 目录中。直接运行镜像且未设置数据库连接环境变量时，继续使用 SQLite。
+> Compose 使用仓库中的 [compose.yaml](./compose.yaml)，PostgreSQL 数据保存在 `./data/postgres`，Redis 数据保存在 `./data/redis`，与来源文件、台标、XMLTV 快照和导出文件一起放在 `./data` 目录中。直接运行镜像且未设置数据库或 Redis 连接环境变量时，继续使用 SQLite、数据库会话和数据库限流。
 >
 > Docker 镜像内置 nginx.org 官方 Nginx：对外只监听 `8000`，`/logo/` 和 `/static/` 由 Nginx 直接返回。Compose 默认按 PostgreSQL 配置为 4 个 worker、每个 4 线程；单独运行镜像时默认 2 × 4。两者都可通过 `EPG_WEB_WORKERS`、`EPG_WEB_THREADS` 调整。
 
@@ -101,6 +101,7 @@ DIYP 的节目单和台标独立匹配：
 ```text
 data/
 ├── postgres/         # PostgreSQL 数据目录（Compose 模式）
+├── redis/            # Redis AOF 数据目录（Compose 模式）
 ├── epg.sqlite3       # SQLite 数据库；切换到 PostgreSQL 后保留作迁移前备份
 ├── logo/             # 本地台标
 ├── sources/          # 外置脚本来源
@@ -109,6 +110,8 @@ data/
 ```
 
 PostgreSQL 支持分项环境变量 `EPG_DB_HOST`、`EPG_DB_PORT`、`EPG_DB_NAME`、`EPG_DB_USER`、`EPG_DB_PASSWORD`，也支持 `EPG_DATABASE_URL`（或兼容变量 `DATABASE_URL`）。Compose 使用分项变量，密码可包含 `@`、`:`、`/`、`#` 等字符。连接池保存时间由 `EPG_DB_CONN_MAX_AGE` 调整，默认 60 秒。
+
+Redis 可通过 `EPG_REDIS_URL`（或兼容变量 `REDIS_URL`）连接，也支持 `EPG_REDIS_HOST`、`EPG_REDIS_PORT`、`EPG_REDIS_DB`、`EPG_REDIS_USERNAME`、`EPG_REDIS_PASSWORD` 分项配置。Compose 默认启用 Redis 缓存、后台会话和 DIYP/AI API 限流；设置 `EPG_REDIS_SESSIONS=0` 或 `EPG_REDIS_RATE_LIMIT=0` 可分别关闭。Redis 连接失败时限流自动回退数据库，缓存异常会被忽略，应用继续运行；如需保持数据库会话可关闭 `EPG_REDIS_SESSIONS`。
 
 脚本来源的基础结构和返回值见 [新增来源模板说明](./新增来源模板说明.md)。XMLTV 来源可在后台直接维护地址、优先级、加速地址、User-Agent 和独立更新时间。
 

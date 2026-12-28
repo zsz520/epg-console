@@ -15,6 +15,19 @@ services:
       timeout: 3s
       retries: 20
 
+  redis:
+    image: redis:8.2-alpine
+    pull_policy: always
+    container_name: epg-console-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: ["./data/redis:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   epg-console:
     image: zsz520/epg-console:latest
     pull_policy: always
@@ -24,6 +37,8 @@ services:
     stop_grace_period: 25s
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     environment:
       EPG_DB_HOST: postgres
@@ -37,5 +52,9 @@ services:
       EPG_AUTO_MIGRATE_SQLITE: "${EPG_AUTO_MIGRATE_SQLITE:-1}"
       EPG_WEB_WORKERS: "${EPG_WEB_WORKERS:-4}"
       EPG_WEB_THREADS: "${EPG_WEB_THREADS:-4}"
+      EPG_REDIS_URL: "${EPG_REDIS_URL:-redis://redis:6379/0}"
+      EPG_REDIS_PREFIX: "${EPG_REDIS_PREFIX:-epg-console}"
+      EPG_REDIS_SESSIONS: "${EPG_REDIS_SESSIONS:-1}"
+      EPG_REDIS_RATE_LIMIT: "${EPG_REDIS_RATE_LIMIT:-1}"
     ports: ["8000:8000"]
     volumes: ["./data:/data"]

@@ -134,25 +134,32 @@ class BoundaryTests(TestCase):
         self.assertEqual(calls, 2)
         self.assertEqual(validations, 2)
 
-    def test_data_permissions_leave_postgres_directory_untouched(self):
+    def test_data_permissions_leave_database_and_redis_directories_untouched(self):
         if not hasattr(os, 'geteuid') or os.geteuid() != 0:
             self.skipTest('需要 root 权限验证 data 权限初始化')
         from docker.permissions import APP_GID, prepare_data_permissions
 
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            postgres = root / 'postgres'
-            base = postgres / 'base'
-            base.mkdir(parents=True)
-            marker = base / 'PG_VERSION'
-            marker.write_text('17')
-            os.chmod(postgres, 0o700)
-            os.chmod(base, 0o700)
-            os.chmod(marker, 0o600)
-            before = {
-                path: (path.stat().st_uid, path.stat().st_gid, stat.S_IMODE(path.stat().st_mode))
-                for path in (postgres, base, marker)
-            }
+            before = {}
+            for directory, nested_name, marker_name, content in (
+                ('postgres', 'base', 'PG_VERSION', '17'),
+                ('redis', 'appendonlydir', 'appendonly.aof', 'redis'),
+            ):
+                owned = root / directory
+                nested = owned / nested_name
+                nested.mkdir(parents=True)
+                marker = nested / marker_name
+                marker.write_text(content)
+                os.chmod(owned, 0o700)
+                os.chmod(nested, 0o700)
+                os.chmod(marker, 0o600)
+                for path in (owned, nested, marker):
+                    before[path] = (
+                        path.stat().st_uid,
+                        path.stat().st_gid,
+                        stat.S_IMODE(path.stat().st_mode),
+                    )
             logo = root / 'logo'
             logo.mkdir()
             logo_file = logo / 'test.png'

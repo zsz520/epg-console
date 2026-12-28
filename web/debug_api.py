@@ -18,7 +18,7 @@ from pathlib import Path
 import django
 from django.conf import settings
 from django.db import DatabaseError
-from django.db.models import Count, F, Q
+from django.db.models import Count, Q
 from django.http import Http404, HttpResponse, JsonResponse
 from django.utils import timezone
 from django.utils.cache import patch_vary_headers
@@ -27,7 +27,6 @@ from .models import (
     AlertEvent,
     AlertState,
     ApiAccessKey,
-    ApiRateBucket,
     CatalogChange,
     Channel,
     ChannelFailureDay,
@@ -170,26 +169,10 @@ def _authorize(request):
 
 
 def _quota(key, request, opts, scope='debug'):
+    from .rate_limit import consume
     limit = max(1, min(100000, int(opts['debug_rate_limit_per_minute'])))
-    now = time.time()
-    minute = int(now // 60)
     ip = client_ip(request) or 'unknown'
-    identity = hashlib.sha256(f'{key.pk}:{ip}'.encode('utf-8')).hexdigest()
-    row, _ = ApiRateBucket.objects.get_or_create(
-        scope=scope,
-        identity=identity,
-        minute=minute,
-    )
-    changed = ApiRateBucket.objects.filter(
-        pk=row.pk,
-        count__lt=limit,
-    ).update(count=F('count') + 1)
-    if now % 60 < 2:
-        ApiRateBucket.objects.filter(
-            scope='debug',
-            minute__lt=minute - 2,
-        ).delete()
-    return bool(changed), 60 - int(now % 60)
+    return consume(scope, f'{key.pk}:{ip}', limit)
 
 
 def debug_view(view):
@@ -410,6 +393,7 @@ def status(request):
     from crawl.source_registry import registry
     sources, source_errors = registry()
     build = _build_payload()
+    from epg.redis_config import runtime_summary
     return {
         'service': SERVICE_NAME,
         'api_version': API_VERSION,
@@ -418,6 +402,7 @@ def status(request):
         'python': platform.python_version(),
         'django': django.get_version(),
         'database': {'ok': True},
+        'cache': runtime_summary(),
         'server': _server_payload(),
         'worker': {
             'heartbeat_age_seconds': age,

@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 from .database_config import build_database
+from .redis_config import build_settings as build_redis_settings
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.getenv('EPG_DATA_DIR', '/data'))
 os.environ.setdefault('EPG_DOWNLOAD_DIR', str(DATA_DIR / 'download'))
@@ -15,7 +16,12 @@ TEMPLATES = [{'BACKEND': 'django.template.backends.django.DjangoTemplates', 'DIR
 ROOT_URLCONF = 'epg.docker_urls'
 WSGI_APPLICATION = 'epg.wsgi.application'
 DATABASES = {'default': build_database(data_dir=DATA_DIR)}
-CACHES = {'default': {'BACKEND': 'django.core.cache.backends.dummy.DummyCache'}}
+_REDIS = build_redis_settings()
+CACHES = _REDIS['CACHES']
+EPG_REDIS_ENABLED = _REDIS['EPG_REDIS_ENABLED']
+EPG_REDIS_RATE_LIMIT = _REDIS['EPG_REDIS_RATE_LIMIT']
+SESSION_ENGINE = _REDIS['SESSION_ENGINE']
+SESSION_CACHE_ALIAS = _REDIS['SESSION_CACHE_ALIAS']
 AUTH_PASSWORD_VALIDATORS = [{'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'}, {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'}]
 LANGUAGE_CODE = 'zh-hans'
 TIME_ZONE = 'Asia/Shanghai'

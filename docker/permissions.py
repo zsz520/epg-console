@@ -47,10 +47,12 @@ def prepare_data_permissions(root):
     try:
         for directory, dirs, files, directory_fd in os.fwalk(root, follow_symlinks=False, onerror=failed):
             relative = Path(directory).relative_to(root)
-            # Compose keeps PostgreSQL data under /data/postgres. PostgreSQL
-            # owns that subtree and requires its own UID/GID and strict modes.
-            if not relative.parts and 'postgres' in dirs:
-                dirs.remove('postgres')
+            # Compose keeps PostgreSQL and Redis data under their own
+            # subtrees; each service owns its UID/GID and strict modes.
+            if not relative.parts:
+                for owned in ('postgres', 'redis'):
+                    if owned in dirs:
+                        dirs.remove(owned)
             repair(directory_fd, relative, directory=True)
             for filename in files:
                 try:
