@@ -11,7 +11,7 @@ import time
 from types import SimpleNamespace
 from urllib.parse import urljoin
 
-from django.db.models import Q
+from django.db.models import Case, IntegerField, Q, Value, When
 
 from .catalog import (
     fuzzy_key_match,
@@ -47,11 +47,17 @@ def logo_name_candidates(original, standardized):
 def exact_channel(channels, name):
     if not name:
         return None
-    ordered = channels.order_by('-ineed', '-has_epg', 'pk')
     return (
-        ordered.filter(tvg_name=name).first()
-        or ordered.filter(tvg_id=name).first()
-        or ordered.filter(name=name).first()
+        channels.filter(Q(tvg_name=name) | Q(tvg_id=name) | Q(name=name))
+        .annotate(_match_rank=Case(
+            When(tvg_name=name, then=Value(0)),
+            When(tvg_id=name, then=Value(1)),
+            default=Value(2),
+            output_field=IntegerField(),
+        ))
+        .order_by('_match_rank', '-ineed', '-has_epg', 'pk')
+        .only('pk', 'name', 'tvg_name', 'tvg_id', 'logo', 'ineed', 'has_epg')
+        .first()
     )
 
 
