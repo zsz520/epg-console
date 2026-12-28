@@ -1,6 +1,8 @@
 """Queue web access logs in Redis and flush them to the database in batches."""
 import ipaddress
 import json
+import os
+import threading
 import time
 from datetime import datetime
 
@@ -14,6 +16,7 @@ FLUSH_INTERVAL = 1.0
 DEFAULT_BATCH = 500
 
 _last_flush = 0.0
+_background_started = False
 
 
 def _key(suffix):
@@ -91,7 +94,8 @@ def enqueue(entry, max_rows):
         pipe.execute()
     except Exception:
         return False
-    maybe_flush(client)
+    if os.getenv('EPG_ACCESS_LOG_BACKGROUND') != '1':
+        maybe_flush(client)
     return True
 
 
@@ -138,3 +142,27 @@ def maybe_flush(client=None, *, force=False, batch_size=DEFAULT_BATCH, max_batch
 
 def flush_now():
     return maybe_flush(force=True)
+
+
+def _background_loop(stop):
+    while not stop.wait(FLUSH_INTERVAL):
+        try:
+            maybe_flush(force=True)
+        except Exception:
+            pass
+
+
+def start_background_flush():
+    global _background_started
+    if _background_started or not getattr(settings, 'EPG_REDIS_ENABLED', False):
+        return False
+    stop = threading.Event()
+    thread = threading.Thread(
+        target=_background_loop,
+        args=(stop,),
+        name='epg-access-log-flush',
+        daemon=True,
+    )
+    thread.start()
+    _background_started = True
+    return True

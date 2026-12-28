@@ -1,4 +1,5 @@
 import json
+import os
 from unittest.mock import patch
 
 from django.test import Client, TestCase, override_settings
@@ -129,6 +130,14 @@ class AccessLogBufferTests(TestCase):
         redis.fail_pipeline = True
         with patch('web.access_log_buffer._client', return_value=redis):
             self.assertFalse(enqueue(entry('/fail'), 100))
+
+    def test_background_mode_skips_synchronous_flush(self):
+        redis = FakeRedis()
+        with patch('web.access_log_buffer._client', return_value=redis), \
+                patch('web.access_log_buffer.maybe_flush') as flush, \
+                patch.dict(os.environ, {'EPG_ACCESS_LOG_BACKGROUND': '1'}):
+            self.assertTrue(enqueue(entry('/background'), 100))
+        flush.assert_not_called()
 
     def test_middleware_queues_access_log_in_redis(self):
         redis = FakeRedis()

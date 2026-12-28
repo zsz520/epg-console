@@ -117,6 +117,9 @@ if role in ('web', 'all'):
     os.environ.setdefault('EPG_TRUSTED_PROXY', 'unix')
     prepare_runtime()
     web_commands = build_web_commands()
+    from web.access_log_buffer import start_background_flush
+    if start_background_flush():
+        os.environ['EPG_ACCESS_LOG_BACKGROUND'] = '1'
     if role == 'all':
         from docker.supervisor import main
         sys.exit(main(web_commands))
