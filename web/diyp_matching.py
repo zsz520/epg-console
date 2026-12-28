@@ -18,7 +18,7 @@ from .catalog import (
     generic_channel_conflict,
     name_key,
 )
-from .models import Channel, Channel_list, Epg, LogoMapping, XmltvFeed
+from .models import Channel, Channel_list, Epg, XmltvFeed
 from .options import options
 from .logos import readable_url, validate_url
 
@@ -197,14 +197,14 @@ def _channel_logo(name, base, context=None):
 
 
 def _mapping_logo(name, base):
-    row = LogoMapping.objects.filter(
-        normalized_name=name_key(name)
-    ).first()
-    return _safe_logo(row.logo_url, base) if row else ''
+    from .logo_cache import mapping_logo
+    value = mapping_logo(name)
+    return _safe_logo(value, base) if value else ''
 
 
 def _fuzzy_mapping_logo(names, base):
-    rows = list(LogoMapping.objects.exclude(logo_url=''))
+    from .logo_cache import fuzzy_rows
+    rows = fuzzy_rows()
     for row in _fuzzy_rows(
         names,
         rows,

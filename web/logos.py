@@ -368,6 +368,8 @@ def run(task):
                     pk=mapping.pk, logo_url=old_url
                 ).update(logo_url=url)
                 if changed:
+                    from .logo_cache import clear_logo_mapping_cache
+                    clear_logo_mapping_cache()
                     done += 1
                     mapping_done += 1
                     results.append({
