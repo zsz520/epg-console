@@ -1,14 +1,10 @@
 {% if show %}
-<nav class="toplinks">
-{% block date-hierarchy-toplinks %}
-{% block date-hierarchy-back %}
-{% if back %}<a href="{{ back.link }}" class="date-back">&lsaquo; {{ back.title }}</a>{% endif %}
-{% endblock %}
-{% block date-hierarchy-choices %}
-{% for choice in choices %}
-{% if choice.link %}<a href="{{ choice.link }}">{{ choice.title }}</a>{% else %}{{ choice.title }}{% endif %}
-{% endfor %}
-{% endblock %}
-{% endblock %}
+<nav class="epg-date-hierarchy" aria-label="节目日期层级">
+  {% if back %}<a href="{{ back.link }}" class="date-back">← {{ back.title }}</a>{% endif %}
+  <div class="epg-date-hierarchy-choices">
+    {% for choice in choices %}
+      {% if choice.link %}<a href="{{ choice.link }}">{{ choice.title }}</a>{% else %}<span class="is-current" aria-current="page">{{ choice.title }}</span>{% endif %}
+    {% endfor %}
+  </div>
 </nav>
 {% endif %}

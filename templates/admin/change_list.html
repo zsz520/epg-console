@@ -39,15 +39,28 @@
 
 {% block coltype %}{% endblock %}
 
+{% block content_title %}{% endblock %}
+
 {% block content %}
-  <div id="content-main">
-    {% block object-tools %}
+  <div id="content-main" class="admin-list-page">
+    {% block list_header %}
+    <section class="hero compact list-hero">
+      <div class="list-hero-copy">
+        <p class="eyebrow">管理列表</p>
+        <h1>{% block list_title %}{{ workspace_title|default:cl.opts.verbose_name_plural|capfirst }}{% endblock %}</h1>
+        <p>{% block list_subtitle %}{{ workspace_subtitle|default:"统一维护当前模块的数据、筛选与批量操作。" }}{% endblock %}</p>
+      </div>
+      <div class="list-hero-side">
+        {% block list_header_stats %}{% endblock %}
+        {% block object-tools %}
         <ul class="object-tools">
-          {% block object-tools-items %}
-            {% change_list_object_tools %}
-          {% endblock %}
+          {% block object-tools-items %}{% change_list_object_tools %}{% endblock %}
         </ul>
+        {% endblock %}
+      </div>
+    </section>
     {% endblock %}
+    {% block pre_list %}{% endblock %}
     {% if cl.formset and cl.formset.errors %}
         <p class="errornote">
         {% blocktranslate count counter=cl.formset.total_error_count %}Please correct the error below.{% plural %}Please correct the errors below.{% endblocktranslate %}
@@ -64,26 +77,35 @@
           <div>{{ cl.formset.management_form }}</div>
         {% endif %}
 
-        {% block result_list %}
+        {% if cl.result_list %}
+        <div class="list-control-bar list-control-bar-top">
           {% if action_form and actions_on_top and cl.show_admin_actions %}{% admin_actions %}{% endif %}
+          {% block top_pagination %}{% management_changelist_pagination cl label='条' position='top' extra_class='paginator' %}{% endblock %}
+        </div>
+        {% endif %}
+
+        {% block result_list %}
           {% result_list cl %}
-          {% if action_form and actions_on_bottom and cl.show_admin_actions %}{% admin_actions %}{% endif %}
         {% endblock %}
-        {% block pagination %}{% management_changelist_pagination cl label='条' position='bottom' extra_class='paginator' %}{% endblock %}
+
+        {% if cl.result_list %}
+        <div class="list-control-bar list-control-bar-bottom">
+          {% if action_form and actions_on_bottom and cl.show_admin_actions %}{% admin_actions %}{% endif %}
+          {% block pagination %}{% management_changelist_pagination cl label='条' position='bottom' extra_class='paginator' %}{% endblock %}
+        </div>
+        {% endif %}
         </form>
       </div>
       {% block filters %}
         {% if cl.has_filters %}
-          <nav id="changelist-filter" aria-labelledby="changelist-filter-header">
-            <h2 id="changelist-filter-header">{% translate 'Filter' %}</h2>
-            {% if cl.is_facets_optional or cl.has_active_filters %}<div id="changelist-filter-extra-actions">
-              {% if cl.is_facets_optional %}<h3>
-                {% if cl.add_facets %}<a href="{{ cl.remove_facet_link }}" class="hidelink">{% translate "Hide counts" %}</a>
-                {% else %}<a href="{{ cl.add_facet_link }}" class="viewlink">{% translate "Show counts" %}</a>{% endif %}
-              </h3>{% endif %}
-              {% if cl.has_active_filters %}<h3>
-                <a href="{{ cl.clear_all_filters_qs }}">&#10006; {% translate "Clear all filters" %}</a>
-              </h3>{% endif %}
+          <nav id="changelist-filter" class="filter-panel" aria-labelledby="changelist-filter-header">
+            <div class="filter-panel-head">
+              <h2 id="changelist-filter-header">筛选</h2>
+              {% if cl.has_active_filters %}<a href="{{ cl.clear_all_filters_qs }}" class="filter-clear">清除全部</a>{% endif %}
+            </div>
+            {% if cl.is_facets_optional %}<div class="filter-facet-toggle">
+              {% if cl.add_facets %}<a href="{{ cl.remove_facet_link }}" class="hidelink">隐藏数量</a>
+              {% else %}<a href="{{ cl.add_facet_link }}" class="viewlink">显示数量</a>{% endif %}
             </div>{% endif %}
             {% for spec in cl.filter_specs %}{% admin_list_filter cl spec %}{% endfor %}
           </nav>
@@ -91,4 +113,5 @@
       {% endblock %}
     </div>
   </div>
+  {% block after_list %}{% endblock %}
 {% endblock %}

@@ -277,15 +277,14 @@ html[data-theme="dark"] .epg-app .eyebrow { color:var(--epg-muted)!important; }
 .epg-public .date-nav a,.epg-public .channel-pagination a { display:inline-flex; align-items:center; min-height:36px; padding:6px 12px; border:1px solid var(--epg-border); border-radius:8px; background:#fff; }
 .epg-public .date-nav { gap:10px; flex-wrap:wrap; }
 .epg-public footer { font-size:11px; color:#94a3b8; }
-@media(max-width:1100px) {
+@media(max-width:1360px) {
   .epg-admin #changelist { flex-direction:column; }
   .epg-admin #changelist .changelist-form-container { width:100%; }
   .epg-admin #changelist-filter { flex-basis:auto; width:100%; margin-top:4px; }
-  .epg-admin #changelist-filter details { display:inline-block; vertical-align:top; min-width:180px; max-width:100%; }
-}
-@media(min-width:1101px) and (max-width:1360px) {
-  .epg-admin #changelist-filter { display:none; }
-  .epg-admin #changelist .changelist-form-container { width:100%; }
+  .epg-admin #changelist-filter.filter-panel { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:0 18px; align-items:start; }
+  .epg-admin #changelist-filter .filter-panel-head,
+  .epg-admin #changelist-filter .filter-facet-toggle { grid-column:1/-1; }
+  .epg-admin .epg-filter-group { border-bottom:0; padding-bottom:0; }
 }
 @media(max-width:767px) {
 

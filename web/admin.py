@@ -336,6 +336,10 @@ class XmltvFeedAdmin(PaginationAdminMixin, admin.ModelAdmin):
                 self.has_change_permission(request)
                 and not request.GET.get('o')
             )
+            response.context_data['feed_count'] = self.model.objects.count()
+            response.context_data['enabled_feed_count'] = (
+                self.model.objects.filter(enabled=True).count()
+            )
             params = request.GET.copy()
             params.pop('o', None)
             params.pop('p', None)

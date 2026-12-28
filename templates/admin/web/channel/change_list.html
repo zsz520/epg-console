@@ -1,11 +1,21 @@
 {% extends 'admin/change_list.html' %}{% load static management_pagination %}
-{% block object-tools-items %}{% if perms.web.change_channel and perms.web.add_task and perms.web.view_task %}<li><a href="{% url 'admin:logo-bulk' %}">转存全部台标</a></li>{% endif %}<li><a href="{% url 'admin:channel-export' 'json' %}">导出 JSON</a></li><li><a href="{% url 'admin:channel-export' 'csv' %}">导出 CSV</a></li>{% if perms.web.add_channel and perms.web.change_channel %}<li><a href="{% url 'admin:channel-transfer' %}">导入频道</a></li>{% endif %}{{ block.super }}{% endblock %}
 {% block extrahead %}{{ block.super }}<script src="{% static 'console/channel-list.js' %}" defer></script><script src="{% static 'console/channel-order.js' %}" defer></script><script src="{% static 'console/logo-fallback.js' %}" defer></script>{% endblock %}
-{% block content %}<section class="channel-list-intro"><div><h2>频道配置</h2><p>常用字段可直接在表格内修改。拖动“⠿”调整组内顺序，完成后点击“保存顺序”。</p></div><div class="channel-list-stats"><span><strong>{{ channel_count }}</strong> 个频道</span><span><strong>{{ enabled_count }}</strong> 个启用</span></div></section><div class="channel-order-toolbar" data-enabled="{{ can_reorder|yesno:'true,false' }}" data-url="{% url 'admin:channel-reorder' %}">{% if can_reorder %}<button type="button" class="primary order-save" disabled>保存顺序</button><button type="button" class="secondary order-reset" disabled>撤销拖动</button>{% else %}<span>当前为表头排序或无修改权限。</span><a href="{{ manual_order_url }}">切回手动顺序</a>{% endif %}<span class="order-status" role="status"></span></div>{{ channel_order|json_script:'channel-order-data' }}<div class="list-edit-notice" role="status"></div>{{ block.super }}
-<dialog class="channel-quick-dialog"><header><h2>频道快速编辑</h2><button type="button" class="secondary quick-close" aria-label="关闭快速编辑">关闭</button></header><div class="quick-close-warning" hidden>还有未保存的修改。<button type="button" class="secondary quick-discard">放弃修改并关闭</button><button type="button" class="secondary quick-continue">继续编辑</button></div><iframe title="频道快速编辑"></iframe></dialog>{% endblock %}
-
-
-
-
-{% block result_list %}{% management_changelist_pagination cl label='个频道' position='top' extra_class='paginator' %}{{ block.super }}{% endblock %}
+{% block list_title %}频道列表{% endblock %}
+{% block list_subtitle %}集中维护频道名称、来源、分组和节目状态。{% endblock %}
+{% block list_header_stats %}<div class="channel-list-stats"><span><strong>{{ channel_count }}</strong> 个频道</span><span><strong>{{ enabled_count }}</strong> 个启用</span></div>{% endblock %}
+{% block object-tools-items %}{% if perms.web.change_channel and perms.web.add_task and perms.web.view_task %}<li><a href="{% url 'admin:logo-bulk' %}">转存全部台标</a></li>{% endif %}<li><a href="{% url 'admin:channel-export' 'json' %}">导出 JSON</a></li><li><a href="{% url 'admin:channel-export' 'csv' %}">导出 CSV</a></li>{% if perms.web.add_channel and perms.web.change_channel %}<li><a href="{% url 'admin:channel-transfer' %}">导入频道</a></li>{% endif %}{{ block.super }}{% endblock %}
+{% block pre_list %}
+<section class="panel list-guide-panel">
+  <p>常用字段可直接在表格内修改。拖动“⠿”调整组内顺序，完成后点击“保存顺序”。</p>
+  <div class="channel-order-toolbar" data-enabled="{{ can_reorder|yesno:'true,false' }}" data-url="{% url 'admin:channel-reorder' %}">
+    {% if can_reorder %}<button type="button" class="primary order-save" disabled>保存顺序</button><button type="button" class="secondary order-reset" disabled>撤销拖动</button>{% else %}<span>当前为表头排序或无修改权限。</span><a href="{{ manual_order_url }}">切回手动顺序</a>{% endif %}<span class="order-status" role="status"></span>
+  </div>
+</section>
+{{ channel_order|json_script:'channel-order-data' }}
+<div class="list-edit-notice" role="status"></div>
+{% endblock %}
+{% block top_pagination %}{% management_changelist_pagination cl label='个频道' position='top' extra_class='paginator' %}{% endblock %}
 {% block pagination %}{% management_changelist_pagination cl label='个频道' position='bottom' extra_class='paginator' %}{% endblock %}
+{% block after_list %}
+<dialog class="channel-quick-dialog"><header><h2>频道快速编辑</h2><button type="button" class="secondary quick-close" aria-label="关闭快速编辑">关闭</button></header><div class="quick-close-warning" hidden>还有未保存的修改。<button type="button" class="secondary quick-discard">放弃修改并关闭</button><button type="button" class="secondary quick-continue">继续编辑</button></div><iframe title="频道快速编辑"></iframe></dialog>
+{% endblock %}

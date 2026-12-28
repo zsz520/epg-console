@@ -1,3 +1,5 @@
 {% extends 'admin/change_list.html' %}{% load epg_admin %}
+{% block list_title %}节目列表{% endblock %}
+{% block list_subtitle %}检索已入库节目，可按日期层级、来源和频道快速定位。{% endblock %}
 {% block date_hierarchy %}{% if cl.date_hierarchy %}{% epg_date_hierarchy cl %}{% endif %}{% endblock %}
 {% block object-tools-items %}{% if perms.web.delete_epg and perms.web.add_task %}<li><a href="{% url 'admin:programme-purge' %}">删除节目单（日期 / 全部）</a></li>{% endif %}{{ block.super }}{% endblock %}

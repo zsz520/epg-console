@@ -4,6 +4,44 @@ from django.core.paginator import Paginator
 
 DEFAULT_PAGE_SIZE = 50
 PAGE_SIZE_OPTIONS = (25, 50, 100, 200, 500)
+WORKSPACE_COPY = {
+    'channel': (
+        '频道列表',
+        '集中维护频道名称、来源、分组和节目状态。',
+    ),
+    'channel_list': (
+        '频道来源整理表',
+        '浏览各来源频道，并把需要加入本地频道的条目批量新增或合并。',
+    ),
+    'xmltvfeed': (
+        'XML 来源',
+        '维护 XMLTV 下载地址、更新计划和 DIYP 兜底优先级。',
+    ),
+    'epg': (
+        '节目列表',
+        '检索已入库节目，可按日期、来源和频道快速定位。',
+    ),
+    'crawl_log': (
+        '抓取日志',
+        '查看来源抓取与任务执行记录，按级别和内容筛选。',
+    ),
+    'task': (
+        '后台任务',
+        '查看任务状态、执行结果和来源范围。',
+    ),
+    'apiaccesskey': (
+        '接口密钥',
+        '管理 API 访问密钥、权限范围和使用记录。',
+    ),
+    'user': (
+        '用户管理',
+        '管理后台账号、权限与登录状态。',
+    ),
+    'group': (
+        '权限分组',
+        '配置后台角色及对应模块权限。',
+    ),
+}
 
 
 def requested_page_size(request, *, default=DEFAULT_PAGE_SIZE, options=PAGE_SIZE_OPTIONS):
@@ -151,6 +189,21 @@ class PaginationAdminMixin:
 
     list_per_page = DEFAULT_PAGE_SIZE
     pagination_ignored_lookup_params = ('per_page',)
+
+    def changelist_view(self, request, extra_context=None):
+        context = dict(extra_context or {})
+        model_name = self.model._meta.model_name
+        title, subtitle = WORKSPACE_COPY.get(
+            model_name,
+            (
+                self.model._meta.verbose_name_plural,
+                '统一维护当前模块的数据、筛选与批量操作。',
+            ),
+        )
+        context.setdefault('title', title)
+        context.setdefault('workspace_title', title)
+        context.setdefault('workspace_subtitle', subtitle)
+        return super().changelist_view(request, context)
 
     def get_changelist(self, request, **kwargs):
         base = super().get_changelist(request, **kwargs)

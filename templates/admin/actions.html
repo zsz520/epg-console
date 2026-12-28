@@ -1,0 +1,22 @@
+{% load i18n %}
+<div class="actions workspace-toolbar workspace-batch epg-actions" role="group" aria-label="批量操作">
+  <div class="epg-actions-leading">
+    <label class="epg-actions-label" for="id_action_{{ action_index|default:0 }}">批量操作</label>
+    <select name="action" id="id_action_{{ action_index|default:0 }}" class="epg-action-select" aria-label="选择批量操作" required>
+      <option value="" selected disabled>选择操作…</option>
+      {% for value, label in action_form.fields.action.choices %}{% if value %}<option value="{{ value }}">{{ label }}</option>{% endif %}{% endfor %}
+    </select>
+    {% for field in action_form %}{% if field.is_hidden %}{{ field }}{% endif %}{% endfor %}
+    <button type="submit" class="button primary epg-action-run" title="执行所选操作" name="index" value="{{ action_index|default:0 }}">执行</button>
+  </div>
+  {% if actions_selection_counter %}
+  <div class="epg-actions-selection">
+    <span class="action-counter" data-actions-icnt="{{ cl.result_list|length }}">{{ selection_note }}</span>
+    {% if cl.result_count != cl.result_list|length %}
+    <span class="all hidden">{{ selection_note_all }}</span>
+    <span class="question hidden"><a role="button" href="#" title="选择全部筛选结果">选择全部 {{ cl.result_count }} 项</a></span>
+    <span class="clear hidden"><a role="button" href="#">清除选择</a></span>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>

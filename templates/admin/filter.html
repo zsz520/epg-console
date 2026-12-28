@@ -1,0 +1,17 @@
+{% load i18n %}
+<details class="epg-filter-group" data-filter-title="{{ title }}" open>
+  <summary>
+    <span>{{ title }}</span>
+    {% include 'partials/icon.html' with name='chevron-down' %}
+  </summary>
+  <ul>
+    {% for choice in choices %}
+    <li{% if choice.selected %} class="selected"{% endif %}>
+      <a href="{{ choice.query_string|iriencode }}">
+        <span>{{ choice.display }}</span>
+        {% if choice.selected %}{% include 'partials/icon.html' with name='check' %}{% endif %}
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+</details>

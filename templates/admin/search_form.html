@@ -1,0 +1,22 @@
+{% load i18n static %}
+{% if cl.search_fields %}
+<div id="toolbar" class="list-search">
+  <form id="changelist-search" method="get" role="search">
+    <div class="list-search-main">
+      <div class="list-search-field">
+        <span class="list-search-icon" aria-hidden="true">{% include 'partials/icon.html' with name='search' %}</span>
+        <label class="visually-hidden" for="searchbar">搜索</label>
+        <input type="search" size="40" name="{{ search_var }}" value="{{ cl.query }}" id="searchbar" placeholder="搜索{{ cl.opts.verbose_name_plural }}…"{% if cl.search_help_text %} aria-describedby="searchbar_helptext"{% endif %}>
+        <button type="submit" class="primary">搜索</button>
+      </div>
+      {% if show_result_count %}
+      <span class="list-search-summary">共 {{ cl.result_count }} 条{% if cl.show_full_result_count and cl.full_result_count != cl.result_count %}<small>全部 {{ cl.full_result_count }} 条</small>{% endif %}</span>
+      {% endif %}
+    </div>
+    {% for pair in cl.params.items %}
+      {% if pair.0 != search_var %}<input type="hidden" name="{{ pair.0 }}" value="{{ pair.1 }}">{% endif %}
+    {% endfor %}
+    {% if cl.search_help_text %}<div class="help" id="searchbar_helptext">{{ cl.search_help_text }}</div>{% endif %}
+  </form>
+</div>
+{% endif %}
