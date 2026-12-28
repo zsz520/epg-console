@@ -97,29 +97,41 @@ def download(url, destination, *, accelerators='', validate=None, user_agent='')
         return result
 
     with scope('xmltv') as snapshot:
+        from .options import options
+        opts = options()
         urls = candidates(url, accelerators)
         proxies = snapshot['proxies']
-        if len(urls) == 1 and not proxies and validate is None:
+        paths = len(urls) * max(1, len(proxies))
+        passes = max(1, min(3, int(opts.get('retries', 3))))
+        if paths > 2:
+            passes = 1
+        delay = max(0, min(5, float(opts.get('retry_delay_seconds', 1))))
+        if passes == 1 and paths == 1 and validate is None:
             return _download(url, destination, user_agent=user_agent)
         errors = []
-        for url_index, candidate in enumerate(urls):
-            proxy_attempts = range(len(proxies)) if proxies else (None,)
-            for proxy_index in proxy_attempts:
-                try:
-                    if proxy_index is None:
-                        _download(candidate, destination, user_agent=user_agent)
-                    else:
-                        with only_proxy(proxy_index):
+        for pass_index in range(passes):
+            for url_index, candidate in enumerate(urls):
+                proxy_attempts = range(len(proxies)) if proxies else (None,)
+                for proxy_index in proxy_attempts:
+                    try:
+                        if proxy_index is None:
                             _download(candidate, destination, user_agent=user_agent)
-                    if validate:
-                        validate()
-                    return
-                except (requests.RequestException, InvalidCandidate) as exc:
-                    label = '原始地址' if url_index == 0 else f'加速地址 {url_index}'
-                    if proxy_index is not None:
-                        label += f'、代理 {proxy_index+1}'
-                    reason = str(exc) if isinstance(exc, InvalidCandidate) else failure_reason(exc)
-                    errors.append(f'{label}：{reason}')
+                        else:
+                            with only_proxy(proxy_index):
+                                _download(candidate, destination, user_agent=user_agent)
+                        if validate:
+                            validate()
+                        return
+                    except (requests.RequestException, InvalidCandidate) as exc:
+                        label = '原始地址' if url_index == 0 else f'加速地址 {url_index}'
+                        if proxy_index is not None:
+                            label += f'、代理 {proxy_index+1}'
+                        if pass_index:
+                            label += f'、第 {pass_index+1} 轮'
+                        reason = str(exc) if isinstance(exc, InvalidCandidate) else failure_reason(exc)
+                        errors.append(f'{label}：{reason}')
+            if pass_index + 1 < passes and delay:
+                time.sleep(delay)
         shown = errors if len(errors) <= 4 else errors[:1] + ['…'] + errors[-3:]
         raise DownloadAttemptsFailed(f'共 {len(errors)} 次尝试均失败（'+'；'.join(shown)+'）')
 

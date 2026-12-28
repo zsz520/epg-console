@@ -13,9 +13,12 @@ class ContainerRuntimeTests(SimpleTestCase):
     def test_prepare_runtime_creates_all_nginx_work_directories(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / 'nginx'
-            web_runtime.prepare_runtime(root)
+            repo = Path(__file__).resolve().parents[2]
+            with patch.dict(os.environ, {'EPG_CODE_ROOT': str(repo)}):
+                web_runtime.prepare_runtime(root)
             for name in ('', 'client_body', 'proxy', 'fastcgi', 'uwsgi', 'scgi'):
                 self.assertTrue((root / name).is_dir(), name)
+            self.assertTrue((root / 'nginx.conf').is_file())
 
     def test_web_commands_use_private_backend_and_public_nginx(self):
         commands = web_runtime.web_commands()
@@ -25,7 +28,7 @@ class ContainerRuntimeTests(SimpleTestCase):
         self.assertEqual(backend[backend.index('--workers') + 1], '2')
         self.assertEqual(backend[backend.index('--threads') + 1], '4')
         self.assertEqual(frontend[0], '/usr/sbin/nginx')
-        self.assertIn('/app/docker/nginx.conf', frontend)
+        self.assertIn('/tmp/epg-nginx/nginx.conf', frontend)
         self.assertEqual(frontend[-1], 'daemon off;')
 
     def test_web_process_counts_are_bounded_and_configurable(self):

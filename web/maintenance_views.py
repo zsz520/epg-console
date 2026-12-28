@@ -11,6 +11,7 @@ from django.db import DatabaseError
 from django.http import FileResponse,Http404
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
+from django.urls import reverse
 from django.utils import timezone
 from .models import CrawlFailure
 from .tasks import enqueue
@@ -23,6 +24,11 @@ def center(site,request):
     from .failures import eligible
     from .options import options
     context={**site.each_context(request),'title':'维护中心'}
+    code_current = code_update_info = None
+    if request.user.is_superuser:
+        from .code_update import cached_latest, current_info
+        code_current = current_info()
+        code_update_info = cached_latest()
     if request.method=='POST':
         action=request.POST.get('action')
         try:
@@ -35,6 +41,20 @@ def center(site,request):
                 task,_=enqueue('retry',user=request.user,params={'failure_ids':selected})
                 return redirect('admin:operation-detail',pk=task.pk)
             if not request.user.is_superuser:raise PermissionDenied
+            if action=='code-check':
+                from .code_update import check_latest, current_info
+                code_update_info=check_latest(force=True)
+                code_current=current_info()
+            elif action=='code-apply':
+                if request.POST.get('confirmed')!='on':raise ValueError('请确认更新代码并重启服务。')
+                from .code_update import apply_update
+                code_result=apply_update(restart=True)
+                context.update(
+                    code_result=code_result,
+                    refresh_url=reverse('admin:maintenance'),
+                    refresh_seconds=10,
+                )
+                return TemplateResponse(request,'console/code_update_restarting.html',context)
             if action=='backup':
                 task,_=enqueue('backup',user=request.user)
                 return redirect('admin:operation-detail',pk=task.pk)
@@ -68,7 +88,8 @@ def center(site,request):
             if not p.is_symlink() and p.is_file():backups.append({'name':p.name,'size':p.stat().st_size})
     context.update(backups=backups,failures=eligible().select_related('channel').order_by('-last_failed')[:200],
         failure_count=eligible().count(),expired_count=CrawlFailure.objects.filter(resolved=False,program_date__lt=timezone.localdate()).count(),
-        restore_failed=(Path(settings.DATA_DIR)/'restore-failed.json').exists())
+        restore_failed=(Path(settings.DATA_DIR)/'restore-failed.json').exists(),
+        code_current=code_current,code_update=code_update_info)
     return TemplateResponse(request,'console/maintenance.html',context)
 
 

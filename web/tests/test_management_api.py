@@ -614,6 +614,55 @@ class ManagementApiTests(TestCase):
         self.assertEqual(self.channel.name, '管理 API 测试频道')
         self.assertEqual(change.undone_actor, 'AI 管理 API · manage-write')
 
+    def test_code_update_api_check_apply_and_confirmation(self):
+        checked = {
+            'update_available': True,
+            'relation': 'newer_available',
+            'requires_image': False,
+            'latest': {
+                'version': '26.12.28r172',
+                'commit': 'a' * 40,
+            },
+        }
+        with patch('web.code_update.check_latest', return_value=checked):
+            response = self.post_json(
+                '/api/ai/manage/code-update/', {'action': 'check'},
+            )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(response.json()['update_available'])
+
+        with patch('web.code_update.apply_update') as apply:
+            response = self.post_json(
+                '/api/ai/manage/code-update/', {'action': 'apply'},
+            )
+            self.assertEqual(response.status_code, 400)
+            apply.assert_not_called()
+            apply.return_value = {
+                'ok': True,
+                'version': '26.12.28r172',
+                'restart_scheduled': True,
+            }
+            response = self.post_json(
+                '/api/ai/manage/code-update/',
+                {'action': 'apply', 'confirm': True},
+            )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(response.json()['restart_scheduled'])
+
+    def test_debug_updates_endpoint_exposes_current_and_cached_latest(self):
+        with patch('web.code_update.current_info', return_value={
+            'version': '26.12.28r171', 'revision': 'a' * 40,
+        }), patch('web.code_update.cached_latest', return_value={
+            'update_available': True,
+        }):
+            response = self.client.get(
+                '/api/ai/updates/',
+                HTTP_X_API_KEY=self.debug_secret,
+            )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()['current']['version'], '26.12.28r171')
+        self.assertTrue(response.json()['latest']['update_available'])
+
         self.assertEqual(self.post_json(
             '/api/ai/manage/notifications/test/', {}
         ).status_code, 400)

@@ -291,7 +291,8 @@ def _build_payload():
     if environment_revision:
         revision, source = environment_revision, 'environment'
     elif image_revision:
-        revision, source = image_revision, 'image'
+        revision = image_revision
+        source = 'code-update' if file_info.get('source') == 'code-update' else 'image'
     else:
         revision = _git_revision(base_dir)
         source = 'git' if revision else 'unknown'
@@ -458,6 +459,17 @@ def version(request):
 
 
 @debug_view
+def updates(request):
+    from .code_update import branch, cached_latest, current_info, repository
+    return {
+        'current': current_info(),
+        'latest': cached_latest(),
+        'repository': repository(),
+        'branch': branch(),
+    }
+
+
+@debug_view
 def index(request):
     build = _build_payload()
     key = getattr(request, '_epg_debug_key', None)
@@ -491,6 +503,11 @@ def index(request):
                 'method': 'GET',
                 'path': '/api/ai/version/',
                 'description': '程序版本、Git 提交号、构建时间与运行环境',
+            },
+            {
+                'method': 'GET',
+                'path': '/api/ai/updates/',
+                'description': '当前代码版本与最近一次 GitHub 代码升级检查结果',
             },
             {
                 'method': 'GET',
@@ -707,6 +724,12 @@ def index(request):
                 'method': 'POST',
                 'path': '/api/ai/manage/settings/',
                 'description': '按后台同样规则修改设置中心选项（密钥只写不回显）',
+                'requires_scope': 'allow_write',
+            },
+            {
+                'method': 'POST',
+                'path': '/api/ai/manage/code-update/',
+                'description': '检查 GitHub 更新或确认升级程序代码并重启容器',
                 'requires_scope': 'allow_write',
             },
         ],

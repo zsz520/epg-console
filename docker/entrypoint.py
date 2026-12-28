@@ -8,6 +8,9 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'epg.docker_settings')
 data = Path('/data')
 data.mkdir(exist_ok=True)
 (data / 'sources').mkdir(exist_ok=True)
+static_root = data / 'staticfiles'
+if (static_root / 'staticfiles.json').is_file():
+    os.environ.setdefault('EPG_STATIC_ROOT', str(static_root))
 role = sys.argv[1] if len(sys.argv) > 1 else 'web'
 restored=False
 if role in ('web','all') and ((data/'restore-pending.json').exists() or (data/'restore-journal.json').exists()):

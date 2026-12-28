@@ -83,6 +83,7 @@ DEFAULTS = {
     'git_push_path':'', 'git_push_files':['all','all_gz','cc','cc_gz','local','local_gz','overseas','overseas_gz'],
     'git_push_message':'更新 EPG 节目单 {date}', 'git_push_author_name':'', 'git_push_author_email':'',
     'git_push_timeout_seconds':60,
+    'code_update_github_accelerators':[],
 }
 REMOVED_OPTIONS = frozenset({
     'web_api_enabled',
@@ -106,6 +107,13 @@ def options(config=None):
     result['fill_midnight_start'] = bool(
         result.get('fill_midnight_start', True)
     )
+    accelerators = result.get('code_update_github_accelerators')
+    if isinstance(accelerators, str):
+        result['code_update_github_accelerators'] = [
+            line.strip() for line in accelerators.splitlines() if line.strip()
+        ]
+    elif not isinstance(accelerators, list):
+        result['code_update_github_accelerators'] = []
     for key in REMOVED_OPTIONS:
         result.pop(key, None)
     if 'backup_time' not in saved:

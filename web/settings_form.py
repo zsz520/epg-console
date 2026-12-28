@@ -100,6 +100,7 @@ SPECS=[
  ('gap_filler_title','其他空档补全节目名','text',100,'任务超时与统一处理'),
  ('fill_midnight_start','补齐凌晨首档缺失','bool',None,'任务超时与统一处理'),
  ('midnight_start_title','凌晨首档补全节目名','text',100,'任务超时与统一处理'),
+ ('code_update_github_accelerators','代码升级 GitHub 加速前缀','lines',None,'任务超时与统一处理'),
  ('enable_retention','启用历史节目自动清理','bool',None,'抓取与历史'),('retain_days','历史节目保留天数',1,3650,'抓取与历史'),
  ('title_suffix','节目标题附加文字','text',200,'节目与导出'),('description_suffix','节目描述附加文字','text',1000,'节目与导出'),
  ('all_filename','总表导出文件名','file',None,'节目与导出'),
@@ -389,6 +390,7 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['gap_filler_title'].help_text='默认“精彩继续”；只用于其他时段空档，凌晨开头缺失段使用单独的设置。'
         self.fields['fill_midnight_start'].help_text='默认开启；只在当天开头缺少第一条节目且无法由前一天跨午夜节目衔接时，用凌晨补全节目名补齐。'
         self.fields['midnight_start_title'].help_text='默认“开始”；用于当天开头无法跨午夜衔接的缺失段。'
+        self.fields['code_update_github_accelerators'].help_text='每行一个加速前缀（例如 https://ghfast.top/）或含 {url} 的地址模板。后台代码升级先直连 GitHub，失败后按顺序尝试；不要填写账号、密码或片段。'
         self.fields['auto_retry_failures'].help_text='只补抓今天及配置抓取范围内的失败频道/日期；不抓过去日期，不改变来源 ID 顺序。正常整批抓取仍独立执行。保存后对新到期项生效。'
         self.fields['failure_retry_rounds'].help_text='补抓轮数不含原始整批抓取；每轮内部仍使用单来源尝试次数。成功后自动清除失败状态。'
         self.fields['quality_check'].help_text='默认关闭。检查有足够旧节目的日期，数量骤减或空缺过长时保留旧节目并记录失败项。判断在入库前执行，原始节目参与比较。'
@@ -414,6 +416,15 @@ class SettingsForm(RuntimeConfigForm):
     def clean_midnight_start_title(self):
         return (self.cleaned_data.get('midnight_start_title') or '').strip() or '开始'
 
+    def clean_code_update_github_accelerators(self):
+        from .code_update import normalize_accelerators
+        try:
+            return normalize_accelerators(
+                self.cleaned_data.get('code_update_github_accelerators') or []
+            )
+        except ValueError as exc:
+            raise forms.ValidationError(str(exc)) from None
+
     def clean(self):
         data=super().clean()
         full=self.data.get('_settings_full')=='1'
@@ -432,6 +443,8 @@ class SettingsForm(RuntimeConfigForm):
             preserve_new = preserve_new or (key == 'public_visible_categories' and self.data.get('_public_categories_version') != '1')
             preserve_new = preserve_new or (key in ('gap_filler_title','fill_midnight_start','midnight_start_title')
                                             and self.data.get('_gap_settings_version') != '1')
+            preserve_new = preserve_new or (key == 'code_update_github_accelerators'
+                                            and self.data.get('_code_update_version') != '1')
             preserve_new = preserve_new or (key == 'export_include_descriptions'
                                             and self.data.get('_export_description_version') != '1')
             preserve_new = preserve_new or (key == 'export_generator_info_url'

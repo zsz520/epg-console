@@ -1,0 +1,4 @@
+{% extends 'admin/base_site.html' %}{% block extrahead %}{{ block.super }}<meta http-equiv="refresh" content="{{ refresh_seconds }};url={{ refresh_url }}">{% endblock %}{% block content_title %}{% endblock %}{% block content %}
+<section class="hero compact"><div><p class="eyebrow">SYSTEM UPGRADE</p><h1>代码已更新</h1><p>已更新到 <strong>{{ code_result.version }}</strong>（原 {{ code_result.previous_version }}）。</p></div></section>
+<section class="panel"><p>{% if code_result.restart_scheduled %}容器正在自动重启，页面将在约 {{ refresh_seconds }} 秒后重新连接。{% else %}代码已经写入，请手动重启容器后生效。{% endif %}</p><p class="hint">程序文件备份：{{ code_result.backup }}</p><a class="button primary" href="{{ refresh_url }}">立即重新连接</a></section>
+{% endblock %}

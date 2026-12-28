@@ -27,8 +27,10 @@ RUN APP_VERSION="$APP_VERSION" APP_REVISION="$APP_REVISION" python -c "import da
 RUN DJANGO_SECRET_KEY=build-only-not-used-at-runtime EPG_DATABASE_PATH=:memory: python manage.py makemigrations --check --dry-run \
     && DJANGO_SECRET_KEY=build-only-not-used-at-runtime EPG_DATABASE_PATH=:memory: python manage.py test web --noinput \
     && DJANGO_SECRET_KEY=build-only-not-used-at-runtime EPG_DATABASE_PATH=:memory: python manage.py collectstatic --noinput \
+    && chown -R epg:epg /app/staticfiles \
     && python -c "from docker.web_runtime import prepare_runtime; prepare_runtime()" \
     && nginx -t -c /app/docker/nginx.conf \
+    && nginx -t -c /tmp/epg-nginx/nginx.conf \
     && python -c "from docker.web_runtime import NGINX_RUNTIME; import shutil; shutil.rmtree(NGINX_RUNTIME)"
 # Entrypoint initializes bind-mount directories and drops to UID/GID 10001.
 USER root

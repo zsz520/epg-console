@@ -103,6 +103,37 @@ class BoundaryTests(TestCase):
                 files, _ = execute(plan, timezone.now().isoformat())
             self.assertEqual(files, 0)
 
+    def test_xmltv_download_retries_invalid_single_path_candidate(self):
+        from web.xmltv import InvalidCandidate, download
+        calls = 0
+        validations = 0
+
+        def fetch(url, destination, user_agent=''):
+            nonlocal calls
+            calls += 1
+            Path(destination).write_bytes(b'<tv/>')
+
+        def validate():
+            nonlocal validations
+            validations += 1
+            if validations == 1:
+                raise InvalidCandidate('响应不是完整有效的 XML')
+
+        with tempfile.TemporaryDirectory() as folder, \
+                patch('crawl.source_env.scope',
+                      return_value=contextlib.nullcontext({'proxies': []})), \
+                patch('web.options.options', return_value={
+                    'retries': 3, 'retry_delay_seconds': 0,
+                }), \
+                patch('web.xmltv._download', side_effect=fetch):
+            download(
+                'https://example.test/feed.xml',
+                Path(folder) / 'feed.xml',
+                validate=validate,
+            )
+        self.assertEqual(calls, 2)
+        self.assertEqual(validations, 2)
+
     def test_data_permissions_leave_postgres_directory_untouched(self):
         if not hasattr(os, 'geteuid') or os.geteuid() != 0:
             self.skipTest('需要 root 权限验证 data 权限初始化')

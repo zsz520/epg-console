@@ -46,7 +46,7 @@ html[data-theme] .epg-app :is(.primary,button.primary,a.button.primary,input[typ
 html[data-theme] .epg-admin .object-tools a:not(.addlink),html[data-theme] .epg-app :is(.secondary,.closelink,.cancel-link) { color:var(--epg-text)!important; background:var(--epg-surface); border-color:var(--epg-border); }
 html[data-theme] .epg-app :is(.step-label,.count-badge,.category-badge,.endpoint,.source-comparison,.custom-preview-toolbar,.work-action,.work-scope,.subscription-link) { color:var(--epg-muted); background:var(--epg-soft); border-color:var(--epg-border); }
 html[data-theme] .epg-app :is(.count-badge,.step-label,.epg-navigation a[aria-current],.public-category-grid>a.active,.category-nav>a.active) { color:var(--epg-blue); background:var(--epg-blue-soft); }
-html[data-theme] .epg-admin #user-tools :is(.epg-view-site,.epg-account>summary,.epg-menu-toggle) { background:var(--epg-surface); border-color:var(--epg-border); }
+html[data-theme] .epg-admin #user-tools :is(.epg-view-site,.epg-project-link,.epg-account>summary,.epg-menu-toggle) { background:var(--epg-surface); border-color:var(--epg-border); }
 html[data-theme] .epg-app :is(.console-table,main table,#result_list) thead th { background:var(--epg-soft); color:var(--epg-muted); }
 html[data-theme] .epg-admin #changelist #result_list :is(.field-drag_handle,.field-quick_edit) { background:var(--epg-surface); }
 html[data-theme] .epg-app :is(.console-table,main table,#result_list) tbody tr:nth-child(even)>:is(th,td) { background:var(--epg-surface); }

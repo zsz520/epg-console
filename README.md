@@ -63,6 +63,8 @@ docker run -d \
 
 默认账号为 `admin` / `admin`，登录后台后请立即修改密码。镜像支持 Linux `amd64` 和 `arm64`，`latest` 为当前主分支最新构建，也可改用 [Release](https://github.com/zsz520/epg-console/releases/latest) 中给出的具体版本标签。
 
+镜像同时发布到 Docker Hub 和 GitHub Container Registry：`zsz520/epg-console:latest`、`ghcr.io/zsz520/epg-console:latest`。GHCR 首次创建后若为私有包，请在仓库的 Packages 设置中改为 Public。
+
 > [!NOTE]
 > Compose 使用仓库中的 [compose.yaml](./compose.yaml)，PostgreSQL 数据保存在 `./data/postgres`，与来源文件、台标、XMLTV 快照和导出文件一起放在 `./data` 目录中。直接运行镜像且未设置数据库连接环境变量时，继续使用 SQLite。
 >
@@ -132,6 +134,8 @@ docker compose pull
 docker compose up -d --remove-orphans
 ```
 
+后台“维护中心”从 r172 起提供“程序代码升级”：直接下载 GitHub 主分支代码并重启容器，日常代码更新不需要重新构建或拉取镜像。升级前会校验源码、备份程序文件、收集静态资源，并在有数据库迁移时先备份数据库；如果更新修改了 `Dockerfile` 或依赖清单，会拒绝纯代码升级，请改用 Docker 镜像升级。首次使用该功能需要先更新到包含升级入口的镜像。GitHub 加速前缀可在设置中心配置，自动镜像构建仍会继续发布到 Docker Hub 和 GHCR。
+
 从旧版命名卷 `postgres-data` 升级时，首次启动新版前先把旧卷复制到 `./data/postgres`，否则 Compose 会在新目录初始化空库。用 `docker volume ls` 查看实际卷名（通常为 `<项目名>_postgres-data`），停止服务后执行：
 
 ```sh
@@ -151,6 +155,8 @@ docker compose run --rm epg-console python manage.py migrate_sqlite_to_postgres 
 ```
 
 已有账号、设置、频道、来源、台标和 XMLTV 快照会继续保留。后台“维护中心”在 PostgreSQL 模式下生成 `pg_dump` 完整备份，并与 SQLite 模式的备份分开校验，恢复后会取消备份中的旧排队任务。PostgreSQL 数据也已放入 `./data/postgres`；运行中请使用维护中心的完整备份，或先停止服务再整体复制 `./data`，避免直接复制活动数据库文件。
+
+XMLTV 下载会沿用设置中心的单来源重试次数和等待时间，在单一下载路径失败或返回无效 XML 时重试；配置了多个加速地址或代理时优先切换路径，避免重复放大请求。下载仍会校验 TLS、压缩包完整性和 XMLTV 结构。
 
 ## 文档
 

@@ -6,6 +6,7 @@ from . import debug_api, management_api
 urlpatterns = [
     path('', debug_api.index, name='ai-debug-index'),
     path('version/', debug_api.version, name='ai-debug-version'),
+    path('updates/', debug_api.updates, name='ai-debug-updates'),
     path('status/', debug_api.status, name='ai-debug-status'),
     path('sources/', debug_api.sources, name='ai-debug-sources'),
     path('sources/<str:source_id>/', debug_api.source_detail, name='ai-debug-source'),
@@ -43,4 +44,5 @@ urlpatterns = [
     path('manage/changes/<int:pk>/undo/', management_api.change_undo, name='ai-manage-change-undo'),
     path('manage/notifications/test/', management_api.notifications_test, name='ai-manage-notifications-test'),
     path('manage/settings/', management_api.update_settings, name='ai-manage-settings'),
+    path('manage/code-update/', management_api.code_update, name='ai-manage-code-update'),
 ]

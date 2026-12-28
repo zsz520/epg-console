@@ -1692,6 +1692,20 @@ def maintenance(request, payload):
 
 @csrf_exempt
 @management_view
+def code_update(request, payload):
+    from .code_update import apply_update, check_latest
+
+    action = payload.get('action')
+    if action == 'check':
+        return {'ok': True, **check_latest(force=True)}
+    if action == 'apply':
+        _require_confirm(payload, '升级程序代码')
+        return {'ok': True, **apply_update(restart=True)}
+    raise ValueError('action 必须是 check 或 apply。')
+
+
+@csrf_exempt
+@management_view
 def catalog_changes(request, payload):
     from .catalog_changes import apply as apply_changes
     from .catalog_changes import preview as preview_changes

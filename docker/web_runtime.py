@@ -1,9 +1,11 @@
 """Container web process layout: Nginx front, Gunicorn over a Unix socket."""
 import os
 from pathlib import Path
+import re
 
 
 NGINX_RUNTIME = Path('/tmp/epg-nginx')
+NGINX_CONFIG = NGINX_RUNTIME / 'nginx.conf'
 BACKEND_SOCKET = NGINX_RUNTIME / 'gunicorn.sock'
 BACKEND_BIND = f'unix:{BACKEND_SOCKET}'
 DEFAULT_WORKERS = 2
@@ -26,9 +28,21 @@ def web_process_counts():
 
 
 def prepare_runtime(root=NGINX_RUNTIME):
+    root = Path(root)
     for name in ('', 'client_body', 'proxy', 'fastcgi', 'uwsgi', 'scgi'):
         path = Path(root) / name if name else Path(root)
         path.mkdir(parents=True, exist_ok=True, mode=0o700)
+    code_root = Path(os.getenv('EPG_CODE_ROOT') or '/app')
+    config = (code_root / 'docker' / 'nginx.conf').read_text(encoding='utf-8')
+    static_root = (os.getenv('EPG_STATIC_ROOT') or '/app/staticfiles').rstrip('/')
+    config, replaced = re.subn(
+        r'alias\s+/app/staticfiles/;',
+        f'alias {static_root}/;',
+        config,
+    )
+    if not replaced:
+        raise RuntimeError('nginx 配置缺少 /static/ 静态目录映射。')
+    (root / 'nginx.conf').write_text(config, encoding='utf-8')
 
 
 def web_commands():
@@ -52,7 +66,7 @@ def web_commands():
     frontend = [
         '/usr/sbin/nginx',
         '-c',
-        '/app/docker/nginx.conf',
+        str(NGINX_CONFIG),
         '-p',
         str(NGINX_RUNTIME),
         '-g',

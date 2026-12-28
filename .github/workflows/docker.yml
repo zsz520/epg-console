@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 concurrency:
   group: docker-${{ github.workflow }}-${{ github.ref }}
@@ -31,6 +32,13 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      - name: Resolve image names
+        id: images
+        shell: bash
+        run: |
+          owner="$(printf '%s' "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          echo "ghcr=ghcr.io/${owner}/epg-console" >> "$GITHUB_OUTPUT"
+
       - name: Resolve version
         id: version
         shell: bash
@@ -46,21 +54,43 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
         shell: bash
         run: |
-          if [[ "$EVENT_NAME" != "pull_request" && -n "$DOCKERHUB_TOKEN" ]]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            if [[ "$EVENT_NAME" != "pull_request" ]]; then
-              echo "::warning::DOCKERHUB_TOKEN is missing. All supported architectures will build, but no image will be pushed."
-              echo "Add repository Secret DOCKERHUB_TOKEN, then rerun this workflow to publish." >> "$GITHUB_STEP_SUMMARY"
+          dockerhub=false
+          ghcr=false
+          if [[ "$EVENT_NAME" != "pull_request" ]]; then
+            ghcr=true
+            if [[ -n "$DOCKERHUB_TOKEN" ]]; then
+              dockerhub=true
+            else
+              echo "::warning::DOCKERHUB_TOKEN is missing. Docker Hub push is skipped; GHCR publishing remains enabled."
             fi
           fi
+          enabled=false
+          if [[ "$dockerhub" == "true" || "$ghcr" == "true" ]]; then enabled=true; fi
+          {
+            echo "dockerhub_enabled=$dockerhub"
+            echo "ghcr_enabled=$ghcr"
+            echo "enabled=$enabled"
+          } >> "$GITHUB_OUTPUT"
+          echo "Docker Hub: $dockerhub; GHCR: $ghcr" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Image tags
-        id: meta
+      - name: Docker Hub image tags
+        id: meta_dockerhub
+        if: github.event_name == 'pull_request' || steps.publish.outputs.dockerhub_enabled == 'true'
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
         with:
           images: ${{ env.IMAGE_NAME }}
+          flavor: latest=false
+          tags: |
+            type=raw,value=${{ steps.version.outputs.version }}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=sha,prefix=sha-
+
+      - name: GHCR image tags
+        id: meta_ghcr
+        if: github.event_name == 'pull_request' || steps.publish.outputs.ghcr_enabled == 'true'
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
+        with:
+          images: ${{ steps.images.outputs.ghcr }}
           flavor: latest=false
           tags: |
             type=raw,value=${{ steps.version.outputs.version }}
@@ -76,11 +106,19 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - name: Login to Docker Hub
-        if: steps.publish.outputs.enabled == 'true'
+        if: steps.publish.outputs.dockerhub_enabled == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           username: zsz520
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Login to GHCR
+        if: steps.publish.outputs.ghcr_enabled == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
 
       - name: Build supported architectures
         id: build
@@ -90,8 +128,10 @@ jobs:
           file: ./Dockerfile
           platforms: linux/amd64,linux/arm64
           push: ${{ steps.publish.outputs.enabled == 'true' }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          tags: |
+            ${{ steps.meta_dockerhub.outputs.tags }}
+            ${{ steps.meta_ghcr.outputs.tags }}
+          labels: ${{ steps.meta_ghcr.outputs.labels }}
           build-args: |
             APP_REVISION=${{ github.sha }}
             APP_VERSION=${{ steps.version.outputs.version }}
@@ -102,16 +142,27 @@ jobs:
         if: steps.publish.outputs.enabled == 'true'
         env:
           IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+          GHCR_IMAGE: ${{ steps.images.outputs.ghcr }}
         shell: bash
         run: |
-          docker buildx imagetools inspect "$IMAGE_NAME@$IMAGE_DIGEST" --raw > /tmp/epg-manifest.json
-          for platform in amd64 arm64; do
-            arch="${platform%%/*}"
-            variant=""
-            if [[ "$platform" == */* ]]; then variant="${platform#*/}"; fi
-            jq -e --arg arch "$arch" --arg variant "$variant" 'any(.manifests[]; .platform.os == "linux" and .platform.architecture == $arch and ($variant == "" or .platform.variant == $variant))' /tmp/epg-manifest.json
-          done
-          echo "Published amd64 and arm64: $IMAGE_NAME@$IMAGE_DIGEST" >> "$GITHUB_STEP_SUMMARY"
+          check_image() {
+            image="$1"
+            docker buildx imagetools inspect "$image@$IMAGE_DIGEST" --raw > /tmp/epg-manifest.json
+            for platform in amd64 arm64; do
+              arch="${platform%%/*}"
+              variant=""
+              if [[ "$platform" == */* ]]; then variant="${platform#*/}"; fi
+              # shellcheck disable=SC2016 # jq variables are not shell variables.
+              jq -e --arg arch "$arch" --arg variant "$variant" 'any(.manifests[]; .platform.os == "linux" and .platform.architecture == $arch and ($variant == "" or .platform.variant == $variant))' /tmp/epg-manifest.json
+            done
+            echo "Published amd64 and arm64: $image@$IMAGE_DIGEST" >> "$GITHUB_STEP_SUMMARY"
+          }
+          if [[ "${{ steps.publish.outputs.dockerhub_enabled }}" == "true" ]]; then
+            check_image "$IMAGE_NAME"
+          fi
+          if [[ "${{ steps.publish.outputs.ghcr_enabled }}" == "true" ]]; then
+            check_image "$GHCR_IMAGE"
+          fi
 
       - name: Create version tag
         if: github.ref == 'refs/heads/main' && steps.publish.outputs.enabled == 'true'
@@ -133,6 +184,7 @@ jobs:
         if: steps.publish.outputs.enabled == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
         env:
           GH_TOKEN: ${{ github.token }}
+          GHCR_IMAGE: ${{ steps.images.outputs.ghcr }}
         shell: bash
         run: |
           tag="v${{ steps.version.outputs.version }}"
@@ -141,14 +193,19 @@ jobs:
             exit 0
           fi
           if [[ -s /tmp/epg-release-notes.md ]]; then
-            cat >> /tmp/epg-release-notes.md <<EOF
-
-          ## Docker 镜像
-
-          - \`zsz520/epg-console:${{ steps.version.outputs.version }}\`
-          - \`zsz520/epg-console:latest\`
-          - \`zsz520/epg-console:sha-${GITHUB_SHA::7}\`
-          EOF
+            {
+              printf '\n## Docker 镜像\n\n'
+              if [[ "${{ steps.publish.outputs.dockerhub_enabled }}" == "true" ]]; then
+                printf -- "- \`zsz520/epg-console:%s\`\n" "${{ steps.version.outputs.version }}"
+                printf -- "- \`zsz520/epg-console:latest\`\n"
+                printf -- "- \`zsz520/epg-console:sha-%s\`\n" "${GITHUB_SHA::7}"
+              fi
+              if [[ "${{ steps.publish.outputs.ghcr_enabled }}" == "true" ]]; then
+                printf -- "- \`%s:%s\`\n" "$GHCR_IMAGE" "${{ steps.version.outputs.version }}"
+                printf -- "- \`%s:latest\`\n" "$GHCR_IMAGE"
+                printf -- "- \`%s:sha-%s\`\n" "$GHCR_IMAGE" "${GITHUB_SHA::7}"
+              fi
+            } >> /tmp/epg-release-notes.md
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --title "EPG Console ${{ steps.version.outputs.version }}" --notes-file /tmp/epg-release-notes.md --verify-tag --latest
           else
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --title "EPG Console ${{ steps.version.outputs.version }}" --generate-notes --verify-tag --latest
