@@ -1388,6 +1388,8 @@ def crawl_logs(request):
 
 @debug_view
 def access_logs(request):
+    from .access_log_buffer import flush_now
+    flush_now()
     limit = _int_arg(request, 'limit', 100, 1, 200)
     offset = _int_arg(request, 'offset', 0, 0, 10000)
     rows = WebAccessLog.objects.all()

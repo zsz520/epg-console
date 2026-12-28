@@ -149,6 +149,8 @@ def diyp(request):
         base = base_url(request) + '/'
     except ValueError:
         base = request.build_absolute_uri('/')
+    from .runtime_config import get_config
+    config = getattr(request, '_epg_config', None) or get_config()
     from .diyp_matching import ChannelAmbiguous, resolve as resolve_diyp
     try:
         resolved = resolve_diyp(
@@ -157,6 +159,7 @@ def diyp(request):
             day,
             base=base,
             opts=opts,
+            config=config,
         )
     except ChannelAmbiguous as exc:
         return respond({'error': str(exc)}, status=409)

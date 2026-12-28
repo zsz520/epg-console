@@ -31,6 +31,24 @@ class FakeCache:
         return self.data[key]
 
 
+class FakeScript:
+    def __init__(self, client):
+        self.client = client
+
+    def __call__(self, keys, args):
+        key = keys[0]
+        self.client.values[key] = self.client.values.get(key, 0) + 1
+        return self.client.values[key]
+
+
+class FakeRedisClient:
+    def __init__(self):
+        self.values = {}
+
+    def register_script(self, script):
+        return FakeScript(self)
+
+
 class RateLimitTests(TestCase):
     def test_redis_bucket_limits_without_database_rows(self):
         cache = FakeCache()
@@ -56,8 +74,8 @@ class RateLimitTests(TestCase):
         self.assertTrue(ApiRateBucket.objects.exists())
 
     def test_api_access_quota_uses_shared_redis_path(self):
-        cache = FakeCache()
-        with patch('web.rate_limit._redis_cache', return_value=cache), \
+        client = FakeRedisClient()
+        with patch('web.rate_limit._redis_client', return_value=client), \
                 patch('web.rate_limit.time.time', return_value=125.5):
             first = quota('diyp', '203.0.113.30', 1)
             second = quota('diyp', '203.0.113.30', 1)

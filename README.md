@@ -111,7 +111,7 @@ data/
 
 PostgreSQL 支持分项环境变量 `EPG_DB_HOST`、`EPG_DB_PORT`、`EPG_DB_NAME`、`EPG_DB_USER`、`EPG_DB_PASSWORD`，也支持 `EPG_DATABASE_URL`（或兼容变量 `DATABASE_URL`）。Compose 使用分项变量，密码可包含 `@`、`:`、`/`、`#` 等字符。连接池保存时间由 `EPG_DB_CONN_MAX_AGE` 调整，默认 60 秒。
 
-Redis 可通过 `EPG_REDIS_URL`（或兼容变量 `REDIS_URL`）连接，也支持 `EPG_REDIS_HOST`、`EPG_REDIS_PORT`、`EPG_REDIS_DB`、`EPG_REDIS_USERNAME`、`EPG_REDIS_PASSWORD` 分项配置。Compose 默认启用 Redis 缓存、后台会话和 DIYP/AI API 限流；设置 `EPG_REDIS_SESSIONS=0` 或 `EPG_REDIS_RATE_LIMIT=0` 可分别关闭。Redis 连接失败时限流自动回退数据库，缓存异常会被忽略，应用继续运行；如需保持数据库会话可关闭 `EPG_REDIS_SESSIONS`。
+Redis 可通过 `EPG_REDIS_URL`（或兼容变量 `REDIS_URL`）连接，也支持 `EPG_REDIS_HOST`、`EPG_REDIS_PORT`、`EPG_REDIS_DB`、`EPG_REDIS_USERNAME`、`EPG_REDIS_PASSWORD` 分项配置。Compose 默认启用 Redis 缓存、后台会话、DIYP/AI API 限流和访问日志批量缓冲；设置 `EPG_REDIS_SESSIONS=0` 或 `EPG_REDIS_RATE_LIMIT=0` 可分别关闭。Redis 连接失败时限流与访问日志自动回退数据库，缓存异常会被忽略，应用继续运行；如需保持数据库会话可关闭 `EPG_REDIS_SESSIONS`。
 
 脚本来源的基础结构和返回值见 [新增来源模板说明](./新增来源模板说明.md)。XMLTV 来源可在后台直接维护地址、优先级、加速地址、User-Agent 和独立更新时间。
 

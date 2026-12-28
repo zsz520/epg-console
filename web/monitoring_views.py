@@ -35,6 +35,8 @@ class AccessFilter(forms.Form):
 def access_logs(site, request):
     if not gate(request, 'web.view_webaccesslog'):
         return HttpResponseNotAllowed(['GET','HEAD'])
+    from .access_log_buffer import flush_now
+    flush_now()
     form = AccessFilter(request.GET)
     records = WebAccessLog.objects.all()
     if form.is_valid():

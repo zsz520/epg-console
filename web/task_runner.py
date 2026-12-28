@@ -334,7 +334,9 @@ def main(pk):
                     if (state['success'] or state['failed']) and channel_id in channel_snapshots
                 ],when=task.started_at or timezone.now())
             if daily_full:
+                from .runtime_config import clear_config_cache
                 RuntimeConfig.objects.filter(pk=config.pk).update(last_daily_full_refresh=run_date)
+                clear_config_cache()
                 print(f'{run_date} 每日首次全量重抓轮次已完成。',flush=True)
             if opts['enable_retention']:
                 cutoff=run_date-timedelta(days=opts['retain_days'])

@@ -124,7 +124,10 @@ def options(config=None):
 def request_options(request):
     """Read one consistent set of display and access options per HTTP request."""
     if not hasattr(request, '_epg_options'):
-        request._epg_options = options()
+        from .runtime_config import get_config
+        config = get_config()
+        request._epg_config = config
+        request._epg_options = options(config)
     return request._epg_options
 
 

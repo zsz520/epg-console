@@ -70,6 +70,11 @@ def redis_url(env=None):
     return _validate_url(f'{scheme}://{auth}{host}:{port}/{db}')
 
 
+def _prefix(env=None):
+    env = os.environ if env is None else env
+    return str(env.get('EPG_REDIS_PREFIX') or 'epg-console').strip()[:64] or 'epg-console'
+
+
 def build_caches(env=None):
     env = os.environ if env is None else env
     url = redis_url(env)
@@ -79,7 +84,7 @@ def build_caches(env=None):
                 'BACKEND': 'django.core.cache.backends.dummy.DummyCache',
             }
         }
-    prefix = str(env.get('EPG_REDIS_PREFIX') or 'epg-console').strip()[:64] or 'epg-console'
+    prefix = _prefix(env)
     connect_timeout = _bounded_int(env.get('EPG_REDIS_CONNECT_TIMEOUT'), 2, 1, 60)
     socket_timeout = _bounded_int(env.get('EPG_REDIS_SOCKET_TIMEOUT'), 2, 1, 60)
     max_connections = _bounded_int(env.get('EPG_REDIS_MAX_CONNECTIONS'), 128, 1, 4096)
@@ -107,11 +112,13 @@ def build_settings(env=None):
     env = os.environ if env is None else env
     url = redis_url(env)
     enabled = bool(url)
+    prefix = _prefix(env)
     sessions = enabled and _truthy(env.get('EPG_REDIS_SESSIONS'), True)
     rate_limit = enabled and _truthy(env.get('EPG_REDIS_RATE_LIMIT'), True)
     return {
         'CACHES': build_caches(env),
         'EPG_REDIS_ENABLED': enabled,
+        'EPG_REDIS_PREFIX': prefix,
         'EPG_REDIS_RATE_LIMIT': rate_limit,
         'SESSION_ENGINE': (
             'django.contrib.sessions.backends.cache'

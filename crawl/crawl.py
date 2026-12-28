@@ -206,7 +206,9 @@ def main():
         Epg.objects.filter(program_date__lt=cutoff).delete()
     if daily_full:
         from web.models import RuntimeConfig
+        from web.runtime_config import clear_config_cache
         RuntimeConfig.objects.filter(pk=config.pk).update(last_daily_full_refresh=run_date)
+        clear_config_cache()
         log(f'{run_date} 每日首次全量重抓轮次已完成；今日后续任务恢复常规抓取规则。',level=2)
 
 

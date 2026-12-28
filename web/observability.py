@@ -108,23 +108,31 @@ class WebAccessMiddleware:
         if path.startswith(('/static/', '/logo/', admin_base + 'access-logs/', admin_base + 'csrf-token/')) or path in ('/healthz/', '/favicon.ico'):
             return response
         try:
-            from .options import options
-            from .models import WebAccessLog
-            opts = options()
+            from .options import request_options
+            from .access_log_buffer import enqueue as enqueue_access_log
+            opts = request_options(request)
             if not opts['access_log_enabled']:
                 return response
             address = client_ip(request) or None
             user = getattr(request, 'user', None)
-            with transaction.atomic():
-                WebAccessLog.objects.create(
-                    method=request.method[:12], path=path[:500], status=response.status_code,
-                    duration_ms=max(0,int((time.monotonic()-started)*1000)), ip=address,
-                    username=user.get_username()[:150] if user and user.is_authenticated else '',
-                    user_agent=clean_reason(request.META.get('HTTP_USER_AGENT',''))[:300])
-                global _last_prune
-                if time.monotonic() - _last_prune > 60:
-                    prune_access_logs(opts)
-                    _last_prune = time.monotonic()
+            entry = {
+                'created_at': timezone.now().isoformat(),
+                'method': request.method[:12],
+                'path': path[:500],
+                'status': response.status_code,
+                'duration_ms': max(0, int((time.monotonic() - started) * 1000)),
+                'ip': address,
+                'username': user.get_username()[:150] if user and user.is_authenticated else '',
+                'user_agent': clean_reason(request.META.get('HTTP_USER_AGENT', ''))[:300],
+            }
+            if not enqueue_access_log(entry, opts['access_log_max_rows']):
+                from .models import WebAccessLog
+                with transaction.atomic():
+                    WebAccessLog.objects.create(**entry)
+            global _last_prune
+            if time.monotonic() - _last_prune > 60:
+                prune_access_logs(opts)
+                _last_prune = time.monotonic()
         except DatabaseError:
             logger.debug('网页访问日志暂不可写入。')
         return response

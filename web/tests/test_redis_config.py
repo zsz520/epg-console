@@ -30,6 +30,7 @@ class RedisConfigTests(SimpleTestCase):
         self.assertEqual(cache['BACKEND'], 'django_redis.cache.RedisCache')
         self.assertEqual(cache['LOCATION'], env['EPG_REDIS_URL'])
         self.assertEqual(cache['KEY_PREFIX'], 'epg-test')
+        self.assertEqual(settings['EPG_REDIS_PREFIX'], 'epg-test')
         self.assertTrue(cache['OPTIONS']['IGNORE_EXCEPTIONS'])
         self.assertEqual(cache['OPTIONS']['SOCKET_CONNECT_TIMEOUT'], 3)
         self.assertEqual(cache['OPTIONS']['SOCKET_TIMEOUT'], 4)

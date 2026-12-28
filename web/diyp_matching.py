@@ -439,11 +439,12 @@ def _fallback_or_empty(epg_names, day, fuzzy=True):
     return fallback_programmes(epg_names, day, fuzzy=fuzzy)
 
 
-def resolve(original, standardized, day, *, base, opts=None):
+def resolve(original, standardized, day, *, base, opts=None, config=None):
     """Return the independently matched EPG and logo for a DIYP request."""
-    opts = opts or options()
-    from .runtime_config import get_config
-    config = get_config()
+    if config is None:
+        from .runtime_config import get_config
+        config = get_config()
+    opts = opts or options(config)
     fuzzy = opts.get('diyp_fuzzy_enabled', True)
     context = {}
     epg_names = epg_name_candidates(original, standardized, opts)
@@ -475,6 +476,8 @@ def resolve(original, standardized, day, *, base, opts=None):
                 records = _channel_epg(matched, day, config, opts)
 
     for name in epg_names:
+        if records and selected is not None:
+            break
         matched = exact_channel(channels, name)
         if matched and matched not in logo_channels:
             logo_channels.append(matched)
