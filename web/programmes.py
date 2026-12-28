@@ -1,4 +1,5 @@
 """Shared normalization and reversible day slicing for every programme source."""
+import re
 from datetime import datetime, time, timedelta
 from django.utils import timezone
 
@@ -58,12 +59,81 @@ def prepare(records, strict=False):
     return rows
 
 
-def validate_programme_titles(records):
-    """Reject collapsed schedules that repeat one title for every timeslot.
+_PLACEHOLDER_TITLES = frozenset({
+    '精彩节目', '电视节目', '节目预告', '节目单', '暂无节目', '无节目',
+    '暂无节目单', '精彩继续', '节目安排', '敬请期待', '测试', '测试节目',
+    '节目未发布', '未发布', '待更新',
+})
+_GENERIC_CATEGORY_TITLES = frozenset({
+    '节目', '直播', '电视剧', '电影', '动画片', '纪录片', '综艺',
+    '新闻节目', '少儿节目', '体育节目', '影视节目', '音乐节目', '戏曲节目',
+    '法制节目', '科教节目', '生活节目', '财经节目', '农业节目', '军事节目',
+    '纪实节目', '文化节目', '娱乐节目', '广告', '宣传片',
+})
+_CHANNEL_LABEL_RE = re.compile(r'(?:[一二三四五六七八九十\d]+套|频道|电视台)$')
 
-    One or two matching titles can be legitimate programme parts. Three or more
-    identical titles for the same day usually means the source returned its
-    channel name as every programme title and must be treated as a failed fetch.
+
+def _compact_title(value):
+    return re.sub(r'[\s\-_·•()（）【】\[\]《》]+', '', str(value or '')).casefold()
+
+
+def _channel_name_variants(value):
+    base = _compact_title(value)
+    if not base:
+        return set()
+    variants = {base}
+    for token in ('高清', '超清', '蓝光', 'fhd', 'hd', '4k', '8k', '频道', '电视台', '新闻'):
+        for item in list(variants):
+            stripped = item.replace(token, '')
+            if stripped:
+                variants.add(stripped)
+    return variants
+
+
+def _channel_names(channel):
+    if channel is None:
+        return set()
+    if isinstance(channel, str):
+        values = [channel]
+    elif isinstance(channel, dict):
+        values = [channel.get(key) for key in ('name', 'tvg_name', 'tvg_id')]
+    else:
+        values = [getattr(channel, key, None) for key in ('name', 'tvg_name', 'tvg_id')]
+    names = set()
+    for value in values:
+        names.update(_channel_name_variants(value))
+    return names
+
+
+def _covers_half_day(records):
+    intervals = []
+    for row in records:
+        start = row.get('starttime')
+        end = row.get('endtime')
+        if not isinstance(start, datetime) or not isinstance(end, datetime) or end <= start:
+            return False
+        intervals.append((start, end))
+    if not intervals:
+        return False
+    covered = timedelta()
+    cursor = None
+    for start, end in sorted(intervals):
+        if cursor is None or start > cursor:
+            covered += end - start
+            cursor = end
+        elif end > cursor:
+            covered += end - cursor
+            cursor = end
+    return covered >= timedelta(hours=12)
+
+
+def validate_programme_titles(records, channel=None):
+    """Reject collapsed schedules that repeat a placeholder or channel label.
+
+    A real programme title repeated across episodes (for example three episodes
+    of the same drama) is valid. Reject only when every slot repeats a known
+    placeholder, a channel name/label, a generic category across many slots, or
+    the same title covers at least half a day.
     """
     by_day = {}
     for row in records:
@@ -71,13 +141,35 @@ def validate_programme_titles(records):
         if isinstance(day, datetime):
             day = day.date()
         title = ' '.join(str(row.get('title') or '').split())
-        by_day.setdefault(day, []).append(title)
-    for day, titles in by_day.items():
+        by_day.setdefault(day, []).append((title, row))
+    channel_names = _channel_names(channel)
+    for day, entries in by_day.items():
+        titles = [title for title, _row in entries]
         if len(titles) < 3:
             continue
         distinct = {title.casefold() for title in titles if title}
-        if len(distinct) == 1:
-            sample = titles[0][:80]
+        if len(distinct) > 1:
+            continue
+        sample = titles[0][:80]
+        compact = _compact_title(sample)
+        is_placeholder = not compact or compact in _PLACEHOLDER_TITLES
+        is_channel_name = bool(compact) and (
+            compact in channel_names
+            or bool(_channel_name_variants(sample) & channel_names)
+        )
+        is_generic_category = (
+            len(titles) >= 6 and compact in _GENERIC_CATEGORY_TITLES
+        )
+        is_channel_label = (
+            len(titles) >= 6 and bool(_CHANNEL_LABEL_RE.search(compact))
+        )
+        is_full_day_repeat = (
+            len(titles) >= 12 and _covers_half_day([row for _title, row in entries])
+        )
+        if (
+            is_placeholder or is_channel_name or is_generic_category
+            or is_channel_label or is_full_day_repeat
+        ):
             raise ProgrammeDataError(
                 f'来源返回 {day} 的 {len(titles)} 条节目名称全部相同'
                 f'（“{sample}”），疑似异常节目单，已拒绝保存。'

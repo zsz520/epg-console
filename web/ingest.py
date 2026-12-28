@@ -14,7 +14,7 @@ def save_programmes(channel, result, date_range=None):
         records=[row for row in records if date_range[0]<=row['program_date']<=date_range[1]]
         if not records:
             raise ValueError('来源没有返回本轮日期范围内的节目，原数据保持不变。')
-    validate_programme_titles(records)
+    validate_programme_titles(records, channel=channel)
     result={**result,'epgs':records}
     context=prepare(result.get('context_epgs') or [],strict=True)
     if date_range:

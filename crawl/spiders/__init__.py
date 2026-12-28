@@ -41,7 +41,7 @@ def epg_func(channel,id,dt,func_arg=0,source=0):
         ]
         if rows and not requested_rows:
             raise ValueError('来源未返回请求日期的真实节目。')
-        validate_programme_titles(requested_rows)
+        validate_programme_titles(requested_rows, channel=channel)
         result['epgs']=rows
         result['success']=int(bool(result['epgs']))
         observe(identifier,'epg',result['success'],result.get('msg') or (f'获取 {len(rows)} 条节目。' if rows else '来源未返回节目。'),elapsed=time.monotonic()-started,context=context,category=result.get('error_category'))

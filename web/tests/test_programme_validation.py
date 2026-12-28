@@ -54,10 +54,34 @@ class ProgrammeTitleValidationTests(TestCase):
         validate_programme_titles(
             self.records(['早间新闻', '电视剧', '纪录片'])
         )
+        validate_programme_titles(
+            self.records(['生死连', '生死连', '生死连']),
+            channel=self.channel,
+        )
+
+    def test_repeated_channel_name_or_placeholder_is_rejected(self):
+        channel = Channel(name='邵阳新闻综合', tvg_name='邵阳新闻综合')
         with self.assertRaisesRegex(ProgrammeDataError, '节目名称全部相同'):
             validate_programme_titles(
-                self.records(['邵阳新闻综合频道'] * 3)
+                self.records(['邵阳新闻综合频道'] * 3),
+                channel=channel,
             )
+        for rows, channel in (
+            (self.records(['精彩节目'] * 24), self.channel),
+            (self.records(['电视节目'] * 12), self.channel),
+            (
+                self.records(['镇江二套'] * 6),
+                Channel(name='镇江教育民生'),
+            ),
+            (
+                self.records(['梅州综合'] * 12),
+                Channel(name='梅州新闻综合频道'),
+            ),
+            (self.records(['未知长片'] * 12), self.channel),
+        ):
+            with self.subTest(sample=rows[0]['title']):
+                with self.assertRaisesRegex(ProgrammeDataError, '节目名称全部相同'):
+                    validate_programme_titles(rows, channel=channel)
 
     def test_source_result_must_have_varied_titles(self):
         from crawl.spiders import epg_func
@@ -65,7 +89,7 @@ class ProgrammeTitleValidationTests(TestCase):
         def bad_epg(channel, identifier, day, func_arg=0):
             return {
                 'success': 1,
-                'epgs': self.records(['邵阳新闻综合频道'] * 4),
+                'epgs': self.records(['节目校验频道'] * 4),
                 'msg': '',
                 'ban': 0,
             }
@@ -80,6 +104,27 @@ class ProgrammeTitleValidationTests(TestCase):
         health = SourceHealth.objects.get(source_id='cctv', kind='epg')
         self.assertFalse(health.success)
         self.assertEqual(health.category, 'data')
+
+    def test_source_result_accepts_repeated_drama_title(self):
+        from crawl.spiders import epg_func
+
+        def good_epg(channel, identifier, day, func_arg=0):
+            return {
+                'success': 1,
+                'epgs': self.records(['生死连'] * 3),
+                'msg': '',
+                'ban': 0,
+            }
+
+        with patch.dict('crawl.spiders.epg_funcs', {'cctv': good_epg}, clear=False):
+            result = epg_func(
+                self.channel, 'cctv1', self.day, source='cctv',
+            )
+        self.assertEqual(result['success'], 1)
+        self.assertEqual(
+            [row['title'] for row in result['epgs']],
+            ['生死连', '生死连', '生死连'],
+        )
 
     def test_invalid_primary_falls_back_to_next_source(self):
         from crawl.crawl import get_epg
@@ -114,6 +159,21 @@ class ProgrammeTitleValidationTests(TestCase):
         )
         self.assertFalse(
             Epg.objects.filter(channel_id=str(self.channel.pk)).exists()
+        )
+
+    def test_ingest_accepts_repeated_drama_title(self):
+        from web.ingest import save_programmes
+
+        saved = save_programmes(
+            self.channel,
+            {'epgs': self.records(['生死连'] * 3), 'source': 'cctv'},
+        )
+        self.assertEqual(saved, 3)
+        self.assertEqual(
+            list(Epg.objects.filter(channel_id=str(self.channel.pk)).values_list(
+                'title', flat=True,
+            )),
+            ['生死连', '生死连', '生死连'],
         )
 
     def test_ingest_refuses_invalid_result_without_replacing_saved_data(self):
