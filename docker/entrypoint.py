@@ -8,8 +8,9 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'epg.docker_settings')
 data = Path('/data')
 data.mkdir(exist_ok=True)
 (data / 'sources').mkdir(exist_ok=True)
-static_root = data / 'staticfiles'
-if (static_root / 'staticfiles.json').is_file():
+from docker.web_runtime import persistent_static_root
+static_root = persistent_static_root(data)
+if static_root is not None:
     os.environ.setdefault('EPG_STATIC_ROOT', str(static_root))
 role = sys.argv[1] if len(sys.argv) > 1 else 'web'
 restored=False

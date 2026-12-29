@@ -61,6 +61,23 @@ class ContainerRuntimeTests(SimpleTestCase):
         self.assertEqual(web_runtime._quota_cores(150000, 100000), 2)
         self.assertIsNone(web_runtime._quota_cores(-1, 100000))
 
+    def test_persistent_static_files_require_a_code_update_marker(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            code = root / 'app'
+            static = root / 'data' / 'staticfiles'
+            code.mkdir()
+            static.mkdir(parents=True)
+            (static / 'staticfiles.json').write_text('{}', encoding='utf-8')
+            self.assertIsNone(web_runtime.persistent_static_root(root / 'data', code))
+            (code / '.code-update.json').write_text('{}', encoding='utf-8')
+            self.assertEqual(
+                web_runtime.persistent_static_root(root / 'data', code),
+                static,
+            )
+            (static / 'staticfiles.json').unlink()
+            self.assertIsNone(web_runtime.persistent_static_root(root / 'data', code))
+
     def test_container_keeps_ipv6_network_and_listener(self):
         repo = Path(__file__).resolve().parents[2]
         nginx = (repo / 'docker' / 'nginx.conf').read_text(encoding='utf-8')

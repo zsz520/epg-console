@@ -59,6 +59,19 @@ def default_web_workers():
     return min(MAX_WORKERS, available_cpu_count() * 2 + 1)
 
 
+def persistent_static_root(data_root, code_root=None):
+    """Use code-updated static files only when the running app was hot-updated."""
+    data_root = Path(data_root)
+    code_root = Path(code_root or os.getenv('EPG_CODE_ROOT') or '/app')
+    candidate = data_root / 'staticfiles'
+    if (
+        (code_root / '.code-update.json').is_file()
+        and (candidate / 'staticfiles.json').is_file()
+    ):
+        return candidate
+    return None
+
+
 def _bounded_env(name, default, minimum, maximum):
     try:
         value = int(os.getenv(name, default))
