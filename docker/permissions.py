@@ -33,6 +33,8 @@ def prepare_data_permissions(root):
                 mode = original | stat.S_IRUSR | (0 if read_only else stat.S_IWUSR)
             else:
                 mode = original | stat.S_IRGRP | (0 if read_only else stat.S_IWGRP)
+            if read_only:
+                mode &= ~(stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH)
         if info.st_gid != APP_GID:
             os.fchown(fd, -1, APP_GID)
         # chgrp may clear setgid; restore the intended directory mode afterwards.

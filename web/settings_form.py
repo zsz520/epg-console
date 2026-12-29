@@ -47,9 +47,9 @@ SPECS=[
  ('auto_disable_failed_channels','连续抓取失败后自动停用频道','bool',None,'节目与导出'),
  ('auto_disable_failure_days','连续失败自然日（天）',1,31,'节目与导出'),
  ('auto_disable_failure_count','每日连续失败次数（次）',1,1000,'节目与导出'),
- ('access_log_enabled','记录网页访问日志','bool',None,'网页访问日志'),
- ('access_log_retention_days','访问日志保留天数',1,365,'网页访问日志'),
- ('access_log_max_rows','访问日志保留条数',1000,200000,'网页访问日志'),
+ ('access_log_enabled','记录访问日志','bool',None,'访问日志'),
+ ('access_log_retention_days','访问日志保留天数',1,365,'访问日志'),
+ ('access_log_max_rows','访问日志保留条数',1000,200000,'访问日志'),
  ('diyp_pretty_json','DIYP 默认格式化 JSON','bool',None,'接口访问控制'),
  ('diyp_info_url','DIYP 信息地址（url，留空为站点首页）','url',500,'接口访问控制'),
  ('diyp_enabled','启用 DIYP 接口','bool',None,'接口访问控制'),
@@ -90,6 +90,7 @@ SPECS=[
  ('cleanup_cache_days','节目预览缓存保留天数',1,30,'备份与清理'),
  ('daily_first_full_refresh','每天首次抓取时重抓全部节目','bool',None,'抓取与历史'),
  ('enable_recrawl','启用已有节目重新获取（总开关）','bool',None,'抓取与历史'),
+ ('tvmao_fetch_descriptions','抓取电视猫节目简介','bool',None,'抓取与历史'),
  ('traditional_to_simplified','节目标题、简介繁体转简体','bool',None,'节目与导出'),
  ('crawl_days','抓取未来天数',1,31,'抓取与历史'),('export_days','导出天数（含今天）',1,31,'抓取与历史'),
  ('recrawl_days','重新抓取天数',1,31,'抓取与历史'),('retries','单来源最大尝试次数',1,10,'抓取与历史'),
@@ -390,7 +391,8 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['gap_filler_title'].help_text='默认“精彩继续”；只用于其他时段空档，凌晨开头缺失段使用单独的设置。'
         self.fields['fill_midnight_start'].help_text='默认开启；只在当天开头缺少第一条节目且无法由前一天跨午夜节目衔接时，用凌晨补全节目名补齐。'
         self.fields['midnight_start_title'].help_text='默认“开始”；用于当天开头无法跨午夜衔接的缺失段。'
-        self.fields['code_update_github_accelerators'].help_text='每行一个加速前缀（例如 https://ghfast.top/）或含 {url} 的地址模板。后台代码升级先直连 GitHub，失败后按顺序尝试；不要填写账号、密码或片段。'
+        self.fields['code_update_github_accelerators'].help_text='每行一个 HTTPS 加速前缀（例如 https://ghfast.top/）或含 {url} 的地址模板。主机须先加入 EPG_CODE_UPDATE_ACCELERATOR_HOSTS；后台代码升级先直连 GitHub，失败后按顺序尝试。'
+        self.fields['tvmao_fetch_descriptions'].help_text='默认关闭；开启后为电视猫节目补查详情页简介，单频道最多 40 个详情页并使用 24 小时缓存。'
         self.fields['auto_retry_failures'].help_text='只补抓今天及配置抓取范围内的失败频道/日期；不抓过去日期，不改变来源 ID 顺序。正常整批抓取仍独立执行。保存后对新到期项生效。'
         self.fields['failure_retry_rounds'].help_text='补抓轮数不含原始整批抓取；每轮内部仍使用单来源尝试次数。成功后自动清除失败状态。'
         self.fields['quality_check'].help_text='默认关闭。检查有足够旧节目的日期，数量骤减或空缺过长时保留旧节目并记录失败项。判断在入库前执行，原始节目参与比较。'
@@ -418,10 +420,15 @@ class SettingsForm(RuntimeConfigForm):
 
     def clean_code_update_github_accelerators(self):
         from .code_update import normalize_accelerators
+        raw = self.cleaned_data.get('code_update_github_accelerators') or []
+        if isinstance(raw, str):
+            raw = raw.splitlines()
+        existing = list(self.opts.get('code_update_github_accelerators') or [])
+        incoming = [str(item).strip() for item in raw if str(item).strip()]
+        if incoming == existing:
+            return existing
         try:
-            return normalize_accelerators(
-                self.cleaned_data.get('code_update_github_accelerators') or []
-            )
+            return normalize_accelerators(raw)
         except ValueError as exc:
             raise forms.ValidationError(str(exc)) from None
 
@@ -445,6 +452,8 @@ class SettingsForm(RuntimeConfigForm):
                                             and self.data.get('_gap_settings_version') != '1')
             preserve_new = preserve_new or (key == 'code_update_github_accelerators'
                                             and self.data.get('_code_update_version') != '1')
+            preserve_new = preserve_new or (key == 'tvmao_fetch_descriptions'
+                                            and self.data.get('_tvmao_description_version') != '1')
             preserve_new = preserve_new or (key == 'export_include_descriptions'
                                             and self.data.get('_export_description_version') != '1')
             preserve_new = preserve_new or (key == 'export_generator_info_url'

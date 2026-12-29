@@ -5,6 +5,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   const hasErrors=!!document.querySelector('.setting-field[data-error="true"]');
   if(hasErrors)advanced.checked=true;
   const navigation = document.querySelector('.settings-section-nav');
+  const clear = document.querySelector('.settings-clear');
   const markSection = () => {
     navigation?.querySelectorAll('a').forEach(link => {
       if (link.hash === location.hash) link.setAttribute('aria-current', 'location');
@@ -27,13 +28,14 @@ document.addEventListener('DOMContentLoaded',()=>{
       if(link)link.hidden=count===0;
     });
     if(navigation) navigation.hidden = !visible;
+    if(clear) clear.hidden = !query;
     document.querySelector('.settings-search-status').textContent=`显示 ${visible} 项设置`;
   };
   search.addEventListener('input',update);
   search.addEventListener('keydown',event=>{if(event.key==='Enter')event.preventDefault();});
   advanced.addEventListener('change',update);
   document.addEventListener('settings:visibility',update);
-  document.querySelector('.settings-clear').addEventListener('click',()=>{search.value='';update();search.focus();});
+  clear?.addEventListener('click',()=>{search.value='';update();search.focus();});
   update();
   if(hasErrors){
     search.value='';

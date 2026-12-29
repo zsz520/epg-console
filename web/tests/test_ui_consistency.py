@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 
 from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -90,6 +91,133 @@ class UiConsistencyTests(SimpleTestCase):
         self.assertIn('>新增</a>', tools)
         self.assertNotIn('Add ', tools)
 
+    def test_theme_contrast_rules_cover_actions_and_public_copy(self):
+        admin_css = (
+            self.root / 'static' / 'console' / 'admin-lists.css'
+        ).read_text(encoding='utf-8')
+        design = (
+            self.root / 'static' / 'console' / 'design.css'
+        ).read_text(encoding='utf-8')
+        components = (
+            self.root / 'static' / 'console' / 'components.css'
+        ).read_text(encoding='utf-8')
+        self.assertIn(
+            '.epg-admin #changelist .actions .button.primary', admin_css
+        )
+        self.assertIn('var(--epg-on-accent,#fff)', admin_css)
+        self.assertIn('.epg-public p,.epg-public small { color:var(--epg-muted); }', design)
+        self.assertIn('.epg-public footer { font-size:var(--epg-font-xs); color:var(--epg-muted); }', design)
+        self.assertIn('.epg-public .subscription-link code { color:var(--epg-text); }', design)
+        self.assertIn('.category-nav span { font-size:var(--epg-font-xs); color:var(--epg-muted);', components)
+
+    def test_shared_typography_scale_is_loaded_last(self):
+        design = (
+            self.root / 'static' / 'console' / 'design.css'
+        ).read_text(encoding='utf-8')
+        typography = (
+            self.root / 'static' / 'console' / 'typography.css'
+        ).read_text(encoding='utf-8')
+        admin_base = (
+            self.root / 'templates' / 'admin' / 'base_site.html'
+        ).read_text(encoding='utf-8')
+        public_base = (
+            self.root / 'templates' / 'public' / 'base.html'
+        ).read_text(encoding='utf-8')
+        self.assertIn('--epg-font-base:13px', design)
+        self.assertIn('--epg-font-control-mobile:16px', design)
+        self.assertIn('font-size:var(--epg-font-title)', typography)
+        self.assertIn('font-size:var(--epg-font-control-mobile)', typography)
+        for base in (admin_base, public_base):
+            self.assertLess(
+                base.index('console/palettes.css'),
+                base.index('console/typography.css'),
+            )
+
+    def test_public_secondary_search_button_keeps_secondary_contrast(self):
+        design = (
+            self.root / 'static' / 'console' / 'design.css'
+        ).read_text(encoding='utf-8')
+        dark = (
+            self.root / 'static' / 'console' / 'dark.css'
+        ).read_text(encoding='utf-8')
+        workbench = (
+            self.root / 'static' / 'console' / 'workbench.css'
+        ).read_text(encoding='utf-8')
+        self.assertIn('.epg-public .search-form button[type=submit]', design)
+        self.assertIn(
+            'html[data-theme="dark"] .epg-public .search-form button[type=submit]',
+            dark,
+        )
+        self.assertNotIn(
+            'html[data-theme="dark"] .epg-public .search-form button {',
+            dark,
+        )
+        self.assertIn(
+            '.epg-app.epg-public .search-form .table-density',
+            workbench,
+        )
+
+    def test_mobile_admin_search_and_four_metric_grid_stay_contained(self):
+        admin_css = (
+            self.root / 'static' / 'console' / 'admin-lists.css'
+        ).read_text(encoding='utf-8')
+        workbench = (
+            self.root / 'static' / 'console' / 'workbench.css'
+        ).read_text(encoding='utf-8')
+        aliases = (
+            self.root / 'templates' / 'console' / 'channel_aliases.html'
+        ).read_text(encoding='utf-8')
+        self.assertIn('.epg-admin #toolbar.list-search form', admin_css)
+        self.assertIn('class="workspace-metrics workspace-metrics-4"', aliases)
+        self.assertIn('.workspace-metrics.workspace-metrics-4', workbench)
+        self.assertIn('.workspace-metrics>div:last-child:nth-child(odd)', workbench)
+
+    def test_theme_muted_and_accent_palette_contrast(self):
+        palette = (
+            self.root / 'static' / 'console' / 'palettes.css'
+        ).read_text(encoding='utf-8')
+
+        def color(theme, name):
+            for block in re.findall(
+                rf'html\[data-theme="{theme}"\]\s*\{{([^}}]+)\}}',
+                palette,
+            ):
+                match = re.search(
+                    rf'--epg-{name}:\s*(#[0-9a-fA-F]{{3,6}})', block
+                )
+                if match:
+                    value = match.group(1)
+                    if len(value) == 4:
+                        value = '#' + ''.join(ch * 2 for ch in value[1:])
+                    return value
+            raise AssertionError(f'missing palette token {theme}:{name}')
+
+        def luminance(value):
+            channels = [
+                int(value[index:index + 2], 16) / 255
+                for index in (1, 3, 5)
+            ]
+            linear = [
+                channel / 12.92
+                if channel <= 0.03928
+                else ((channel + 0.055) / 1.055) ** 2.4
+                for channel in channels
+            ]
+            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+        def contrast(first, second):
+            left, right = luminance(first), luminance(second)
+            return (max(left, right) + 0.05) / (min(left, right) + 0.05)
+
+        for theme in ('light', 'dark'):
+            muted = color(theme, 'muted')
+            self.assertGreaterEqual(contrast(muted, color(theme, 'surface')), 4.5)
+            self.assertGreaterEqual(contrast(muted, color(theme, 'bg')), 4.5)
+            self.assertGreaterEqual(
+                contrast(color(theme, 'blue'), color(theme, 'on-accent')),
+                4.5,
+            )
+
 
 @override_settings(STORAGES=STATIC)
 class AdminListPageTests(TestCase):
@@ -122,7 +250,7 @@ class AdminListPageTests(TestCase):
     def test_all_native_admin_lists_use_the_shared_modern_shell(self):
         cases = {
             reverse('admin:web_channel_changelist'): '频道列表',
-            reverse('admin:web_channel_list_changelist'): '频道来源整理表',
+            reverse('admin:web_channel_list_changelist'): '来源目录',
             reverse('admin:web_xmltvfeed_changelist'): 'XML 来源',
             reverse('admin:web_epg_changelist'): '节目列表',
             reverse('admin:web_crawl_log_changelist'): '抓取日志',

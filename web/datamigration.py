@@ -144,7 +144,7 @@ def _sqlite_table_counts(path, tables):
     )) as db:
         return {
             table: db.execute(
-                'SELECT count(*) FROM "' + table.replace('"', '""') + '"'
+                'SELECT count(*) FROM "' + table.replace('"', '""') + '"'  # nosec B608
             ).fetchone()[0]
             for table in tables
         }
@@ -220,7 +220,8 @@ def migrate_sqlite_to_postgres(source, *, replace=False):
                         connection.ops.quote_name(name) for name in names
                     )
                     quoted_table = connection.ops.quote_name(table)
-                    select = 'SELECT ' + ','.join(
+                    # Table and column names come from database introspection and are quoted.
+                    select = 'SELECT ' + ','.join(  # nosec B608
                         '"' + name.replace('"', '""') + '"' for name in names
                     ) + ' FROM "' + table.replace('"', '""') + '"'
                     with raw.copy(
@@ -235,7 +236,7 @@ def migrate_sqlite_to_postgres(source, *, replace=False):
                 actual_tables = {}
                 for table in table_names:
                     quoted_table = connection.ops.quote_name(table)
-                    cursor.execute('SELECT count(*) FROM ' + quoted_table)
+                    cursor.execute('SELECT count(*) FROM ' + quoted_table)  # nosec B608
                     actual_tables[table] = cursor.fetchone()[0]
                 if actual_tables != expected_tables:
                     changed = [

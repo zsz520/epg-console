@@ -1,0 +1,285 @@
+/* Shared type scale: 11 / 12 / 13 / 14 / 16 / 18 / 20 / 24 / 28 / 32px. */
+.epg-app {
+  font-size:var(--epg-font-base);
+  line-height:1.65;
+}
+
+.epg-app :is(
+  .hero h1,
+  .hero.compact h1,
+  .section-head h1,
+  .channel-heading h1,
+  .site-masthead h1,
+  .list-hero h1,
+  .public-hero h1
+),
+.epg-admin #content>h1 {
+  font-size:var(--epg-font-title);
+  font-weight:700;
+  line-height:1.3;
+  letter-spacing:-.025em;
+}
+
+.epg-app :is(
+  .panel h2,
+  .side-card h2,
+  .workspace-heading h2,
+  .channel-list-intro h2,
+  .public-downloads h2,
+  .appearance-panel h2,
+  .category-dialog h2,
+  .channel-quick-dialog h2,
+  .copy-address-dialog h2,
+  .epg-confirm-dialog h2
+) {
+  font-size:var(--epg-font-lg);
+  font-weight:650;
+  line-height:1.45;
+  letter-spacing:-.01em;
+}
+
+.epg-app :is(.hero p,.panel p,.section-head p,.channel-heading p) {
+  font-size:var(--epg-font-base);
+  line-height:1.75;
+}
+
+.epg-app :is(
+  .hint,
+  .help,
+  .helptext,
+  .quiet,
+  .preview-meta,
+  .setting-field small,
+  .panel .hint
+) {
+  font-size:var(--epg-font-sm);
+}
+
+.epg-app :is(table,.console-table) th {
+  font-size:var(--epg-font-sm);
+}
+
+.epg-app :is(table,.console-table) td {
+  font-size:var(--epg-font-base);
+}
+
+.epg-app :is(
+  button,
+  .button,
+  input[type=submit],
+  input[type=button],
+  select,
+  input[type=text],
+  input[type=search],
+  input[type=email],
+  input[type=password],
+  input[type=url],
+  input[type=number],
+  input[type=date],
+  input[type=time],
+  textarea
+) {
+  font-size:var(--epg-font-base);
+}
+
+.epg-admin #changelist .actions select {
+  font-size:var(--epg-font-base);
+}
+
+.epg-app :is(.badge,.worker-state,.count-badge,.category-badge,.step-label) {
+  font-size:var(--epg-font-xs)!important;
+}
+
+.epg-admin .brand,
+.epg-admin #header .brand>span:last-child,
+.epg-public .public-brand {
+  font-size:var(--epg-font-brand);
+  font-weight:650;
+}
+
+.epg-admin .brand small,
+.epg-public .public-brand small {
+  font-size:var(--epg-font-xs);
+}
+
+.epg-admin .epg-navigation nav a {
+  font-size:var(--epg-font-base);
+}
+
+.epg-admin .epg-navigation h2 {
+  font-size:var(--epg-font-xs);
+}
+
+.epg-app :is(.category-nav,.public-category-grid)>a,
+.epg-public .site-header nav a,
+.epg-public .sibling-list>a,
+.epg-public .main-panel td :is(.channel-name,a) {
+  font-size:var(--epg-font-base);
+}
+
+.epg-app :is(.category-nav,.public-category-grid)>a span,
+.epg-public .public-summary span,
+.epg-public .timeline-time small,
+.epg-public .timeline-flags,
+.epg-public .programme-info,
+.epg-app .health-summary-label small,
+.epg-app .preview-list small {
+  font-size:var(--epg-font-xs);
+}
+
+.epg-app .stat strong,
+.epg-public .public-summary strong {
+  font-size:var(--epg-font-stat);
+  font-weight:650;
+  line-height:1.2;
+  letter-spacing:-.035em;
+}
+
+.epg-app .preview-coverage-head strong,
+.epg-app .monitor-summary strong {
+  font-size:var(--epg-font-title);
+  line-height:1.2;
+}
+
+.epg-app .workspace-metrics strong {
+  font-size:var(--epg-font-brand);
+  line-height:1.35;
+}
+
+.epg-app .schedule-summary .workspace-metrics strong {
+  font-size:var(--epg-font-md);
+}
+
+.epg-app .preview-list li>a,
+.epg-app .preview-list li>span:first-child,
+.epg-app .health-summary-label strong,
+.epg-app .source-slots {
+  font-size:var(--epg-font-base);
+}
+
+.epg-app .preview-metrics strong {
+  font-size:var(--epg-font-lg);
+}
+
+.epg-app .preview-metrics span,
+.epg-app .preview-coverage-head span,
+.epg-app .work-action label,
+.epg-app .work-secondary>span,
+.epg-app .endpoint>span {
+  font-size:var(--epg-font-xs);
+}
+
+.epg-public .main-panel td code,
+.epg-public .subscription-link code,
+.epg-public .section-head p,
+.epg-public .table-scroll-hint {
+  font-size:var(--epg-font-sm);
+}
+
+.epg-public .timeline-time>strong {
+  font-size:var(--epg-font-lg);
+}
+
+.epg-public .timeline-programme {
+  font-size:var(--epg-font-md);
+}
+
+.epg-public .timeline-programme p,
+.epg-public .side-card p {
+  font-size:var(--epg-font-sm);
+}
+
+.epg-public .channel-date-tabs>a {
+  font-size:var(--epg-font-sm);
+}
+
+.epg-public .sibling-heading h2 {
+  font-size:var(--epg-font-lg);
+}
+
+.epg-app :is(
+  .stat strong,
+  .workspace-metrics strong,
+  .preview-metrics strong,
+  .preview-coverage-head strong,
+  .public-summary strong,
+  .monitor-summary strong,
+  .management-pagination
+) {
+  font-variant-numeric:tabular-nums;
+}
+
+@media(max-width:600px) {
+  .epg-app :is(
+    .hero h1,
+    .hero.compact h1,
+    .section-head h1,
+    .channel-heading h1,
+    .site-masthead h1,
+    .list-hero h1,
+    .public-hero h1
+  ),
+  .epg-admin #content>h1 {
+    font-size:var(--epg-font-title-sm);
+  }
+
+  .epg-app .stat strong,
+  .epg-public .public-summary strong {
+    font-size:var(--epg-font-stat-sm);
+  }
+
+  .epg-app .preview-coverage-head strong,
+  .epg-app .monitor-summary strong {
+    font-size:var(--epg-font-title-sm);
+  }
+
+  .epg-app .workspace-metrics strong {
+    font-size:var(--epg-font-lg);
+  }
+
+  .epg-app .epg-appearance>summary {
+    width:40px;
+    padding:0;
+    gap:0;
+    overflow:hidden;
+    font-size:0!important;
+    white-space:nowrap;
+  }
+
+  .epg-app .schedule-summary .workspace-metrics strong {
+    font-size:var(--epg-font-base);
+  }
+
+  .epg-admin .brand,
+  .epg-admin #header .brand>span:last-child,
+  .epg-public .public-brand {
+    font-size:var(--epg-font-brand-sm);
+  }
+
+  .epg-app :is(.category-nav,.public-category-grid)>a {
+    font-size:var(--epg-font-sm);
+  }
+
+  .epg-app :is(
+    input[type=text],
+    input[type=search],
+    input[type=email],
+    input[type=password],
+    input[type=url],
+    input[type=number],
+    input[type=date],
+    input[type=time],
+    select,
+    textarea
+  ) {
+    font-size:var(--epg-font-control-mobile);
+  }
+
+  .epg-admin #changelist .actions select {
+    font-size:var(--epg-font-control-mobile);
+  }
+
+  .epg-admin #toolbar #searchbar {
+    font-size:var(--epg-font-control-mobile);
+  }
+}

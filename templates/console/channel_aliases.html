@@ -2,7 +2,7 @@
 <section class="hero compact">
   <div>
     <h1>别名管理</h1>
-    <p>汇总全部频道的“本频道正则”（Channel.patten）。可按分组、正则配置状态和启用状态组合筛选；DIYP 查询未命中精确频道名且启用正则匹配时，会按频道顺序尝试这些规则。</p>
+    <p>统一维护频道本频道正则，支持按分组和配置状态筛选。</p>
   </div>
   {% if perms.web.view_inspectionreport and perms.web.view_channel and perms.web.view_epg %}
   <a class="button secondary" href="{% url 'admin:channel-inspection' %}">频道体检</a>
@@ -15,10 +15,10 @@
   <div class="workspace-heading">
     <div>
       <h2>全部频道 <span class="count-badge">{{ total }}</span></h2>
-      <p class="hint">仅同时勾选“是否需获取”和“是否有节目表”的频道参与 DIYP 正则匹配；忽略大小写，空值不参与。正则最多 100 字，直接填写表达式，不加 <code>/</code> 分隔符。</p>
+      <p class="hint">仅启用且需要节目表的频道参与匹配；直接填写正则表达式，不加 <code>/</code> 分隔符。</p>
     </div>
   </div>
-  <div class="workspace-metrics">
+  <div class="workspace-metrics workspace-metrics-4">
     <div><span>全部频道</span><strong>{{ total }}</strong></div>
     <div><span>已配置正则</span><strong>{{ configured_count }}</strong></div>
     <div><span>参与 DIYP 正则</span><strong>{{ active_count }}</strong></div>
@@ -65,7 +65,6 @@
             {% if can_change %}
             <input type="text" name="pattern_{{ row.channel.pk }}" value="{{ row.pattern }}" maxlength="100" placeholder="例如：^(?:CCTV|央视)1(?:\D|$)" aria-label="{{ row.channel.name }}本频道正则"{% if row.error %} aria-invalid="true"{% endif %}>
             {% if row.error %}<small class="alias-error">{{ row.error }}</small>{% endif %}
-            <small class="hint">直接填写正则，不加 / 分隔符；留空表示不参与匹配。</small>
             {% else %}
             <code>{{ row.pattern|default:'未设置' }}</code>
             {% if row.error %}<small class="alias-error">{{ row.error }}</small>{% endif %}
@@ -79,7 +78,7 @@
     </table></div>
     {% if can_change %}
     <div class="alias-save-bar">
-      <span class="hint">仅保存当前页修改；任意一条正则语法错误时不会写入任何修改。修改会记录到“修改记录与撤销”。</span>
+      <span class="hint">仅保存当前页；任意规则有误时不写入。修改会记录到修改记录。</span>
       <button type="submit" class="primary" data-alias-save>保存当前页修改</button>
     </div>
     {% endif %}

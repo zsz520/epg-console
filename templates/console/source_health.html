@@ -1,7 +1,7 @@
 {% extends 'admin/base_site.html' %}{% load static %}
 {% block extrahead %}{{ block.super }}<link rel="stylesheet" href="{% static 'console/monitoring.css' %}">{% endblock %}
 {% block content_title %}{% endblock %}{% block content %}
-<section class="hero compact"><div><h1>来源健康状态</h1><p>共 {{ source_count }} 个来源条目（含 XMLTV 文件和历史记录）；汇总实际抓取、目录更新及节目预览结果。</p></div>{% if perms.web.view_task %}<a class="button secondary" href="{% url 'admin:operations' %}">任务中心</a>{% endif %}</section>
+<section class="hero compact"><div><h1>来源健康</h1><p>汇总来源抓取、目录更新与节目预览。</p></div>{% if perms.web.view_task %}<a class="button secondary" href="{% url 'admin:operations' %}">任务中心</a>{% endif %}</section>
 {% if errors %}<section class="panel"><h2>来源加载问题</h2>{% for error in errors %}<p class="errornote">{{ error }}</p>{% endfor %}</section>{% endif %}
 {% if sparse_rows %}
 <section class="panel workspace-panel anomaly-panel">
@@ -37,7 +37,7 @@
   <div class="workspace-heading">
     <div>
       <h2>失效来源目录 <small>{{ cleanup.summary.source_count }} 个来源 · {{ cleanup.summary.catalog_count }} 条记录</small></h2>
-      <p class="hint">来源文件删除或更改 <code>SOURCE_ID</code> 后，旧来源已不在当前注册表，但频道来源整理表仍保留旧目录。清理只删除这些未加载来源的目录记录，不删除频道或节目。</p>
+      <p class="hint">来源删除或更改 <code>SOURCE_ID</code> 后，旧来源目录仍会保留。清理只删除这些目录记录，不删除频道或节目。</p>
     </div>
     {% if not cleanup_token %}
     <form method="post">{% csrf_token %}<input type="hidden" name="action" value="preview-cleanup"><button type="submit" class="secondary">预览清理</button></form>

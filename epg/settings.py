@@ -2,6 +2,15 @@ import os
 from pathlib import Path
 from .database_config import build_database
 from .redis_config import build_settings as build_redis_settings
+
+
+def _env_flag(name, default=False):
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().lower() in ('1', 'true', 'yes', 'on')
+
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.getenv('EPG_DATA_DIR', '/data'))
 os.environ.setdefault('EPG_DOWNLOAD_DIR', str(DATA_DIR / 'download'))
@@ -34,6 +43,20 @@ STATICFILES_DIRS = [BASE_DIR / 'static']
 STORAGES = {'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'}, 'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage'}}
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = 'strict-origin-when-cross-origin'
+SECURE_CROSS_ORIGIN_OPENER_POLICY = 'same-origin'
+X_FRAME_OPTIONS = 'DENY'
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = 'Lax'
+CSRF_COOKIE_SAMESITE = 'Lax'
+SECURE_SSL_REDIRECT = _env_flag('EPG_HTTPS_ONLY')
+SESSION_COOKIE_SECURE = _env_flag('EPG_SECURE_COOKIES', SECURE_SSL_REDIRECT)
+CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
+SECURE_HSTS_SECONDS = max(0, int(os.getenv('EPG_HSTS_SECONDS', '0') or 0))
+SECURE_HSTS_INCLUDE_SUBDOMAINS = _env_flag('EPG_HSTS_INCLUDE_SUBDOMAINS')
+SECURE_HSTS_PRELOAD = _env_flag('EPG_HSTS_PRELOAD')
+if _env_flag('EPG_TRUST_PROXY_SSL'):
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 
 # 500 editable rows, up to 10 selected categories each, and admin management fields.

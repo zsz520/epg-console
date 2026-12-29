@@ -56,7 +56,7 @@ def access_logs(site, request):
         total=Count('pk'), errors=Count('pk',filter=Q(status__gte=400)),
         server_errors=Count('pk',filter=Q(status__gte=500)), average=Avg('duration_ms'))
     response = TemplateResponse(request,'console/access_logs.html',{
-        **site.each_context(request), 'title':'网页访问日志', 'form':form,
+        **site.each_context(request), 'title':'访问日志', 'form':form,
         'page':paginate(request, records),
         'today':today, 'enabled':options()['access_log_enabled'],
     })
@@ -145,9 +145,9 @@ def source_health(site, request):
                          'category':CATEGORIES.get(metric.category,'待排查') if metric else '',
                          'stale':metric is not None and metric.checked_at<stale})
     response = TemplateResponse(request,'console/source_health.html',{
-        **site.each_context(request),'title':'来源健康状态','rows':rows,
+        **site.each_context(request),'title':'来源健康','rows':rows,
         'query':query,'selected_status':status,'selected_category':category,
-        'categories':CATEGORIES.items(),'errors':errors,'source_count':len(names),
+        'categories':CATEGORIES.items(),'errors':errors,
         'cleanup':cleanup,'cleanup_items':preview_items or cleanup['items'],
         'cleanup_token':cleanup_token,'cleanup_errors':cleanup['errors'],
         'can_cleanup_catalog':request.user.has_perm('web.delete_channel_list'),

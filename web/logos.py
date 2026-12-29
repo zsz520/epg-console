@@ -10,7 +10,7 @@ import time
 from urllib.parse import (
     parse_qsl, quote, unquote, urlencode, urljoin, urlsplit, urlunsplit,
 )
-import xml.etree.ElementTree as ET
+from defusedxml import ElementTree as ET
 
 import requests
 from django.conf import settings
@@ -174,11 +174,13 @@ def store(url, base, channel_name='', channel_pk=None):
     validate_url(url)
     deadline = time.monotonic() + 20
     from crawl.proxy_transport import without_source_proxy
+    from .url_policy import validate_fetch_url
     try:
         with without_source_proxy(), requests.Session() as session:
             session.trust_env = False
             for _ in range(6):
                 validate_url(url)
+                validate_fetch_url(url)
                 with session.get(url, stream=True, timeout=(4, 5), allow_redirects=False,
                                  headers={'User-Agent':'EPG-Console/Logo','Accept':'image/*'}) as response:
                     if response.status_code in (301,302,303,307,308):

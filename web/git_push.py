@@ -164,7 +164,7 @@ def config_summary(opts):
 
 def git_blob_sha(data):
     header = f'blob {len(data)}\0'.encode('ascii')
-    return hashlib.sha1(header + data).hexdigest()
+    return hashlib.sha1(header + data, usedforsecurity=False).hexdigest()
 
 
 def selected_files(opts, root=None):

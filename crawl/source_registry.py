@@ -167,7 +167,8 @@ def load(source):
             sys.modules[name]=module
             try:
                 # Read current source rather than a same-second stale .pyc.
-                exec(compile(source.path.read_bytes(),str(source.path),'exec'),module.__dict__)
+                # Executing registered source plugins is the feature; only trusted operator files are loaded.
+                exec(compile(source.path.read_bytes(),str(source.path),'exec'),module.__dict__)  # nosec B102
                 _versions[name]=version
             except BaseException:
                 sys.modules.pop(name,None);raise

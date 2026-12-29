@@ -172,6 +172,8 @@ def deliver(event, opts=None, now=None):
     try:
         target=opts['notification_webhook_url']
         if not target:raise ValueError
+        from .url_policy import validate_fetch_url
+        validate_fetch_url(target)
         with requests.post(target,json={'event_id':event.unique_key,'event':event.phase,
                             'key':event.state.key,'message':event.message,'site':opts['site_name'],
                             'created_at':event.created_at.isoformat()},timeout=(2,4),allow_redirects=False,stream=True) as response:

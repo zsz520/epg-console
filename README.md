@@ -61,7 +61,7 @@ docker run -d \
   zsz520/epg-console:latest
 ```
 
-默认账号为 `admin` / `admin`，登录后台后请立即修改密码。镜像支持 Linux `amd64` 和 `arm64`，`latest` 为当前主分支最新构建，也可改用 [Release](https://github.com/zsz520/epg-console/releases/latest) 中给出的具体版本标签。
+默认账号为 `admin`。首次启动未设置 `DJANGO_SUPERUSER_PASSWORD` 时会生成随机密码并写入 `data/admin-password.txt`，登录后台后请立即修改。镜像支持 Linux `amd64` 和 `arm64`，`latest` 为当前主分支最新构建，也可改用 [Release](https://github.com/zsz520/epg-console/releases/latest) 中给出的具体版本标签。
 
 镜像同时发布到 Docker Hub 和 GitHub Container Registry：`zsz520/epg-console:latest`、`ghcr.io/zsz520/epg-console:latest`。GHCR 首次创建后若为私有包，请在仓库的 Packages 设置中改为 Public。
 
@@ -69,6 +69,11 @@ docker run -d \
 > Compose 使用仓库中的 [compose.yaml](./compose.yaml)，PostgreSQL 数据保存在 `./data/postgres`，Redis 数据保存在 `./data/redis`，与来源文件、台标、XMLTV 快照和导出文件一起放在 `./data` 目录中。直接运行镜像且未设置数据库或 Redis 连接环境变量时，继续使用 SQLite、数据库会话和数据库限流。
 >
 > Docker 镜像内置 nginx.org 官方 Nginx：对外只监听 `8000`，同时接受 IPv4 和 IPv6 连接，`/logo/` 和 `/static/` 由 Nginx 直接返回。Compose 保留 IPv6 网络配置，实际外网访问还需宿主机与路由器允许 IPv6。Compose 默认按 PostgreSQL 配置为 4 个 worker、每个 4 线程；单独运行镜像时默认 2 × 4。两者都可通过 `EPG_WEB_WORKERS`、`EPG_WEB_THREADS` 调整。
+
+> [!IMPORTANT]
+> 面向公网时建议通过 HTTPS 反向代理访问，并启用 `EPG_SECURE_COOKIES=1`。只有上游代理会可信地覆盖 `X-Forwarded-Proto` 时，才启用 `EPG_TRUST_PROXY_SSL=1` 与 `EPG_HTTPS_ONLY=1`；需要 HSTS 时再设置 `EPG_HSTS_SECONDS`。
+>
+> 远程 XMLTV、台标、Webhook 和代码更新默认拒绝本机、内网、链路本地地址及云元数据地址。确需访问局域网服务时，用 `EPG_ALLOW_PRIVATE_FETCH_HOSTS` 显式填写主机名、IP 或 CIDR；后台登录每 IP 每分钟最多 10 次尝试。
 
 ## 访问入口
 
@@ -115,6 +120,8 @@ Redis 可通过 `EPG_REDIS_URL`（或兼容变量 `REDIS_URL`）连接，也支�
 
 脚本来源的基础结构和返回值见 [新增来源模板说明](./新增来源模板说明.md)。XMLTV 来源可在后台直接维护地址、优先级、加速地址、User-Agent 和独立更新时间。
 
+电视猫节目简介默认关闭，可在设置中心“抓取与历史”按需开启；开启后会按详情页缓存并限制补查数量。
+
 任务中心负责提交和查看后台任务，并按抓取、导出、维护、台标和通知通道并行执行；抓取类任务保持串行，恢复备份和清空节目仍独占执行。设置中心统一管理抓取计划、并发、通知、Git 推送、访问限制和站点外观。
 
 ## AI 管理接口
@@ -137,7 +144,7 @@ docker compose pull
 docker compose up -d --remove-orphans
 ```
 
-后台“维护中心”从 r172 起提供“程序代码升级”：直接下载 GitHub 主分支代码并重启容器，日常代码更新不需要重新构建或拉取镜像。升级前会校验源码、备份程序文件、收集静态资源，并在有数据库迁移时先备份数据库；如果更新修改了 `Dockerfile` 或依赖清单，会拒绝纯代码升级，请改用 Docker 镜像升级。首次使用该功能需要先更新到包含升级入口的镜像。GitHub 加速前缀可在设置中心配置，自动镜像构建仍会继续发布到 Docker Hub 和 GHCR。
+后台“维护中心”从 r172 起提供“程序代码升级”：直接下载 GitHub 主分支代码并重启容器，日常代码更新不需要重新构建或拉取镜像。升级前会校验源码、备份程序文件、收集静态资源，并在有数据库迁移时先备份数据库；如果更新修改了 `Dockerfile` 或依赖清单，会拒绝纯代码升级，请改用 Docker 镜像升级。首次使用该功能需要先更新到包含升级入口的镜像。GitHub 加速地址只接受 HTTPS，默认仅直连官方 GitHub；使用 `ghfast.top` 等可信加速主机时，先通过 `EPG_CODE_UPDATE_ACCELERATOR_HOSTS` 加入允许列表。自动镜像构建仍会继续发布到 Docker Hub 和 GHCR。
 
 从旧版命名卷 `postgres-data` 升级时，首次启动新版前先把旧卷复制到 `./data/postgres`，否则 Compose 会在新目录初始化空库。用 `docker volume ls` 查看实际卷名（通常为 `<项目名>_postgres-data`），停止服务后执行：
 

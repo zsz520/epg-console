@@ -228,7 +228,9 @@ def _rolling_state_key(source_id):
     key = f'rolling:{source_id}'
     if len(key) <= 20:
         return key
-    return 'roll:' + hashlib.sha1(source_id.encode('utf-8')).hexdigest()[:15]
+    return 'roll:' + hashlib.sha1(
+        source_id.encode('utf-8'), usedforsecurity=False,
+    ).hexdigest()[:15]
 
 
 def _tick_rolling(now, config):

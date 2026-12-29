@@ -80,7 +80,6 @@ class ChannelAdmin(PaginationAdminMixin, admin.ModelAdmin):
         extra_context = {
             **(extra_context or {}),
             'title': '频道列表',
-            'subtitle': '集中维护频道名称、来源、分组和节目状态。',
         }
         response = super().changelist_view(request, extra_context)
         if hasattr(response, 'context_data') and 'cl' in response.context_data:

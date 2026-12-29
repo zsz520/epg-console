@@ -158,7 +158,9 @@ def channel_logos_chuanliu():
     params={'open_token':'','card_count_limit':'1000','device_version':'scni_apk'}
     app_key='9bbOVW7r8VqvCfk7'
     signature=''.join(key+'='+value+'|' for key,value in sorted(params.items()))+app_key
-    params['sign']=hashlib.md5(signature.encode()).hexdigest()
+    params['sign']=hashlib.md5(
+        signature.encode(), usedforsecurity=False,
+    ).hexdigest()
     try:
         response=requests.post('https://scn-integration-public.ptqy.gitv.tv/public/api/config/live_recommend_card',
             data=params,headers={'X-Request-Id':str(uuid.uuid4())},timeout=(5,10))

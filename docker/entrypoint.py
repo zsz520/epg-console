@@ -89,7 +89,7 @@ if role in ('web', 'all'):
             User = get_user_model()
             if not User.objects.filter(is_superuser=True).exists():
                 username = os.getenv('DJANGO_SUPERUSER_USERNAME', 'admin')
-                password = os.getenv('DJANGO_SUPERUSER_PASSWORD') or 'admin'
+                password = os.getenv('DJANGO_SUPERUSER_PASSWORD') or secrets.token_urlsafe(18)
                 # Write before commit so a failed disk write cannot leave an inaccessible account.
                 password_file = data / 'admin-password.txt'
                 password_file.write_text(password, encoding='utf-8')

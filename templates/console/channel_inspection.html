@@ -5,7 +5,7 @@
 <section class="hero compact">
   <div><h1>频道体检</h1><p>检查本地频道配置、台标和节目时段。体检期间不会访问来源或修改频道。</p></div>
   {% if perms.web.view_catalogchange and perms.web.view_channel_list %}
-    <a class="button secondary" href="{% url 'admin:catalog-changes' %}">来源目录变更 {% include 'partials/icon.html' with name='chevron-right' %}</a>
+    <a class="button secondary" href="{% url 'admin:catalog-changes' %}">目录变更 {% include 'partials/icon.html' with name='chevron-right' %}</a>
   {% endif %}
 </section>
 <section class="panel workspace-panel">

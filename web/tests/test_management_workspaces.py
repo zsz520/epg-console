@@ -467,6 +467,12 @@ class CatalogChangeTests(TestCase):
 
 class NotificationTests(TestCase):
     def setUp(self):
+        self.fetch_policy = patch(
+            'web.url_policy.validate_fetch_url',
+            side_effect=lambda url, **kwargs: url,
+        )
+        self.fetch_policy.start()
+        self.addCleanup(self.fetch_policy.stop)
         self.config=get_config()
         self.config.options={'notification_enabled':True,'notification_webhook_url':'https://example.invalid/hook?token=secret123',
                              'notification_missing_count':0,'notification_missing_percent':0}

@@ -2,7 +2,7 @@
 .epg-app .epg-theme-controls { display:inline-flex; align-items:center; gap:4px; margin-left:10px; vertical-align:middle; flex-shrink:0; }
 .epg-app button.epg-theme-button,.epg-app button.epg-theme-auto { display:inline-flex; align-items:center; justify-content:center; padding:0; min-height:34px; height:34px; border:1px solid var(--epg-border); border-radius:8px; background:var(--epg-surface); color:var(--epg-muted); }
 .epg-app button.epg-theme-button { width:36px; }
-.epg-app button.epg-theme-auto { width:38px; font-size:11px; font-weight:500; }
+.epg-app button.epg-theme-auto { width:38px; font-size:var(--epg-font-xs); font-weight:500; }
 .epg-app button.epg-theme-auto[aria-pressed="true"] { background:var(--epg-blue-soft); color:var(--link-fg); border-color:var(--epg-border); }
 .epg-app button.epg-theme-button:hover,.epg-app button.epg-theme-auto:hover { color:var(--link-fg); border-color:var(--link-fg); }
 .epg-theme-sun { display:none; }
@@ -109,7 +109,7 @@ html[data-theme="dark"] .epg-public .public-brand { color:#f1f5f9; }
 html[data-theme="dark"] .epg-public .brand-icon { background:var(--epg-blue-soft); }
 html[data-theme="dark"] .epg-public .site-header nav>a { background:var(--epg-surface); color:#b6c5d8; border-color:var(--epg-border); }
 html[data-theme="dark"] .epg-public .public-help summary { color:var(--epg-text); }
-html[data-theme="dark"] .epg-public .search-form button { background:var(--epg-blue); border-color:var(--epg-blue); color:#fff; }
+html[data-theme="dark"] .epg-public .search-form button[type=submit] { background:var(--epg-blue); border-color:var(--epg-blue); color:var(--epg-on-accent); }
 html[data-theme="dark"] .epg-public :is(.date-nav a,.channel-pagination a) { background:var(--epg-surface); border-color:var(--epg-border); }
 html[data-theme="dark"] .epg-public :is(.side-card .endpoint,.category-badge) { background:var(--epg-soft); color:var(--epg-muted); }
 html[data-theme="dark"] .epg-app button.back-to-top,html[data-theme="dark"] .epg-app button.back-to-bottom { background:#2563eb; color:#fff; }

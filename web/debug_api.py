@@ -606,7 +606,7 @@ def index(request):
                 'method': 'GET',
                 'path': '/api/ai/logs/access/',
                 'query': ['q', 'method', 'status', 'date', 'limit', 'offset'],
-                'description': '脱敏后的网页访问日志，不返回原始 IP 和 User-Agent',
+                'description': '脱敏访问日志，不返回原始 IP 和 User-Agent',
             },
             {
                 'method': 'GET',
@@ -690,7 +690,7 @@ def index(request):
             {
                 'method': 'POST',
                 'path': '/api/ai/manage/catalog-changes/',
-                'description': '预览、应用或忽略来源目录变更',
+                'description': '预览、应用或忽略目录变更',
                 'requires_scope': 'allow_write',
             },
             {

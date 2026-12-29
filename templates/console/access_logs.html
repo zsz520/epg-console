@@ -1,7 +1,7 @@
 {% extends 'admin/base_site.html' %}{% load static management_pagination %}
 {% block extrahead %}{{ block.super }}<link rel="stylesheet" href="{% static 'console/monitoring.css' %}">{% endblock %}
 {% block content_title %}{% endblock %}{% block content %}
-<section class="hero compact"><div><h1>网页访问日志</h1><p>记录网页与接口请求的路径、响应状态和耗时。{% if enabled %}当前正在记录。{% else %}当前已关闭记录，历史记录仍可查看。{% endif %}</p></div>{% if perms.web.view_runtimeconfig %}<a class="button secondary" href="{% url 'admin:settings-center' %}">日志设置</a>{% endif %}</section>
+<section class="hero compact"><div><h1>访问日志</h1><p>{% if enabled %}正在记录网页和接口请求。{% else %}记录已关闭，历史记录仍可查看。{% endif %}</p></div>{% if perms.web.view_runtimeconfig %}<a class="button secondary" href="{% url 'admin:settings-center' %}">日志设置</a>{% endif %}</section>
 <div class="monitor-summary"><div><span>今日请求</span><strong>{{ today.total }}</strong></div><div><span>今日 4xx / 5xx</span><strong>{{ today.errors }}</strong></div><div><span>今日 5xx</span><strong>{{ today.server_errors }}</strong></div><div><span>平均响应</span><strong>{{ today.average|default:0|floatformat:0 }} ms</strong></div></div>
 <section class="panel">
 <form method="get" class="monitor-filter">{% for field in form %}<div>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endfor %}<button type="submit" class="primary">筛选</button><a href="{% url 'admin:access-logs' %}">清除筛选</a></form>

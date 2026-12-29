@@ -11,8 +11,8 @@
 <section class="panel" id="logo-mappings" data-logo-placeholder="{{ placeholder_logo }}">
   <div class="workspace-heading">
     <div>
-      <h2>频道台标与本地文件</h2>
-      <p class="hint">频道、频道名映射、默认台标和本地台标文件统一在这里管理。可按分组、条目类型（含“仅单独映射”）和使用状态筛选，每页条数可统一选择 25/50/100/200/500 条。频道名映射优先于频道台标；本地文件按频道、映射、默认台标、来源目录和已生成 XML 核对引用。最近 10 分钟创建的文件暂不清理；批量下载最多 200 张、50 MiB。</p>
+      <h2>台标与本地文件</h2>
+      <p class="hint">频道、映射和本地台标统一管理；映射优先于频道台标。</p>
     </div>
   </div>
 
@@ -41,7 +41,7 @@
       <a class="logo-mapping-preview{% if not default_logo %} is-empty{% endif %}" href="{% if default_logo %}{{ default_logo }}{% else %}#{% endif %}" target="_blank" rel="noopener">
         <img loading="lazy" src="{% if default_logo %}{{ default_logo }}{% else %}{{ placeholder_logo }}{% endif %}" data-logo-fallback="{{ placeholder_logo }}" alt="默认台标">
       </a>
-      <span class="logo-row-name"><span class="badge">默认台标</span><strong>DIYP 默认台标</strong><small>所有台标匹配都未命中时使用；留空表示不返回默认台标。当前开关：{% if default_logo_enabled %}<span class="badge success">已开启</span>{% else %}<span class="badge">已关闭</span>{% endif %}{% if perms.web.view_runtimeconfig %} <a href="{% url 'admin:settings-center' %}">前往设置中心</a>{% endif %}</small>{% if default_file %}<small>本地文件：{{ default_file.size|filesizeformat }} · {{ default_file.updated|date:'Y-m-d H:i' }}{% if default_file.recent %} · 最近创建，暂保留{% endif %}</small>{% endif %}</span>
+      <span class="logo-row-name"><span class="badge">默认台标</span><strong>DIYP 默认台标</strong><small>所有匹配未命中时使用；留空则不返回默认台标。{% if perms.web.view_runtimeconfig %}<a href="{% url 'admin:settings-center' %}">前往设置中心</a>{% endif %}</small>{% if default_file %}<small>本地文件：{{ default_file.size|filesizeformat }} · {{ default_file.updated|date:'Y-m-d H:i' }}{% if default_file.recent %} · 最近创建，暂保留{% endif %}</small>{% endif %}</span>
       {% if perms.web.change_channel %}
       <label class="logo-url-field">台标地址<input class="logo-url-input" type="text" name="logo_url" value="{{ default_logo }}" maxlength="400" placeholder="/logo/文件名 或 https://..."></label>
       <div class="logo-row-actions">
@@ -60,7 +60,7 @@
   {% if perms.web.change_channel %}
   <div class="logo-add-heading">
     <h3>频道名 → 台标映射</h3>
-    <p class="hint">适合“北京卫视4K”共用“北京卫视”节目单但使用独立台标，或为没有数据库频道的请求单独配置台标。</p>
+    <p class="hint">用于独立台标，或为没有本地频道的请求单独配置台标。</p>
   </div>
   <form method="post" class="logo-mapping-add" data-logo-store-url="{% url 'admin:logo-store' %}">
     {% csrf_token %}<input type="hidden" name="action" value="mapping_add">

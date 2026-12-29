@@ -676,6 +676,8 @@ def update_settings(request, payload):
         '_settings_full': '1',
         '_settings_version': '8',
         '_gap_settings_version': '1',
+        '_code_update_version': '1',
+        '_tvmao_description_version': '1',
         '_diyp_fuzzy_version': '1',
         '_diyp_fallback_version': '1',
         '_xmltv_retention_version': '1',
@@ -1726,10 +1728,10 @@ def catalog_changes(request, payload):
     rows, token = preview_changes(ids, action, None, trusted=True)
     if payload.get('dry_run') is True:
         return {'ok': True, 'dry_run': True, 'planned': rows}
-    _require_confirm(payload, '应用来源目录变更')
+    _require_confirm(payload, '应用目录变更')
     with capture(
         None,
-        f'管理 API 处理来源目录变更：{action}',
+        f'管理 API 处理目录变更：{action}',
         actor=_actor(request),
     ):
         events, channels = apply_changes(token, None, trusted=True)

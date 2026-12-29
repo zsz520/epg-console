@@ -36,21 +36,24 @@ class CodeUpdateUnitTests(TestCase):
         config = get_config()
         config.options = {}
         config.save()
-        form = SettingsForm(
-            {
-                'task_timeout_seconds': 3600,
-                'source_timeout_seconds': 120,
-                '_code_update_version': '1',
-                'code_update_github_accelerators':
-                    'https://ghfast.top/\nhttps://proxy.example/{url}',
-            },
-            instance=config,
-        )
-        self.assertTrue(form.is_valid(), form.errors)
-        self.assertEqual(
-            form.cleaned_data['code_update_github_accelerators'],
-            ['https://ghfast.top/{url}', 'https://proxy.example/{url}'],
-        )
+        with patch.dict(os.environ, {
+            'EPG_CODE_UPDATE_ACCELERATOR_HOSTS': 'ghfast.top,proxy.example',
+        }):
+            form = SettingsForm(
+                {
+                    'task_timeout_seconds': 3600,
+                    'source_timeout_seconds': 120,
+                    '_code_update_version': '1',
+                    'code_update_github_accelerators':
+                        'https://ghfast.top/\nhttps://proxy.example/{url}',
+                },
+                instance=config,
+            )
+            self.assertTrue(form.is_valid(), form.errors)
+            self.assertEqual(
+                form.cleaned_data['code_update_github_accelerators'],
+                ['https://ghfast.top/{url}', 'https://proxy.example/{url}'],
+            )
         bad = SettingsForm(
             {
                 'task_timeout_seconds': 3600,
@@ -80,21 +83,30 @@ class CodeUpdateUnitTests(TestCase):
 
     def test_accelerator_prefixes_and_templates(self):
         url = 'https://github.com/zsz520/epg-console/archive/main.tar.gz'
-        self.assertEqual(
-            code_update.accelerated_urls(url, [
-                'https://ghfast.top/',
-                'https://proxy.example/{url}',
-            ]),
-            [
-                url,
-                'https://ghfast.top/' + url,
-                'https://proxy.example/' + url,
-            ],
-        )
+        with patch.dict(os.environ, {
+            'EPG_CODE_UPDATE_ACCELERATOR_HOSTS': 'ghfast.top,proxy.example',
+        }):
+            self.assertEqual(
+                code_update.accelerated_urls(url, [
+                    'https://ghfast.top/',
+                    'https://proxy.example/{url}',
+                ]),
+                [
+                    url,
+                    'https://ghfast.top/' + url,
+                    'https://proxy.example/' + url,
+                ],
+            )
         with self.assertRaises(code_update.CodeUpdateError):
             code_update.normalize_accelerators(
                 ['https://user:password@proxy.example/']
             )
+
+    def test_accelerator_requires_https_and_allowlisted_host(self):
+        with self.assertRaises(code_update.CodeUpdateError):
+            code_update.normalize_accelerators(['http://ghfast.top/'])
+        with self.assertRaises(code_update.CodeUpdateError):
+            code_update.normalize_accelerators(['https://evil.example/{url}'])
 
     def test_version_comparison(self):
         self.assertEqual(

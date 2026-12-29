@@ -62,6 +62,16 @@ def _apply(source_id):
     proxies=row.proxies.splitlines() if row and row.proxies else []
     values.setdefault(prefix+'_WORKERS',str(workers))
     values.setdefault('SOURCE_WORKERS',str(workers))
+    if source_id=='tvmao':
+        try:
+            from web.options import options
+            fetch_descriptions=bool(options().get('tvmao_fetch_descriptions'))
+        except Exception:
+            fetch_descriptions=False
+        values.setdefault(
+            'TVMAO_FETCH_DESCRIPTIONS',
+            '1' if fetch_descriptions else '0',
+        )
     if proxies:
         joined=','.join(proxies)
         values.update({prefix+'_PROXIES':joined,prefix+'_PROXY':proxies[0],

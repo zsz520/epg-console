@@ -4,7 +4,8 @@ from pathlib import Path
 import re
 
 
-NGINX_RUNTIME = Path('/tmp/epg-nginx')
+# Private mode-0700 directory owned by the container application user.
+NGINX_RUNTIME = Path('/tmp/epg-nginx')  # nosec B108
 NGINX_CONFIG = NGINX_RUNTIME / 'nginx.conf'
 BACKEND_SOCKET = NGINX_RUNTIME / 'gunicorn.sock'
 BACKEND_BIND = f'unix:{BACKEND_SOCKET}'

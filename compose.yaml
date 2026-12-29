@@ -7,7 +7,7 @@ services:
     environment:
       POSTGRES_DB: epg
       POSTGRES_USER: epg
-      POSTGRES_PASSWORD: "${EPG_DB_PASSWORD:-epg-console-change-me}"
+      POSTGRES_PASSWORD: "${EPG_DB_PASSWORD:?Set EPG_DB_PASSWORD before starting Compose}"
     volumes: ["./data/postgres:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U epg -d epg"]
@@ -45,7 +45,7 @@ services:
       EPG_DB_PORT: "5432"
       EPG_DB_NAME: epg
       EPG_DB_USER: epg
-      EPG_DB_PASSWORD: "${EPG_DB_PASSWORD:-epg-console-change-me}"
+      EPG_DB_PASSWORD: "${EPG_DB_PASSWORD:?Set EPG_DB_PASSWORD before starting Compose}"
       EPG_DB_CONN_MAX_AGE: "${EPG_DB_CONN_MAX_AGE:-60}"
       EPG_DB_CONNECT_TIMEOUT: "${EPG_DB_CONNECT_TIMEOUT:-5}"
       EPG_DB_SSLMODE: "${EPG_DB_SSLMODE:-}"

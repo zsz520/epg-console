@@ -18,7 +18,12 @@
                     [left+4, end-4], [right-4, end-4]];
     return points.some(([x, y]) => document.elementsFromPoint(x, y).some(elem => {
       const control = elem.closest('a[href],button,input,select,textarea,summary,label,[role="button"]');
-      const text = elem.closest('td,th,p,li,h1,h2,h3,.badge,.endpoint,.stat');
+      const text = elem.closest(
+        'td,th,p,li,h1,h2,h3,span,strong,small,code,time,.badge,.endpoint,.stat,' +
+        '.preview-list,.preview-coverage-head,.work-action,.health-summary-row,' +
+        '.source-slots,.management-pagination,.timeline-row,.timeline-programme,' +
+        '.timeline-time,.channel-date-tabs,.public-summary,.search-form'
+      );
       return (control && control !== top && control !== bottom)
         || (text && text !== top && text !== bottom);
     }));

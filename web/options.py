@@ -60,6 +60,7 @@ DEFAULTS = {
     'auto_cleanup':False,'cleanup_log_days':14,'cleanup_cache_days':2,
     'daily_first_full_refresh':False,
     'enable_recrawl':True,
+    'tvmao_fetch_descriptions':False,
     'traditional_to_simplified':True,
     'crawl_days':2, 'export_days':2, 'recrawl_days':1, 'refresh_existing':False, 'retries':3, 'retry_delay_seconds':1, 'fallback':True,
     'retain_days':14, 'enable_retention':False, 'title_suffix':'', 'description_suffix':'',

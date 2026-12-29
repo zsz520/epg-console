@@ -411,7 +411,7 @@ class LogoMappingTests(TestCase):
         self.assertNotContains(page, 'LOGO 管理')
         self.assertNotContains(page, 'id="logo-files"')
         self.assertNotContains(page, '<h2>本地台标文件</h2>')
-        self.assertContains(page, '频道台标与本地文件')
+        self.assertContains(page, '台标与本地文件')
         self.assertContains(page, 'channel-a.png')
         self.assertContains(page, 'unused.png')
         self.assertContains(page, 'form="logo-files-form"')

@@ -144,7 +144,7 @@ MODELS = {'channel': Channel, 'runtimeconfig': RuntimeConfig}
 OPERATIONS = {
     'settings/': '保存系统设置',
     'operations/': '更新抓取计划',
-    'catalog-changes/': '处理来源目录变更',
+    'catalog-changes/': '处理目录变更',
     'channels/reorder/': '调整频道顺序',
     'channels/transfer/': '导入频道',
     'channel-aliases/': '批量更新频道别名',

@@ -291,7 +291,13 @@ class XmltvFeed(models.Model):
         from django.core.exceptions import ValidationError
         try:
             parsed = urlsplit(self.url)
-            valid_url = parsed.scheme in ('http', 'https') and bool(parsed.hostname)
+            valid_url = (
+                parsed.scheme in ('http', 'https')
+                and bool(parsed.hostname)
+                and parsed.username is None
+                and parsed.password is None
+                and not parsed.fragment
+            )
             parsed.port
         except ValueError:
             valid_url = False
@@ -308,14 +314,14 @@ class XmltvFeed(models.Model):
                 continue
             try:
                 mirror = urlsplit(value)
-                valid_mirror = mirror.scheme in ('http', 'https') and bool(mirror.hostname) and not mirror.username and not mirror.password and not mirror.fragment
+                valid_mirror = mirror.scheme == 'https' and bool(mirror.hostname) and not mirror.username and not mirror.password and not mirror.fragment
                 mirror.port
                 if any(char.isspace() or ord(char) < 32 for char in value) or len(value) > 4000:
                     valid_mirror = False
             except ValueError:
                 valid_mirror = False
             if not valid_mirror:
-                raise ValidationError({'github_accelerators': f'第 {line_number} 行不是有效的 HTTP(S) 加速地址，且不能包含账号密码或片段。'})
+                raise ValidationError({'github_accelerators': f'第 {line_number} 行必须是 HTTPS 加速地址，且不能包含账号密码或片段。'})
             if mirror.path in ('', '/') and parsed.hostname != 'raw.githubusercontent.com':
                 raise ValidationError({'github_accelerators': f'第 {line_number} 行请填写完整文件加速 URL；只有 raw.githubusercontent.com 原地址支持仅填写加速前缀。'})
             if mirror.path in ('', '/') and not mirror.query:

@@ -132,13 +132,13 @@ def changes(site, request, pk=None):
         item.operation_label = operation_label(item.title)
         item.operator_label = operator_label(item)
         item.can_view = request.user.has_perms({'web.view_' + entry['model'] for entry in item.entries})
-    return TemplateResponse(request,'console/changes.html',{**context(site,request,'修改记录与撤销'),'rows':items,'query':query})
+    return TemplateResponse(request,'console/changes.html',{**context(site,request,'修改记录'),'rows':items,'query':query})
 
 
 def catalog_changes(site, request):
     site.require(request,'web.view_catalogchange','web.view_channel_list','web.view_channel')
     from .catalog_changes import ACTIONS, actions_for, preview, apply, channel_mappings
-    data=context(site,request,'来源目录变更')
+    data=context(site,request,'目录变更')
     if request.method=='POST':
         try:
             if request.POST.get('action')=='confirm':

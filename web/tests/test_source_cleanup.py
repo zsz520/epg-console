@@ -257,7 +257,7 @@ class SourceCleanupViewTests(SourceCleanupBase):
         self.assertEqual(response.status_code, 400)
         message = response.json()['error']
         self.assertIn('来源 retired 当前未加载', message)
-        self.assertIn('来源健康状态', message)
+        self.assertIn('来源健康', message)
 
     @patch('crawl.source_registry.discover', return_value=(ACTIVE, []))
     def test_preview_of_inactive_catalogue_row_is_specific(self, _):

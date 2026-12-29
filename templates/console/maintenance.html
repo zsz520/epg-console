@@ -1,9 +1,9 @@
 {% extends 'admin/base_site.html' %}{% block content_title %}{% endblock %}{% block content %}
-<section class="hero compact"><div><h1>维护中心</h1><p>失败补抓、完整备份恢复和清理。自动执行选项在设置中心配置。</p></div></section>
+<section class="hero compact"><div><h1>维护中心</h1><p>失败补抓、备份恢复和清理；自动计划在设置中心配置。</p></div></section>
 {% if error %}<p class="errornote" role="alert">{{ error }}</p>{% endif %}
 {% if restore_failed and user.is_superuser %}<p class="errornote">上次备份恢复未完成，原数据已保留。请重新校验备份后再恢复。</p>{% endif %}
 {% if user.is_superuser %}
-<section class="panel" id="code-update"><h2>程序代码升级</h2><p>直接下载 GitHub 主分支代码并重启容器，不需要重新构建或拉取镜像。自动构建镜像继续保留。</p>
+<section class="panel" id="code-update"><h2>程序代码升级</h2><p>直接下载 GitHub 主分支代码并重启容器，保留自动镜像构建。</p>
 {% if code_current %}<p>当前版本：<strong>{{ code_current.version }}</strong>{% if code_current.revision %} · 提交 <code>{{ code_current.revision|slice:":12" }}</code>{% endif %}{% if code_current.source == 'code-update' %} · 代码升级{% elif code_current.source == 'image' %} · 镜像{% endif %}</p>{% endif %}
 {% if code_update %}<p>上次检查：{{ code_update.checked_at }} · 最新版本：<strong>{{ code_update.latest.version|default:"未知" }}</strong>{% if code_update.latest.commit %} · 提交 <code>{{ code_update.latest.commit|slice:":12" }}</code>{% endif %}</p>
 {% if code_update.latest.message %}<p class="hint">{{ code_update.latest.message }}</p>{% endif %}
@@ -16,15 +16,15 @@
 {% endif %}
 <form method="post">{% csrf_token %}<button type="submit" name="action" value="code-check" class="secondary">检查 GitHub 更新</button></form>
 {% if code_current and not code_current.restart_supported %}<p class="hint">当前不是 Docker 容器环境；更新代码后需要手动重启服务。</p>{% endif %}
-<p class="hint">更新前会自动备份当前程序文件；若本次提交修改了 requirements、Dockerfile 等镜像内容，将拒绝纯代码升级。GitHub 加速前缀可在设置中心配置。</p></section>
+<p class="hint">升级前自动备份程序文件；涉及依赖或 Dockerfile 时需使用镜像升级。</p></section>
 {% endif %}
-<section class="panel"><h2>失败项补抓 <small>{{ failure_count }} 项可补抓</small></h2><p>按频道和日期记录；只补今天及抓取范围内的失败项，保留原来源顺序。过去日期 {{ expired_count }} 项不再自动补抓。</p>
+<section class="panel"><h2>失败项补抓 <small>{{ failure_count }} 项可补抓</small></h2><p>只补今天及抓取范围内的失败项；过去日期 {{ expired_count }} 项不再补抓。</p>
 <form method="post">{% csrf_token %}<input type="hidden" name="action" value="retry"><div class="maintenance-table"><table><thead><tr><th>选择</th><th>频道</th><th>日期</th><th>失败轮数</th><th>自动补抓轮数</th><th>最近原因</th></tr></thead><tbody>{% for failure in failures %}<tr><td><input type="checkbox" name="failures" value="{{ failure.pk }}" aria-label="补抓 {{ failure.channel.name }} {{ failure.program_date|date:'Y-m-d' }}"></td><td>{{ failure.channel.name }}</td><td>{{ failure.program_date|date:'Y-m-d' }}</td><td>{{ failure.attempts }}</td><td>{{ failure.auto_attempts }}</td><td>{{ failure.reason }}</td></tr>{% empty %}<tr><td colspan="6">目前没有可补抓的失败项。</td></tr>{% endfor %}</tbody></table></div>
 {% if perms.web.add_task and perms.web.change_channel %}<div class="maintenance-actions"><button type="submit" class="primary">补抓选中项</button><button type="submit" name="all" value="1" class="secondary">补抓全部可用项</button></div>{% endif %}</form></section>
 {% if user.is_superuser %}
-<section class="panel"><h2>完整备份</h2><p>包含数据库、账号与设置、来源文件、XMLTV 快照和导出文件。备份仅管理员可下载。</p><form method="post">{% csrf_token %}<button class="primary" name="action" value="backup">生成完整备份</button></form><ul>{% for backup in backups %}<li><a href="{% url 'admin:backup-download' backup.name %}">{{ backup.name }}</a> · {{ backup.size|filesizeformat }}</li>{% empty %}<li>尚无完整备份。</li>{% endfor %}</ul></section>
-<section class="panel"><h2>恢复备份</h2><p>先校验并预览，确认后停止服务进行恢复。恢复前自动生成回滚备份。恢复账号也来自备份，完成后需要重新登录。</p><form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="action" value="restore-preview"><input type="file" name="archive" accept=".zip" required><button type="submit" class="secondary">校验并预览备份</button></form>
+<section class="panel"><h2>完整备份</h2><p>包含数据库、账号、设置、来源、XMLTV 快照和导出文件。</p><form method="post">{% csrf_token %}<button class="primary" name="action" value="backup">生成完整备份</button></form><ul>{% for backup in backups %}<li><a href="{% url 'admin:backup-download' backup.name %}">{{ backup.name }}</a> · {{ backup.size|filesizeformat }}</li>{% empty %}<li>尚无完整备份。</li>{% endfor %}</ul></section>
+<section class="panel"><h2>恢复备份</h2><p>先校验预览，确认后自动回滚备份并恢复；账号也来自备份。</p><form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="action" value="restore-preview"><input type="file" name="archive" accept=".zip" required><button type="submit" class="secondary">校验并预览备份</button></form>
 {% if restore_token %}<div class="maintenance-confirm"><p>将恢复 {{ restore_plan.channels }} 个频道、{{ restore_plan.programmes }} 条节目，以及备份中的账号、设置和文件。旧排队任务会取消。</p><form method="post">{% csrf_token %}<input type="hidden" name="action" value="restore-apply"><input type="hidden" name="token" value="{{ restore_token }}"><label><input type="checkbox" name="confirmed" required> 确认替换当前数据并重启服务</label><button type="submit" class="primary">确认恢复</button></form></div>{% endif %}</section>
-<section class="panel"><h2>日志与缓存清理</h2><p>清理旧任务日志和临时结果、过期预览与节目简介缓存，以及超出保留份数的备份；频道、节目和来源保留。</p><form method="post">{% csrf_token %}<button type="submit" name="action" value="cleanup-preview" class="secondary">预览可清理内容</button></form>
+<section class="panel"><h2>日志与缓存清理</h2><p>清理旧任务日志、缓存和超出保留份数的备份；频道、节目与来源保留。</p><form method="post">{% csrf_token %}<button type="submit" name="action" value="cleanup-preview" class="secondary">预览可清理内容</button></form>
 {% if cleanup_token %}<div class="maintenance-confirm"><p>可清理 {{ cleanup_count }} 个文件，共 {{ cleanup_size|filesizeformat }}，以及超过保留天数的抓取日志。变化中的文件会自动跳过。</p><ul>{% for item in cleanup_plan %}<li>{{ item.path }} · {{ item.size|filesizeformat }}</li>{% endfor %}</ul><form method="post">{% csrf_token %}<input type="hidden" name="action" value="cleanup-apply"><input type="hidden" name="token" value="{{ cleanup_token }}"><label><input type="checkbox" name="confirmed" required> 确认清理以上过期内容</label><button type="submit" class="primary">确认清理</button></form></div>{% endif %}</section>
 {% endif %}{% endblock %}

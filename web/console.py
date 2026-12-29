@@ -6,7 +6,7 @@ from django.contrib import messages
 from django.contrib.admin import AdminSite
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Q
-from django.http import JsonResponse, HttpResponseNotAllowed
+from django.http import JsonResponse, HttpResponse, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
@@ -38,6 +38,24 @@ class ConsoleSite(AdminSite):
     site_title = 'EPG 控制台'
     index_title = '总览'
     index_template = 'console/dashboard.html'
+
+    def login(self, request, extra_context=None):
+        if request.method == 'POST':
+            from .network import client_ip
+            from .rate_limit import consume
+            allowed, retry = consume(
+                'admin-login', client_ip(request) or 'unknown', 10,
+            )
+            if not allowed:
+                response = HttpResponse(
+                    '登录尝试过于频繁，请稍后重试。',
+                    status=429,
+                    content_type='text/plain; charset=utf-8',
+                )
+                response['Retry-After'] = str(retry)
+                response['Cache-Control'] = 'no-store'
+                return response
+        return super().login(request, extra_context=extra_context)
 
     def get_app_list(self, request, app_label=None):
         apps = super().get_app_list(request, app_label)
@@ -318,7 +336,7 @@ class ConsoleSite(AdminSite):
         health = []
         sparse_programme_count = 0
         if request.user.has_perm('web.view_sourcehealth'):
-            for metric in SourceHealth.objects.order_by('-checked_at')[:5]:
+            for metric in SourceHealth.objects.order_by('-checked_at')[:3]:
                 health.append({'name': SOURCE_NAMES.get(metric.source_id, metric.source_id), 'metric': metric})
             sparse_limit = max(1, int(options()['notification_sparse_programme_max'] or 1))
             sparse_programme_count = sum(
@@ -731,7 +749,7 @@ class ConsoleSite(AdminSite):
             if source not in SOURCE_NAMES:
                 if source:
                     message = (f'来源 {str(source)[:40]} 当前未加载，无法预览。'
-                               '请更新频道来源 ID；旧目录可在“来源健康状态”页清理。')
+                               '请更新频道来源 ID；旧目录可在“来源健康”页清理。')
                 raise ValueError
         except (ValueError, TypeError, KeyError, ValidationError):
             return JsonResponse({'error': message}, status=400)

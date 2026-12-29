@@ -16,7 +16,8 @@ import time
 from types import MappingProxyType
 import uuid
 import zlib
-import xml.etree.ElementTree as ET
+from defusedxml import ElementTree as ET
+from urllib.parse import urljoin
 import requests
 from django.core.exceptions import ValidationError
 from django.conf import settings
@@ -114,11 +115,22 @@ def download(url, destination, *, accelerators='', validate=None, user_agent='')
                 proxy_attempts = range(len(proxies)) if proxies else (None,)
                 for proxy_index in proxy_attempts:
                     try:
+                        fetch_options = {'require_https': True} if url_index > 0 else {}
                         if proxy_index is None:
-                            _download(candidate, destination, user_agent=user_agent)
+                            _download(
+                                candidate,
+                                destination,
+                                user_agent=user_agent,
+                                **fetch_options,
+                            )
                         else:
                             with only_proxy(proxy_index):
-                                _download(candidate, destination, user_agent=user_agent)
+                                _download(
+                                    candidate,
+                                    destination,
+                                    user_agent=user_agent,
+                                    **fetch_options,
+                                )
                         if validate:
                             validate()
                         return
@@ -136,9 +148,10 @@ def download(url, destination, *, accelerators='', validate=None, user_agent='')
         raise DownloadAttemptsFailed(f'共 {len(errors)} 次尝试均失败（'+'；'.join(shown)+'）')
 
 
-def _download(url, destination, *, user_agent=''):
+def _download(url, destination, *, user_agent='', require_https=False):
     from .runtime_config import get_config
     from .options import options
+    from .url_policy import validate_fetch_url
     config=get_config(); opts=options(config)
     limit=config.options.get('xmltv_download_mib',MAX_DOWNLOAD//1024//1024)*1024*1024
     deadline = time.monotonic() + opts['xmltv_download_seconds']
@@ -148,15 +161,32 @@ def _download(url, destination, *, user_agent=''):
     if any(ord(char) < 32 or ord(char) == 127 for char in user_agent):
         raise ValueError('User-Agent 不能包含换行或控制字符。')
     session.headers['User-Agent'] = user_agent or DEFAULT_USER_AGENT
-    with session, session.get(url, stream=True, timeout=(opts['xmltv_connect_seconds'],opts['xmltv_read_seconds'])) as response:
-        response.raise_for_status()
-        total = 0
-        with open(destination, 'wb') as output:
-            for chunk in response.iter_content(65536):
-                total += len(chunk)
-                if total > limit or time.monotonic() > deadline:
-                    raise ValueError('XMLTV 下载超过大小或时间限制。')
-                output.write(chunk)
+    with session:
+        current = url
+        for _ in range(6):
+            validate_fetch_url(current, https_only=require_https)
+            with session.get(
+                current,
+                stream=True,
+                allow_redirects=False,
+                timeout=(opts['xmltv_connect_seconds'],opts['xmltv_read_seconds']),
+            ) as response:
+                if response.status_code in (301,302,303,307,308):
+                    location = response.headers.get('Location', '').strip()
+                    if not location:
+                        response.raise_for_status()
+                    current = urljoin(current, location)
+                    continue
+                response.raise_for_status()
+                total = 0
+                with open(destination, 'wb') as output:
+                    for chunk in response.iter_content(65536):
+                        total += len(chunk)
+                        if total > limit or time.monotonic() > deadline:
+                            raise ValueError('XMLTV 下载超过大小或时间限制。')
+                        output.write(chunk)
+                return
+        raise ValueError('XMLTV 下载重定向次数过多。')
 
 
 def expand(source, destination):

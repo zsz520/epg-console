@@ -243,6 +243,9 @@ class StateConsistencyTests(TestCase):
         session.get.return_value = response
         with tempfile.TemporaryDirectory() as folder, patch(
             'web.xmltv.requests.Session', return_value=session
+        ), patch(
+            'web.url_policy.validate_fetch_url',
+            side_effect=lambda url, **kwargs: url,
         ):
             destination = Path(folder) / 'feed.xml'
             _download(

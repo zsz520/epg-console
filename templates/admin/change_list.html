@@ -40,6 +40,7 @@
 {% block coltype %}{% endblock %}
 
 {% block content_title %}{% endblock %}
+{% block content_subtitle %}{% endblock %}
 
 {% block content %}
   <div id="content-main" class="admin-list-page">
@@ -98,6 +99,7 @@
       </div>
       {% block filters %}
         {% if cl.has_filters %}
+          {% if cl.result_list or cl.has_active_filters %}
           <nav id="changelist-filter" class="filter-panel" aria-labelledby="changelist-filter-header">
             <div class="filter-panel-head">
               <h2 id="changelist-filter-header">筛选</h2>
@@ -109,6 +111,7 @@
             </div>{% endif %}
             {% for spec in cl.filter_specs %}{% admin_list_filter cl spec %}{% endfor %}
           </nav>
+          {% endif %}
         {% endif %}
       {% endblock %}
     </div>

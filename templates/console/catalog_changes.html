@@ -3,7 +3,7 @@
 {% block content_title %}{% endblock %}
 {% block content %}
 <section class="hero compact">
-  <div><h1>来源目录变更</h1><p>比较最近两次成功更新的目录。只有新旧目录中的同名频道都唯一时，才提示可能更换了 ID。</p></div>
+  <div><h1>目录变更</h1><p>比较最近两次成功更新的来源目录。</p></div>
   {% if perms.web.view_task %}<a class="button secondary" href="{% url 'admin:operations' %}">任务中心 {% include 'partials/icon.html' with name='chevron-right' %}</a>{% endif %}
 </section>
 <section class="panel workspace-panel">

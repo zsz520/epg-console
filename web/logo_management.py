@@ -4,7 +4,7 @@ import gzip
 import tempfile
 import time
 import zipfile
-import xml.etree.ElementTree as ET
+from defusedxml import ElementTree as ET
 from pathlib import Path
 from django.contrib import messages
 from django.core import signing

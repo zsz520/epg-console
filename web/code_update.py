@@ -18,7 +18,7 @@ import sys
 import tarfile
 import tempfile
 import time
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 import requests
 
@@ -30,6 +30,7 @@ MAX_EXTRACTED_BYTES = 160 * 1024 * 1024
 MAX_FILES = 20000
 CACHE_SECONDS = 60
 IMAGE_SENSITIVE = ('Dockerfile', 'requirements.txt', 'docker/requirements.lock')
+DEFAULT_ACCELERATOR_HOSTS = ()
 REQUIRED_FILES = (
     'manage.py',
     'epg/settings.py',
@@ -163,17 +164,32 @@ def normalize_accelerators(values):
         if len(value) > 500:
             raise CodeUpdateError('GitHub 加速地址过长。')
         template = value if '{url}' in value else value.rstrip('/') + '/{url}'
+        if any(ord(char) < 32 or ord(char) == 127 for char in value):
+            raise CodeUpdateError('GitHub 加速地址不能包含控制字符。')
         probe = template.replace('{url}', 'https://github.com/zsz520/epg-console')
         parts = urlsplit(probe)
         if (
-            parts.scheme not in ('http', 'https')
+            parts.scheme != 'https'
             or not parts.hostname
             or parts.username
             or parts.password
             or parts.fragment
         ):
             raise CodeUpdateError(
-                'GitHub 加速前缀必须是公开的 HTTP/HTTPS 前缀，或包含 {url} 的模板，且不能包含账号密码。'
+                'GitHub 加速前缀必须是 HTTPS 前缀，或包含 {url} 的模板，且不能包含账号密码或片段。'
+            )
+        allowed = {
+            item.strip().rstrip('.').casefold()
+            for item in os.getenv(
+                'EPG_CODE_UPDATE_ACCELERATOR_HOSTS',
+                ','.join(DEFAULT_ACCELERATOR_HOSTS),
+            ).split(',')
+            if item.strip()
+        }
+        if parts.hostname.rstrip('.').casefold() not in allowed:
+            raise CodeUpdateError(
+                'GitHub 加速地址主机未列入允许列表；请先配置 '
+                'EPG_CODE_UPDATE_ACCELERATOR_HOSTS。'
             )
         if template not in result:
             result.append(template)
@@ -222,17 +238,19 @@ def _request_text(urls, accelerators, session, *, headers=None, timeout=(5, 20))
     for url in urls:
         for candidate in accelerated_urls(url, accelerators):
             try:
-                response = session.get(
-                    candidate,
+                with _safe_get(
+                    session, candidate, timeout=timeout, stream=False,
                     headers=headers,
-                    timeout=timeout,
-                    allow_redirects=True,
+                ) as response:
+                    if response.status_code == 200:
+                        return response.text
+                    errors.append(f'HTTP {response.status_code}')
+            except (requests.RequestException, ValueError) as exc:
+                errors.append(
+                    _failure_reason(exc)
+                    if isinstance(exc, requests.RequestException)
+                    else str(exc)
                 )
-                if response.status_code == 200:
-                    return response.text
-                errors.append(f'HTTP {response.status_code}')
-            except requests.RequestException as exc:
-                errors.append(_failure_reason(exc))
     shown = _shown_errors(errors)
     raise CodeUpdateError('无法连接 GitHub：' + '；'.join(dict.fromkeys(shown))[:500])
 
@@ -245,11 +263,8 @@ def _download_file(urls, destination, accelerators, session):
         for candidate in accelerated_urls(url, accelerators):
             temporary = destination.with_name(destination.name + '.part')
             try:
-                with session.get(
-                    candidate,
-                    stream=True,
-                    timeout=(5, 60),
-                    allow_redirects=True,
+                with _safe_get(
+                    session, candidate, timeout=(5, 60), stream=True,
                 ) as response:
                     if response.status_code != 200:
                         errors.append(f'HTTP {response.status_code}')
@@ -273,11 +288,37 @@ def _download_file(urls, destination, accelerators, session):
             except CodeUpdateError:
                 temporary.unlink(missing_ok=True)
                 raise
-            except (requests.RequestException, OSError) as exc:
+            except (requests.RequestException, OSError, ValueError) as exc:
                 temporary.unlink(missing_ok=True)
-                errors.append(_failure_reason(exc))
+                errors.append(
+                    _failure_reason(exc)
+                    if isinstance(exc, requests.RequestException)
+                    else str(exc)
+                )
     shown = _shown_errors(errors)
     raise CodeUpdateError('下载 GitHub 源码失败：' + '；'.join(dict.fromkeys(shown))[:500])
+
+
+def _safe_get(session, url, *, stream, timeout, headers=None):
+    from .url_policy import validate_fetch_url
+    current = url
+    for _ in range(6):
+        validate_fetch_url(current, https_only=True)
+        response = session.get(
+            current,
+            headers=headers,
+            stream=stream,
+            timeout=timeout,
+            allow_redirects=False,
+        )
+        if response.status_code not in (301,302,303,307,308):
+            return response
+        location = response.headers.get('Location', '').strip()
+        response.close()
+        if not location:
+            raise CodeUpdateError('GitHub 返回了缺少目标地址的跳转。')
+        current = urljoin(current, location)
+    raise CodeUpdateError('GitHub 请求重定向次数过多。')
 
 
 def latest_commit(accelerators=None):

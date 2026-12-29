@@ -170,6 +170,13 @@ def _detail_description(url):
 
 def _attach_descriptions(epgs, max_pages=40):
     """Attach synopses while bounding requests from one unusually long page."""
+    enabled = os.getenv('TVMAO_FETCH_DESCRIPTIONS', '').strip().lower() in (
+        '1', 'true', 'yes', 'on',
+    )
+    if not enabled:
+        for epg in epgs:
+            epg["desc"] = ""
+        return epgs
     call_cache = {}
     fetched = set()
     for epg in epgs:
