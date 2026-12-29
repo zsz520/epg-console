@@ -687,6 +687,7 @@ def update_settings(request, payload):
         '_public_content_version': '1',
         '_public_source_version': '1',
         '_public_categories_version': '1',
+        '_public_completion_version': '1',
         '_export_description_version': '1',
         '_export_generator_info_version': '1',
         '_auto_disable_failure_version': '1',

@@ -70,8 +70,9 @@
 .timeline-programme summary::-webkit-details-marker{display:none}
 .programme-info{font-size:var(--epg-font-xs);color:var(--epg-blue);white-space:nowrap;border:1px solid currentColor;border-radius:4px;padding:0 4px}
 .timeline-programme p{font-size:var(--epg-font-base);line-height:1.8;color:var(--epg-muted);white-space:normal}
-.timeline-flags{display:flex;gap:8px;margin-top:4px;font-size:var(--epg-font-xs);color:var(--epg-muted)}
+.timeline-flags{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;font-size:var(--epg-font-xs);color:var(--epg-muted)}
 .timeline-flags:empty{display:none}
+.timeline-completion-reason{display:block;margin-top:5px;font-size:var(--epg-font-xs);line-height:1.65;color:var(--epg-muted);overflow-wrap:anywhere}
 .on-air-label{color:var(--epg-blue);font-weight:600}
 .guide-empty{text-align:center;padding:64px 24px;color:var(--epg-muted)}
 .guide-empty>span{font-size:48px}

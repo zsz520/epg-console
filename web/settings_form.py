@@ -146,6 +146,7 @@ SPECS=[
  ('public_sibling_logo_width','同组列表台标宽度（像素）',20,80,'网页与后台'),
  ('public_show_empty_categories','首页显示没有频道的分类','bool',None,'网页与后台'),
  ('public_show_source','向访客显示节目来源','bool',None,'网页与后台'),
+ ('public_show_completion_notes','前台显示节目补全说明','bool',None,'前台文字与公告'),
  ('public_show_notice','显示前台公告栏','bool',None,'前台文字与公告'),
  ('public_notice_title','公告标题','text',100,'前台文字与公告'),
  ('public_notice_text','公告内容','paragraph',4000,'前台文字与公告'),
@@ -372,6 +373,7 @@ class SettingsForm(RuntimeConfigForm):
             self.fields[key].help_text='图片等比缩放、完整显示；保存后前台刷新生效，手机端自动限制尺寸。留空保留当前值。'
         self.fields['public_show_empty_categories'].help_text='仅影响前台分类导航，不隐藏后台分组，也不改变频道顺序。'
         self.fields['public_show_source'].help_text='默认关闭，访客和普通前台账号看不到节目来源；当前已登录后台的有效管理员账号仍可查看。退出登录后按访客设置显示。开启后访客也可查看；不改变 DIYP 或 XML 导出。'
+        self.fields['public_show_completion_notes'].help_text='默认关闭，访客看不到缺失补全、时间补全、跨日衔接及具体原因；当前已登录后台的有效管理员账号仍可查看。开启后访客也可查看；关闭后不影响 DIYP、XMLTV 或后台节目数据。'
         self.fields['category_navigation_order'].help_text='拖动或使用上移／下移按钮排序，保存后前台和后台分组导航共用此顺序。“全部”固定在最前；未列出的新分组按默认顺序追加。恢复默认或清空按行编辑内容可取消自定义。不改变频道行顺序或 XML 导出顺序。'
         self.fields['export_display_name'].help_text='只改变 XML 的 display-name，tvg-id 和播放器匹配 ID 保持不变。'
         self.fields['export_include_logos'].help_text='默认关闭；开启后导出频道配置中的 HTTP/HTTPS 台标地址。'
@@ -447,6 +449,8 @@ class SettingsForm(RuntimeConfigForm):
             preserve_new = preserve_new or (key in ACCESS_OPTIONS and key not in self.data and self.data.get('_access_settings_version') != '1')
             preserve_new = preserve_new or (key in PUBLIC_CONTENT_OPTIONS and self.data.get('_public_content_version') != '1')
             preserve_new = preserve_new or (key == 'public_show_source' and self.data.get('_public_source_version') != '1')
+            preserve_new = preserve_new or (key == 'public_show_completion_notes'
+                                            and self.data.get('_public_completion_version') != '1')
             preserve_new = preserve_new or (key == 'public_visible_categories' and self.data.get('_public_categories_version') != '1')
             preserve_new = preserve_new or (key in ('gap_filler_title','fill_midnight_start','midnight_start_title')
                                             and self.data.get('_gap_settings_version') != '1')

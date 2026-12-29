@@ -14,7 +14,7 @@ from .models import Channel
 
 
 def normalize(result, date):
-    from .programmes import project
+    from .programmes import completion_reasons, project
     from .options import options
     opts=options()
     from .text_processing import display_text
@@ -23,11 +23,24 @@ def normalize(result, date):
     rows=prepare(result.get('epgs') or [],strict=True)
     if not any(row['program_date']==date or (row['starttime']<midnight and row['endtime'] and row['endtime']>midnight) for row in rows):
         return []
-    return [{'title':(display_text(str(row.get('title') or '').strip(),opts)+('' if row.get('gap_filler') else opts['title_suffix']))[:500],
-             'start':row['starttime'].isoformat(),'end':row['endtime'].isoformat() if row['endtime'] else None,
-             'gap_filler':bool(row.get('gap_filler')),
-             'inferred_end':bool(row.get('inferred_end')),'split_fragment':bool(row.get('split_fragment'))}
-            for row in project(result.get('epgs') or [],date=date,strict=True) if str(row.get('title') or '').strip()]
+    output=[]
+    for row in project(result.get('epgs') or [],date=date,strict=True):
+        if not str(row.get('title') or '').strip():
+            continue
+        reasons=completion_reasons(row)
+        output.append({
+            'title':(
+                display_text(str(row.get('title') or '').strip(),opts)
+                + ('' if row.get('gap_filler') else opts['title_suffix'])
+            )[:500],
+            'start':row['starttime'].isoformat(),
+            'end':row['endtime'].isoformat() if row['endtime'] else None,
+            'gap_filler':bool(row.get('gap_filler')),
+            'inferred_end':bool(row.get('inferred_end')),
+            'split_fragment':bool(row.get('split_fragment')),
+            'completion_reason':'；'.join(reasons),
+        })
+    return output
 
 def main():
     params = json.loads(sys.stdin.read(10000))

@@ -20,7 +20,7 @@ DEFAULTS = {
     'public_base_url':'', 'diyp_default_channel':'CCTV1', 'public_page_size':100,
     'diyp_default_logo':'', 'diyp_default_logo_enabled':False,
     'public_show_logos':True, 'public_show_empty_categories':True,
-    'public_show_source':False,
+    'public_show_source':False, 'public_show_completion_notes':False,
     'public_visible_categories':None,
     'public_columns_desktop':['number','logo','name','tvg_name','tvg_id','categories','programmes','latest'],
     'public_columns_mobile':['number','logo','name','tvg_name','tvg_id','categories','programmes','latest'],

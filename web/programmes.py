@@ -26,11 +26,16 @@ def prepare(records, strict=False):
         if strict and not str(row.get('title') or '').strip():
             raise ValueError('节目名称不能为空。')
         row['starttime']=aware(row['starttime'])
-        row['endtime']=aware(row['endtime']) if row.get('endtime') else None
+        if row.get('endtime'):
+            row['endtime']=aware(row['endtime'])
+        else:
+            row['endtime']=None
+            row['end_reason']='missing'
         if row['endtime'] and row['endtime']<=row['starttime']:
             if strict:
                 raise ValueError('节目结束时间必须晚于开始时间。')
             row['endtime']=None
+            row['end_reason']='invalid'
         if row['endtime'] and (row['endtime']-row['starttime']).days>31:
             if strict: raise ValueError('单个节目跨越超过 31 天，时间数据异常。')
             continue
@@ -56,7 +61,9 @@ def prepare(records, strict=False):
             and next_row['starttime']>row['starttime']
             and next_row['program_date']==row['program_date']
         ):
-            row['endtime']=next_row['starttime']; row['inferred_end']=True
+            row['endtime']=next_row['starttime']
+            row['inferred_end']=True
+            row['end_fill_target']='next_start'
     return rows
 
 
@@ -251,7 +258,11 @@ def project(
                 next_start=actual[index+1]['starttime'] if index+1<len(actual) else day_end
                 end=row['endtime']
                 if end is None:
-                    end=next_start; row['inferred_end']=True
+                    end=next_start
+                    row['inferred_end']=True
+                    row['end_fill_target']=(
+                        'day_end' if index+1 >= len(actual) else 'next_start'
+                    )
                 row['endtime']=min(end,next_start,day_end)
                 if end.date()>day: row['split_fragment']=True
                 segments.append(row)
@@ -267,17 +278,21 @@ def project(
                     if midnight_fill and _visible_gap(cursor,start):
                         result.append(_gap(
                             channel_id, day, cursor, start, midnight_title,
+                            reason='midnight',
                         ))
                     start_gap = False
                 elif fill and _visible_gap(cursor,start):
                     result.append(_gap(
                         channel_id, day, cursor, start, gap_title,
+                        reason='gap',
                     ))
                 if end>start:
                     if split: result.append({**segment,'starttime':start,'endtime':end})
                     cursor=end
             if fill and _visible_gap(cursor,day_end):
-                result.append(_gap(channel_id,day,cursor,day_end,gap_title))
+                result.append(_gap(
+                    channel_id, day, cursor, day_end, gap_title, reason='tail',
+                ))
     if not split:
         result.extend(row for row in rows if (date is None or row['program_date']==date) and
                       (date_range is None or date_range[0]<=row['program_date']<=date_range[1]))
@@ -317,6 +332,7 @@ def format_day(records, date, *, channel_id=None, config=None, opts=None):
         gap_title=gap_title,
         midnight_title=midnight_title,
     ):
+        reasons=completion_reasons(row)
         start,end=row['starttime'],row['endtime']
         if row.get('title') == '精彩继续':
             row['gap_filler'] = True
@@ -327,6 +343,8 @@ def format_day(records, date, *, channel_id=None, config=None, opts=None):
             endtime=end.strftime('%H:%M') if end else '23:59',
             title=display_text(row.get('title'),opts)+('' if row.get('gap_filler') else opts['title_suffix']),
             descr=display_text(row.get('descr') or row.get('desc'),opts)+opts['description_suffix'],
+            completion_reasons=reasons,
+            completion_reason='；'.join(reasons),
         )
         result.append(row)
     return result
@@ -338,9 +356,56 @@ def _visible_gap(start,end):
     return end.replace(second=0,microsecond=0)>start.replace(second=0,microsecond=0)
 
 
-def _gap(channel_id,day,start,end,title='精彩继续'):
+def completion_reasons(row):
+    """Human-readable explanations for output-only completion metadata."""
+    notes=[]
+    if row.get('gap_filler'):
+        title=str(row.get('title') or '').strip() or '精彩继续'
+        reason=row.get('fill_reason')
+        if reason=='midnight':
+            notes.append(
+                f'凌晨首档缺失：前一天没有可衔接的跨午夜节目，已用“{title}”补全'
+            )
+        elif reason=='tail':
+            notes.append(
+                f'当天末尾缺失：暂无后续节目，已用“{title}”补全到当天结束'
+            )
+        elif reason=='gap':
+            notes.append(
+                f'普通时段缺失：相邻节目之间暂无可用节目，已用“{title}”补全'
+            )
+        else:
+            notes.append(f'空白时段已用“{title}”补全')
+    if row.get('carry_in'):
+        notes.append('跨午夜衔接：前一天节目延续到当天，从 00:00 开始显示')
+    elif row.get('split_fragment'):
+        notes.append('跨午夜节目：按日期分割，当前显示当天的片段')
+    if (
+        row.get('inferred_end')
+        and not row.get('gap_filler')
+        and not row.get('carry_in')
+    ):
+        target=row.get('end_fill_target')
+        invalid=row.get('end_reason')=='invalid'
+        if target=='day_end':
+            if invalid:
+                notes.append('结束时间不晚于开始时间：已按当天 23:59 修正')
+            else:
+                notes.append('缺少结束时间：已按当天 23:59 补全')
+        elif target=='next_start':
+            if invalid:
+                notes.append('结束时间不晚于开始时间：已按下一条节目开始时间修正')
+            else:
+                notes.append('缺少结束时间：已按下一条节目开始时间推定')
+        elif not row.get('split_fragment'):
+            notes.append('结束时间已自动推定')
+    return notes
+
+
+def _gap(channel_id,day,start,end,title='精彩继续',reason='gap'):
     return {'channel_id':channel_id,'program_date':day,'starttime':start,'endtime':end,
-            'title':title,'descr':'','desc':'','source':'','gap_filler':True}
+            'title':title,'descr':'','desc':'','source':'','gap_filler':True,
+            'fill_reason':reason}
 
 
 def merge_previous_context(previous, current, date):

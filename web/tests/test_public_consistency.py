@@ -1,6 +1,7 @@
 import datetime
 from unittest.mock import patch
 
+from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -401,6 +402,129 @@ class PublicConsistencyTests(TestCase):
         self.assertEqual(opts['gap_filler_title'], '休息')
         self.assertTrue(opts['fill_midnight_start'])
         self.assertEqual(opts['midnight_start_title'], '开场')
+
+    def test_completion_reasons_name_each_completion_type(self):
+        from web.programmes import completion_reasons, project
+
+        def record(hour, end_hour, title):
+            return {
+                'channel_id': self.channel.pk,
+                'starttime': self.start + datetime.timedelta(hours=hour),
+                'endtime': (
+                    self.start + datetime.timedelta(hours=end_hour)
+                    if end_hour is not None else None
+                ),
+                'title': title,
+                'desc': '',
+            }
+
+        rows = project(
+            [record(1, 2, '节目一'), record(3.5, 4, '节目二')],
+            split=True, fill=True, date=self.day,
+            channel_ids=[self.channel.pk],
+        )
+        notes = {
+            row.get('fill_reason'): completion_reasons(row)
+            for row in rows if row.get('gap_filler')
+        }
+        self.assertIn('凌晨首档缺失', notes['midnight'][0])
+        self.assertIn('普通时段缺失', notes['gap'][0])
+        self.assertIn('当天末尾缺失', notes['tail'][0])
+
+        missing = project(
+            [record(10, None, '缺结束时间')],
+            split=True, fill=False, date=self.day,
+            channel_ids=[self.channel.pk],
+        )
+        self.assertTrue(any(
+            '缺少结束时间：已按当天 23:59 补全' in note
+            for note in completion_reasons(missing[-1])
+        ))
+        middle_missing = project(
+            [record(10, None, '缺结束中间'), record(11, 12, '后续节目')],
+            split=True, fill=False, date=self.day,
+            channel_ids=[self.channel.pk],
+        )
+        middle_row = next(
+            row for row in middle_missing if row.get('title') == '缺结束中间'
+        )
+        self.assertTrue(any(
+            '缺少结束时间：已按下一条节目开始时间推定' in note
+            for note in completion_reasons(middle_row)
+        ))
+        crossing = project(
+            [record(-1, 0.5, '跨午夜节目')],
+            split=True, fill=False, date=self.day,
+            channel_ids=[self.channel.pk],
+        )
+        self.assertTrue(any(
+            '跨午夜衔接' in note
+            for note in completion_reasons(crossing[0])
+        ))
+
+    def test_public_completion_notes_toggle(self):
+        Epg.objects.create(
+            channel_id=str(self.channel.pk), program_date=self.day,
+            starttime=self.start + datetime.timedelta(hours=23),
+            endtime=None, title='缺结束时间', descr='', source='cctv',
+        )
+        # Visitors do not see completion explanations by default.
+        response = self.client.get(reverse('public-channel', args=[self.channel.pk]))
+        self.assertNotContains(response, '时间补全')
+        self.assertNotContains(response, '缺少结束时间：已按当天 23:59 补全')
+
+        self.config.options = {
+            **(self.config.options or {}),
+            'public_show_completion_notes': True,
+        }
+        self.config.save()
+        response = self.client.get(reverse('public-channel', args=[self.channel.pk]))
+        self.assertContains(response, '时间补全')
+        self.assertContains(response, '缺少结束时间：已按当天 23:59 补全')
+
+        self.config.options['public_show_completion_notes'] = False
+        self.config.save()
+        response = self.client.get(reverse('public-channel', args=[self.channel.pk]))
+        self.assertNotContains(response, '时间补全')
+        self.assertNotContains(response, '缺少结束时间：已按当天 23:59 补全')
+        self.assertContains(response, '缺结束时间')
+
+        staff = get_user_model().objects.create_user('completion-staff', is_staff=True)
+        self.client.force_login(staff)
+        response = self.client.get(reverse('public-channel', args=[self.channel.pk]))
+        self.assertContains(response, '时间补全')
+        self.assertContains(response, '缺少结束时间：已按当天 23:59 补全')
+        self.client.logout()
+
+        regular = get_user_model().objects.create_user('completion-visitor')
+        self.client.force_login(regular)
+        response = self.client.get(reverse('public-channel', args=[self.channel.pk]))
+        self.assertNotContains(response, '时间补全')
+
+    def test_completion_notes_setting_defaults_and_old_form_preservation(self):
+        from web.options import options
+        from web.settings_form import SettingsForm
+
+        self.assertFalse(options(self.config)['public_show_completion_notes'])
+        self.config.options = {
+            **(self.config.options or {}),
+            'public_show_completion_notes': True,
+        }
+        self.config.save()
+        old = SettingsForm({
+            '_settings_full': '1', '_settings_version': '8',
+            'task_timeout_seconds': 3600, 'source_timeout_seconds': 120,
+        }, instance=self.config)
+        self.assertTrue(old.is_valid(), old.errors)
+        self.assertTrue(old.cleaned_data['public_show_completion_notes'])
+
+        unchecked = SettingsForm({
+            '_settings_full': '1', '_settings_version': '8',
+            '_public_completion_version': '1',
+            'task_timeout_seconds': 3600, 'source_timeout_seconds': 120,
+        }, instance=self.config)
+        self.assertTrue(unchecked.is_valid(), unchecked.errors)
+        self.assertFalse(unchecked.cleaned_data['public_show_completion_notes'])
 
     def test_single_programme_day_is_flagged_as_sparse_anomaly(self):
         self.programme(0, 90, '仅一条兜底节目')

@@ -16,6 +16,13 @@ def source_visible(request):
     return is_administrator(request) or bool(request_options(request)['public_show_source'])
 
 
+def completion_visible(request):
+    return (
+        is_administrator(request)
+        or bool(request_options(request)['public_show_completion_notes'])
+    )
+
+
 def parse_day(raw):
     if not re.fullmatch(r'\d{8}|\d{4}-\d{2}-\d{2}', raw):
         raise ValueError
@@ -95,6 +102,7 @@ def render_channel(request, channel, day, records, empty_message=''):
         'sibling_group':group,'epgs':records if actual else [],
         'programme_count':len(actual),
         'source':SOURCE_NAMES.get(source,source),
+        'show_completion_notes':completion_visible(request),
         'on_air_programme':next((row for row in actual if row['on_air']), None),
         'empty_message':empty_message or '该日期暂无已采集节目，可切换其他日期。',
         'title':f'{channel.name} · {day.isoformat()}',

@@ -111,7 +111,12 @@ document.addEventListener('DOMContentLoaded', () => {
         if (programme.end && Date.now() >= Date.parse(programme.start) && Date.now() < Date.parse(programme.end)) item.className = 'on-air';
         const nextDay = programme.end && programme.end.slice(0,10) !== programme.start.slice(0,10) ? '次日 ' : '';
         const inferred = programme.gap_filler ? '（缺失补全）' : (programme.inferred_end ? '（时间补全）' : '');
-        item.append(el('time', `${clock(programme.start)}–${nextDay}${clock(programme.end)}${inferred}`), el('span', programme.title));
+        const time = el('time', `${clock(programme.start)}–${nextDay}${clock(programme.end)}${inferred}`);
+        if (programme.completion_reason) time.title = programme.completion_reason;
+        item.append(time, el('span', programme.title));
+        if (programme.completion_reason) {
+          item.append(el('small', programme.completion_reason, 'programme-completion-reason preview-meta'));
+        }
         list.append(item);
       }
       card.append(list);

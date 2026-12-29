@@ -147,6 +147,7 @@ button,input,select,textarea { font-family:inherit;font-style:normal }
 .preview-programmes { max-height:360px; overflow:auto; padding:0; margin:12px 0 0; list-style:none; }
 .preview-programmes li { padding:9px 0; border-top:1px solid #edf1f5; }
 .preview-programmes time { display:block; color:var(--epg-muted); font-size:var(--epg-font-sm); }
+.preview-programmes .programme-completion-reason { display:block; margin-top:4px; line-height:1.6; }
 .preview-programmes li.on-air { background:#e8f3ff; color:#1d4e89; }
 .channel-quick-dialog { width:min(1180px,96vw); height:92vh; max-width:96vw; max-height:96vh; padding:0; border:1px solid #ccd7e3; border-radius:10px; }
 .channel-quick-dialog[open] { display:flex; flex-direction:column; }
