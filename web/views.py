@@ -124,7 +124,11 @@ def download(requests, title):
 
 def diyp(request):
     from .public_channels import parse_day
+    from .public_stats import mark as mark_public_access
     opts = request_options(request)
+    raw_type = (request.GET.get('type') or '').strip().lower()
+    endpoint = 'icon' if raw_type == 'icon' else 'diyp'
+    mark_public_access(request, endpoint)
 
     def respond(data, status=200):
         return JsonResponse(data, status=status, json_dumps_params={
@@ -133,12 +137,9 @@ def diyp(request):
     if not opts['diyp_enabled']:
         return private_response(respond({'error': 'DIYP 接口已由管理员关闭。'}, status=403))
     if request.method != 'GET':
-        return respond({'error': '请使用 GET 查询节目单。'}, status=405)
-    raw_date = (request.GET.get('date') or '').strip() or timezone.localdate().strftime('%Y%m%d')
-    try:
-        day = parse_day(raw_date)
-    except ValueError:
-        return respond({'error': 'date 应为有效的 YYYYMMDD 或 YYYY-MM-DD 日期。'}, status=400)
+        return respond({'error': '请使用 GET 查询接口。'}, status=405)
+    if raw_type not in ('', 'diyp', 'icon'):
+        return respond({'error': 'type 仅支持 diyp 或 icon。'}, status=400)
 
     # Preserve a literal '+' in names such as CCTV5+, as well as encoded %2B.
     params = parse_qs(request.META.get('QUERY_STRING', '').replace('+', '%2B'), keep_blank_values=True)
@@ -151,6 +152,40 @@ def diyp(request):
         base = request.build_absolute_uri('/')
     from .runtime_config import get_config
     config = getattr(request, '_epg_config', None) or get_config()
+
+    if endpoint == 'icon':
+        from .diyp_matching import resolve_logo
+        try:
+            resolved = resolve_logo(
+                original,
+                name,
+                base=base,
+                opts=opts,
+                config=config,
+            )
+        except ValueError as exc:
+            return respond({'error': str(exc)}, status=400)
+        except RuntimeError as exc:
+            return respond({'error': str(exc)}, status=503)
+        mark_public_access(
+            request,
+            'icon',
+            channel_id=resolved['channel'].pk if resolved['channel'] else 0,
+            hit=resolved['matched'],
+        )
+        return respond({
+            'tvg_name': original,
+            'channel_name': resolved['channel_name'],
+            'icon': resolved['icon'],
+        })
+
+    raw_date = (request.GET.get('date') or '').strip() or timezone.localdate().strftime('%Y%m%d')
+    try:
+        day = parse_day(raw_date)
+    except ValueError:
+        return respond({'error': 'date 应为有效的 YYYYMMDD 或 YYYY-MM-DD 日期。'}, status=400)
+    mark_public_access(request, 'diyp', request_date=day)
+
     from .diyp_matching import ChannelAmbiguous, resolve as resolve_diyp
     try:
         resolved = resolve_diyp(
@@ -167,6 +202,13 @@ def diyp(request):
         return respond({'error': str(exc)}, status=400)
     except RuntimeError as exc:
         return respond({'error': str(exc)}, status=503)
+    mark_public_access(
+        request,
+        'diyp',
+        channel_id=resolved['channel'].pk if resolved['channel'] else 0,
+        request_date=day,
+        hit=bool(resolved['records']),
+    )
     data = [
         {
             'start': row['starttime'],

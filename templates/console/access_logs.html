@@ -3,6 +3,44 @@
 {% block content_title %}{% endblock %}{% block content %}
 <section class="hero compact"><div><h1>访问日志</h1><p>{% if enabled %}正在记录网页和接口请求。{% else %}记录已关闭，历史记录仍可查看。{% endif %}</p></div>{% if perms.web.view_runtimeconfig %}<a class="button secondary" href="{% url 'admin:settings-center' %}">日志设置</a>{% endif %}</section>
 <div class="monitor-summary"><div><span>今日请求</span><strong>{{ today.total }}</strong></div><div><span>今日 4xx / 5xx</span><strong>{{ today.errors }}</strong></div><div><span>今日 5xx</span><strong>{{ today.server_errors }}</strong></div><div><span>平均响应</span><strong>{{ today.average|default:0|floatformat:0 }} ms</strong></div></div>
+<section class="panel public-access-panel">
+  <div class="panel-head">
+    <div>
+      <h2>公开接口统计</h2>
+      <p class="hint">{{ stats_day|date:'Y-m-d' }} · 按访问日汇总，仅记录聚合结果。</p>
+    </div>
+    <span class="badge success">隐私聚合</span>
+  </div>
+  <div class="monitor-summary">
+    <div><span>DIYP 请求</span><strong>{{ public_access.diyp.requests }}</strong><small>命中 {{ public_access.diyp.hits }} · 未命中 {{ public_access.diyp.misses }}</small></div>
+    <div><span>台标查询</span><strong>{{ public_access.icon.requests }}</strong><small>命中 {{ public_access.icon.hits }} · 未命中 {{ public_access.icon.misses }}</small></div>
+    <div><span>接口命中率</span><strong>{{ public_access.total.hit_rate|floatformat:1 }}%</strong><small>{{ public_access.total.hits }} / {{ public_access.total.requests }}</small></div>
+    <div><span>接口平均响应</span><strong>{{ public_access.total.average_ms|floatformat:0 }} ms</strong><small>错误 {{ public_access.total.errors }} · 5xx {{ public_access.total.server_errors }}</small></div>
+  </div>
+  <div class="table-scroll">
+    <table class="console-table monitor-table public-access-table">
+      <thead><tr><th>接口</th><th>频道</th><th>查询日期</th><th>请求</th><th>命中</th><th>未命中</th><th>命中率</th><th>平均耗时</th><th>状态</th></tr></thead>
+      <tbody>
+        {% for row in public_access.rows %}
+        <tr>
+          <td><span class="badge {% if row.endpoint == 'icon' %}success{% else %}partial{% endif %}">{{ row.endpoint_label }}</span></td>
+          <td><strong>{{ row.channel_label }}</strong></td>
+          <td>{{ row.request_date_label }}</td>
+          <td>{{ row.requests }}</td>
+          <td>{{ row.hits }}</td>
+          <td>{{ row.misses }}</td>
+          <td>{{ row.hit_rate|floatformat:1 }}%</td>
+          <td>{{ row.average_ms|floatformat:0 }} ms<small>最高 {{ row.max_duration_ms }} ms</small></td>
+          <td>{% if row.server_errors %}<span class="badge failed">5xx {{ row.server_errors }}</span>{% elif row.errors %}<span class="badge partial">错误 {{ row.errors }}</span>{% else %}<span class="badge success">正常</span>{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="9" class="empty">该日期暂无公开接口访问。启用访问日志后，DIYP 与台标查询会自动汇总到这里。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="hint">仅保存访问日、接口类型、频道 ID、查询日期、命中结果、状态码与耗时；不保存原始 ch、频道名称或完整查询串。DIYP 的查询日期取自 date，超出访问日 ±31 天合并为“其他日期”；台标查询按访问当天汇总。</p>
+</section>
 <section class="panel">
 <form method="get" class="monitor-filter">{% for field in form %}<div>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endfor %}<button type="submit" class="primary">筛选</button><a href="{% url 'admin:access-logs' %}">清除筛选</a></form>
 <p class="hint">仅记录直接连接 IP；不保存查询参数、请求正文或 Cookie。耗时统计至响应头返回，不包括流式下载完成时间。台标、静态文件、健康探测及本页不记录。</p>

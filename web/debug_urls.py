@@ -27,6 +27,7 @@ urlpatterns = [
     path('notifications/', debug_api.notifications, name='ai-debug-notifications'),
     path('logs/crawl/', debug_api.crawl_logs, name='ai-debug-crawl-logs'),
     path('logs/access/', debug_api.access_logs, name='ai-debug-access-logs'),
+    path('logs/public/', debug_api.public_access_stats, name='ai-debug-public-access-stats'),
     path('config/', debug_api.config, name='ai-debug-config'),
     path('files/', debug_api.files, name='ai-debug-files'),
     path('manage/channels/', management_api.channels, name='ai-manage-channels'),

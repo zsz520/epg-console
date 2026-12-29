@@ -18,7 +18,7 @@ from pathlib import Path
 import django
 from django.conf import settings
 from django.db import DatabaseError
-from django.db.models import Count, Q
+from django.db.models import Count, Max, Q, Sum
 from django.http import Http404, HttpResponse, JsonResponse
 from django.utils import timezone
 from django.utils.cache import patch_vary_headers
@@ -36,6 +36,7 @@ from .models import (
     Epg,
     InspectionReport,
     LogoMapping,
+    PublicAccessStat,
     SourceEnvironment,
     SourceHealth,
     Task,
@@ -607,6 +608,12 @@ def index(request):
                 'path': '/api/ai/logs/access/',
                 'query': ['q', 'method', 'status', 'date', 'limit', 'offset'],
                 'description': '脱敏访问日志，不返回原始 IP 和 User-Agent',
+            },
+            {
+                'method': 'GET',
+                'path': '/api/ai/logs/public/',
+                'query': ['date', 'limit'],
+                'description': '公开 DIYP 与台标接口的隐私聚合统计',
             },
             {
                 'method': 'GET',
@@ -1467,6 +1474,126 @@ def access_logs(request):
                 'source_ip_present': bool(row.ip),
             }
             for row in page
+        ],
+    }
+
+
+@debug_view
+def public_access_stats(request):
+    from .access_log_buffer import flush_now
+    from .public_stats import OTHER_DATE
+    flush_now()
+    raw_day = (request.GET.get('date') or '').strip()
+    if raw_day:
+        try:
+            day = datetime.date.fromisoformat(raw_day)
+        except ValueError:
+            return _bad_request('date 必须使用 YYYY-MM-DD 格式。')
+    else:
+        day = timezone.localdate()
+    limit = _int_arg(request, 'limit', 20, 1, 100)
+    rows = PublicAccessStat.objects.filter(day=day)
+
+    def metric(values):
+        requests = int(values.get('requests') or 0)
+        hits = int(values.get('hits') or 0)
+        duration = int(values.get('duration_total') or 0)
+        return {
+            'requests': requests,
+            'hits': hits,
+            'misses': max(0, requests - hits),
+            'hit_rate': round(hits * 100 / requests, 2) if requests else 0,
+            'duration_total_ms': duration,
+            'average_ms': round(duration / requests, 2) if requests else 0,
+            'max_duration_ms': int(values.get('max_duration') or 0),
+            'errors': int(values.get('errors') or 0),
+            'server_errors': int(values.get('server_errors') or 0),
+        }
+
+    endpoint_values = list(
+        rows.values('endpoint').annotate(
+            requests=Sum('request_count'),
+            hits=Sum('request_count', filter=Q(hit=True)),
+            duration_total=Sum('duration_total_ms'),
+            max_duration=Max('duration_max_ms'),
+            errors=Sum('request_count', filter=Q(status__gte=400)),
+            server_errors=Sum('request_count', filter=Q(status__gte=500)),
+        )
+    )
+    endpoints = {item['endpoint']: metric(item) for item in endpoint_values}
+    total_values = {
+        key: sum(item.get(key) or 0 for item in endpoint_values)
+        for key in (
+            'requests', 'hits', 'duration_total', 'max_duration',
+            'errors', 'server_errors',
+        )
+    }
+    groups = list(
+        rows.values('endpoint', 'channel_id', 'request_date')
+        .annotate(
+            requests=Sum('request_count'),
+            hits=Sum('request_count', filter=Q(hit=True)),
+            duration_total=Sum('duration_total_ms'),
+            max_duration=Max('duration_max_ms'),
+            errors=Sum('request_count', filter=Q(status__gte=400)),
+            server_errors=Sum('request_count', filter=Q(status__gte=500)),
+        )
+        .order_by('-requests', 'endpoint', 'channel_id', 'request_date')[:limit]
+    )
+    channel_ids = {
+        item['channel_id'] for item in groups if item['channel_id']
+    }
+    names = dict(
+        Channel.objects.filter(pk__in=channel_ids).values_list('pk', 'name')
+    )
+    statuses = list(
+        rows.values('endpoint', 'status')
+        .annotate(
+            requests=Sum('request_count'),
+            duration_total=Sum('duration_total_ms'),
+        )
+        .order_by('endpoint', 'status')
+    )
+    return {
+        'date': day,
+        'privacy': {
+            'stores_query_text': False,
+            'stores_channel_name': False,
+            'fields': [
+                'day', 'endpoint', 'channel_id', 'request_date',
+                'hit', 'status', 'request_count', 'duration',
+            ],
+        },
+        'totals': metric(total_values),
+        'endpoints': {
+            'diyp': endpoints.get('diyp', metric({})),
+            'icon': endpoints.get('icon', metric({})),
+        },
+        'statuses': [
+            {
+                'endpoint': item['endpoint'],
+                'status': item['status'],
+                'requests': int(item['requests'] or 0),
+                'duration_total_ms': int(item['duration_total'] or 0),
+            }
+            for item in statuses
+        ],
+        'channels': [
+            {
+                'endpoint': item['endpoint'],
+                'channel_id': item['channel_id'],
+                'channel_name': names.get(item['channel_id'], ''),
+                'request_date': (
+                    None if item['request_date'] == OTHER_DATE
+                    else item['request_date']
+                ),
+                'request_date_label': (
+                    '其他日期' if item['request_date'] == OTHER_DATE
+                    else item['request_date'].isoformat()
+                ),
+                **metric(item),
+            }
+            for item in groups
         ],
     }
 

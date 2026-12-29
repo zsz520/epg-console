@@ -14,6 +14,7 @@
 - `GET /api/ai/tasks/?status=&kind=&source=&q=&limit=&offset=`：任务列表；`/api/ai/tasks/{id}/` 和 `/log/` 查看详情、日志尾部。
 - `GET /api/ai/failures/`、`inspections/`、`changes/`、`catalog-changes/`、`notifications/`：失败、体检、修改、目录变更与通知。
 - `GET /api/ai/logs/crawl/`、`logs/access/`：脱敏日志。
+- `GET /api/ai/logs/public/?date=YYYY-MM-DD&limit=`：公开 DIYP / 台标接口的聚合统计，只包含频道 ID、查询日期、命中、状态码、请求数和耗时，不返回原始频道名或查询串。
 - `GET /api/ai/config/`：非敏感设置、运行时和调度摘要。
 - `GET /api/ai/files/?path=&q=&recursive=&extensions=&older_than_days=&sort=&order=&limit=&offset=`：列出 `data` 根目录或指定目录中的文件和目录，受保护项会带 `protected/editable` 标记。
 

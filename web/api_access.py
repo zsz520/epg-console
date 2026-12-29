@@ -84,6 +84,9 @@ class ApiAccessMiddleware:
         from . import views
         if view_func != views.diyp:
             return
+        from .public_stats import mark
+        endpoint = 'icon' if (request.GET.get('type') or '').strip().lower() == 'icon' else 'diyp'
+        mark(request, endpoint)
         scope = 'diyp'
         request._epg_api_scope = scope
         opts = request_options(request)

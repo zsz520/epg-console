@@ -85,7 +85,7 @@ def observe(source_id, kind, success, message='', *, elapsed=0, context='', erro
 
 
 def prune_access_logs(opts):
-    from .models import WebAccessLog
+    from .models import PublicAccessStat, WebAccessLog
     cutoff = timezone.now() - datetime.timedelta(days=opts['access_log_retention_days'])
     limit = opts['access_log_max_rows']
     boundary = list(WebAccessLog.objects.order_by('-pk').values_list('pk', flat=True)[limit:limit+1])
@@ -93,6 +93,9 @@ def prune_access_logs(opts):
     if boundary:
         query |= Q(pk__lte=boundary[0])
     WebAccessLog.objects.filter(query).delete()
+    PublicAccessStat.objects.filter(
+        day__lt=timezone.localtime(cutoff).date()
+    ).delete()
 
 
 class WebAccessMiddleware:
@@ -115,6 +118,7 @@ class WebAccessMiddleware:
                 return response
             address = client_ip(request) or None
             user = getattr(request, 'user', None)
+            public_access = getattr(request, '_epg_public_access', None)
             entry = {
                 'created_at': timezone.now().isoformat(),
                 'method': request.method[:12],
@@ -125,10 +129,24 @@ class WebAccessMiddleware:
                 'username': user.get_username()[:150] if user and user.is_authenticated else '',
                 'user_agent': clean_reason(request.META.get('HTTP_USER_AGENT', ''))[:300],
             }
+            if isinstance(public_access, dict):
+                entry['public_access'] = {
+                    'endpoint': public_access.get('endpoint'),
+                    'channel_id': public_access.get('channel_id', 0),
+                    'request_date': public_access.get('request_date'),
+                    'hit': bool(public_access.get('hit')),
+                }
             if not enqueue_access_log(entry, opts['access_log_max_rows']):
                 from .models import WebAccessLog
+                from .public_stats import record_entry
+                log_entry = {
+                    key: value for key, value in entry.items()
+                    if key != 'public_access'
+                }
                 with transaction.atomic():
-                    WebAccessLog.objects.create(**entry)
+                    WebAccessLog.objects.create(**log_entry)
+                    if 'public_access' in entry:
+                        record_entry(entry)
             global _last_prune
             if time.monotonic() - _last_prune > 60:
                 prune_access_logs(opts)

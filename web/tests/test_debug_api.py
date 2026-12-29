@@ -190,6 +190,7 @@ class DebugApiTests(TestCase):
         }
         self.assertIn('/api/ai/channels/{channel_id}/', paths)
         self.assertIn('/api/ai/notifications/', paths)
+        self.assertIn('/api/ai/logs/public/', paths)
 
         response = self.client.get('/api/ai/sources/', **self.headers)
         self.assertEqual(response.status_code, 200)
@@ -289,6 +290,7 @@ class DebugApiTests(TestCase):
             '/api/ai/notifications/': 'alert-event-secret',
             '/api/ai/logs/crawl/': 'crawl-log-secret',
             '/api/ai/logs/access/': 'access-secret',
+            '/api/ai/logs/public/': 'access-secret',
         }
         for path, secret in endpoints.items():
             with self.subTest(path=path):

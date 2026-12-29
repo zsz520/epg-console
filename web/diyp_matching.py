@@ -547,46 +547,93 @@ def resolve(original, standardized, day, *, base, opts=None, config=None):
     }
 
 
+def resolve_logo(original, standardized, *, base, opts=None, config=None):
+    """Resolve only a channel logo, without querying programme data."""
+    if config is None:
+        from .runtime_config import get_config
+        config = get_config()
+    opts = opts or options(config)
+    fuzzy = opts.get('diyp_fuzzy_enabled', True)
+    context = {}
+    names = logo_name_candidates(original, standardized)
+    channels = Channel.objects.all()
+    exact = exact_channel(channels, original)
+    if exact is None and standardized and standardized != original:
+        exact = exact_channel(channels, standardized)
+    icon, matched = _resolve_icon_result(
+        names,
+        [exact] if exact else [],
+        '',
+        base,
+        fuzzy,
+        opts,
+        context,
+        exact_channel=exact,
+    )
+    return {
+        'channel': exact,
+        'channel_name': exact.name if exact else standardized or original,
+        'icon': icon,
+        'matched': matched,
+    }
+
+
 def _resolve_icon(
+    names, logo_channels, xmltv_logo, base, fuzzy=True, opts=None, context=None,
+    exact_channel=None,
+):
+    return _resolve_icon_result(
+        names,
+        logo_channels,
+        xmltv_logo,
+        base,
+        fuzzy,
+        opts,
+        context,
+        exact_channel,
+    )[0]
+
+
+def _resolve_icon_result(
     names, logo_channels, xmltv_logo, base, fuzzy=True, opts=None, context=None,
     exact_channel=None,
 ):
     for name in names:
         icon = _mapping_logo(name, base)
         if icon:
-            return icon
+            return icon, True
     if fuzzy:
         icon = _fuzzy_mapping_logo(names, base)
         if icon:
-            return icon
+            return icon, True
     if exact_channel is not None:
         icon = _safe_logo(exact_channel.logo, base)
         if icon:
-            return icon
+            return icon, True
     for name in names:
         icon = _channel_logo(name, base, context)
         if icon:
-            return icon
+            return icon, True
     for name in names:
         icon = _xmltv_catalog_logo([name], base)
         if icon:
-            return icon
+            return icon, True
     if fuzzy:
         icon = _fuzzy_channel_logo(names, base, context)
         if icon:
-            return icon
+            return icon, True
         icon = _fuzzy_xmltv_catalog_logo(names, base)
         if icon:
-            return icon
+            return icon, True
     for channel in logo_channels:
         if channel is None:
             continue
         icon = _safe_logo(channel.logo, base)
         if icon:
-            return icon
+            return icon, True
     icon = _safe_logo(xmltv_logo, base)
     if icon:
-        return icon
+        return icon, True
     if (opts or {}).get('diyp_default_logo_enabled'):
-        return _safe_logo((opts or {}).get('diyp_default_logo', ''), base)
-    return ''
+        return _safe_logo((opts or {}).get('diyp_default_logo', ''), base), False
+    return '', False

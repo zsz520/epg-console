@@ -35,7 +35,7 @@ GET /api/ai/
 | 来源状态与最近任务 | `/api/ai/sources/`、`/api/ai/sources/{source_id}/` |
 | XMLTV 来源与兜底优先级 | `/api/ai/xmltv/` |
 | 台标与频道名映射 | `/api/ai/logo-mappings/` |
-| 任务、失败项、体检、变更、通知、日志 | 索引中的 `tasks`、`failures`、`inspections`、`changes`、`notifications`、`logs` 路径 |
+| 任务、失败项、体检、变更、通知、日志 | 索引中的 `tasks`、`failures`、`inspections`、`changes`、`notifications`、`logs` 路径；公开接口统计用 `/api/ai/logs/public/` |
 | 当前设置与调度摘要 | `/api/ai/config/` |
 | 受管文件、目录和空间占用 | `/api/ai/files/` |
 

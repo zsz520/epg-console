@@ -46,12 +46,16 @@ def _normalize_ip(value):
         return None
 
 
-def _row(item):
-    from .models import WebAccessLog
+def _data(item):
     try:
         data = json.loads(item)
     except (TypeError, ValueError):
         return None
+    return data if isinstance(data, dict) else None
+
+
+def _row(data):
+    from .models import WebAccessLog
     if not isinstance(data, dict):
         return None
     created = data.get('created_at')
@@ -117,15 +121,28 @@ def maybe_flush(client=None, *, force=False, batch_size=DEFAULT_BATCH, max_batch
     flushed = 0
     try:
         from .models import WebAccessLog
+        from .public_stats import record_entries
         key = _key(QUEUE_SUFFIX)
         for _ in range(max_batches):
             raw = client.lrange(key, 0, batch_size - 1)
             if not raw:
                 break
-            rows = [row for item in raw if (row := _row(item)) is not None]
-            if rows:
+            decoded = []
+            rows = []
+            for item in raw:
+                data = _data(item)
+                if data is None:
+                    continue
+                decoded.append(data)
+                row = _row(data)
+                if row is not None:
+                    rows.append(row)
+            if rows or decoded:
                 with transaction.atomic():
-                    WebAccessLog.objects.bulk_create(rows, batch_size=batch_size)
+                    if rows:
+                        WebAccessLog.objects.bulk_create(rows, batch_size=batch_size)
+                    record_entries(decoded)
+            if rows:
                 flushed += len(rows)
             client.ltrim(key, len(raw), -1)
             if len(raw) < batch_size:

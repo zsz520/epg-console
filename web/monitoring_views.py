@@ -3,16 +3,23 @@ from django import forms
 from django.contrib import messages
 from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import Avg, Count, Q
+from django.db.models import Avg, Count, Max, Q, Sum
 from django.http import HttpResponseNotAllowed
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.utils import timezone
 
-from .models import WebAccessLog, SourceHealth, XmltvFeed
+from .models import (
+    Channel,
+    PublicAccessStat,
+    SourceHealth,
+    WebAccessLog,
+    XmltvFeed,
+)
 from .observability import CATEGORIES
 from .options import options
 from .pagination import paginate, same_page_url
+from .public_stats import OTHER_DATE
 from .public_status import sparse_programmes
 
 
@@ -52,16 +59,108 @@ def access_logs(site, request):
             records = records.filter(created_at__date=form.cleaned_data['day'])
     else:
         records = records.none()
-    today = WebAccessLog.objects.filter(created_at__date=timezone.localdate()).aggregate(
+    today_date = timezone.localdate()
+    today = WebAccessLog.objects.filter(created_at__date=today_date).aggregate(
         total=Count('pk'), errors=Count('pk',filter=Q(status__gte=400)),
         server_errors=Count('pk',filter=Q(status__gte=500)), average=Avg('duration_ms'))
+    stats_day = today_date
+    if form.is_valid() and form.cleaned_data['day']:
+        stats_day = form.cleaned_data['day']
     response = TemplateResponse(request,'console/access_logs.html',{
         **site.each_context(request), 'title':'访问日志', 'form':form,
         'page':paginate(request, records),
         'today':today, 'enabled':options()['access_log_enabled'],
+        'stats_day':stats_day,
+        'public_access':_public_access_overview(stats_day),
     })
     response['Cache-Control']='private, no-store'
     return response
+
+
+def _public_access_overview(day):
+    queryset = PublicAccessStat.objects.filter(day=day)
+
+    def metric(values):
+        requests = int(values.get('requests') or 0)
+        hits = int(values.get('hits') or 0)
+        duration = int(values.get('duration_total') or 0)
+        return {
+            'requests': requests,
+            'hits': hits,
+            'misses': max(0, requests - hits),
+            'hit_rate': (hits * 100 / requests) if requests else 0,
+            'average_ms': (duration / requests) if requests else 0,
+            'duration_total': duration,
+            'max_duration_ms': int(values.get('max_duration') or 0),
+            'errors': int(values.get('errors') or 0),
+            'server_errors': int(values.get('server_errors') or 0),
+        }
+
+    endpoint_rows = {
+        row['endpoint']: row
+        for row in queryset.values('endpoint').annotate(
+            requests=Sum('request_count'),
+            hits=Sum('request_count', filter=Q(hit=True)),
+            duration_total=Sum('duration_total_ms'),
+            max_duration=Max('duration_max_ms'),
+            errors=Sum('request_count', filter=Q(status__gte=400)),
+            server_errors=Sum('request_count', filter=Q(status__gte=500)),
+        )
+    }
+    by_endpoint = {
+        'diyp': metric(endpoint_rows.get('diyp', {})),
+        'icon': metric(endpoint_rows.get('icon', {})),
+    }
+    total_values = {
+        key: sum(row.get(key) or 0 for row in endpoint_rows.values())
+        for key in (
+            'requests', 'hits', 'duration_total', 'max_duration',
+            'errors', 'server_errors',
+        )
+    }
+    groups = list(
+        queryset.values('endpoint', 'channel_id', 'request_date')
+        .annotate(
+            requests=Sum('request_count'),
+            hits=Sum('request_count', filter=Q(hit=True)),
+            duration_total=Sum('duration_total_ms'),
+            max_duration=Max('duration_max_ms'),
+            errors=Sum('request_count', filter=Q(status__gte=400)),
+            server_errors=Sum('request_count', filter=Q(status__gte=500)),
+        )
+        .order_by('-requests', 'endpoint', 'channel_id', 'request_date')[:20]
+    )
+    channel_ids = {
+        row['channel_id'] for row in groups if row['channel_id']
+    }
+    channel_names = dict(
+        Channel.objects.filter(pk__in=channel_ids).values_list('pk', 'name')
+    )
+    for row in groups:
+        row.update(metric(row))
+        channel_id = row['channel_id']
+        if channel_id == 0:
+            row['channel_label'] = '未识别频道'
+        else:
+            name = channel_names.get(channel_id)
+            row['channel_label'] = (
+                f'#{channel_id} {name}' if name else f'#{channel_id}'
+            )
+        row['endpoint_label'] = (
+            '台标查询' if row['endpoint'] == 'icon' else 'DIYP 节目单'
+        )
+        row['request_date_label'] = (
+            '其他日期'
+            if row['request_date'] == OTHER_DATE
+            else row['request_date'].isoformat()
+        )
+    return {
+        'day': day,
+        'diyp': by_endpoint['diyp'],
+        'icon': by_endpoint['icon'],
+        'total': metric(total_values),
+        'rows': groups,
+    }
 
 
 def source_health(site, request):

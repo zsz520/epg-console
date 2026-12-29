@@ -24,6 +24,38 @@ class WebAccessLog(models.Model):
         ordering = ['-created_at', '-pk']
 
 
+class PublicAccessStat(models.Model):
+    ENDPOINTS = [
+        ('diyp', 'DIYP 节目单'),
+        ('icon', '台标查询'),
+    ]
+
+    day = models.DateField(default=timezone.localdate, db_index=True)
+    endpoint = models.CharField(max_length=12, choices=ENDPOINTS, db_index=True)
+    channel_id = models.PositiveBigIntegerField(default=0, db_index=True)
+    request_date = models.DateField(default=timezone.localdate, db_index=True)
+    hit = models.BooleanField(default=False, db_index=True)
+    status = models.PositiveSmallIntegerField(default=200, db_index=True)
+    request_count = models.PositiveIntegerField(default=0)
+    duration_total_ms = models.BigIntegerField(default=0)
+    duration_max_ms = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = '公开接口统计'
+        verbose_name_plural = '公开接口统计'
+        ordering = ['-day', '-request_count', 'endpoint', 'channel_id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=[
+                    'day', 'endpoint', 'channel_id', 'request_date',
+                    'hit', 'status',
+                ],
+                name='unique_public_access_stat',
+            ),
+        ]
+
+
 class SourceHealth(models.Model):
     consecutive_failures = models.PositiveIntegerField(default=0)
     source_id = models.CharField(max_length=64)

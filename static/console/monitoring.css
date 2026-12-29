@@ -2,6 +2,12 @@
 .monitor-summary>div{padding:18px 20px;border:1px solid var(--epg-border);border-radius:12px;background:var(--epg-surface)}
 .monitor-summary span{display:block;color:var(--epg-muted);font-size:var(--epg-font-sm)}
 .monitor-summary strong{display:block;margin-top:4px;font-size:var(--epg-font-title);color:var(--epg-text)}
+.monitor-summary small{display:block;margin-top:6px;color:var(--epg-muted);font-size:var(--epg-font-sm)}
+.epg-app .public-access-panel{margin-bottom:20px}
+.epg-app .public-access-panel .panel-head{margin-bottom:16px}
+.epg-app .public-access-panel .panel-head p{margin:4px 0 0}
+.epg-app .public-access-panel .monitor-summary{margin-bottom:18px}
+.public-access-table td:first-child{min-width:110px}
 .epg-app .monitor-filter{display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px;margin-bottom:16px}
 .monitor-filter>div{display:flex;flex-direction:column;gap:6px;min-width:0;max-width:100%}
 .monitor-filter label{font-size:var(--epg-font-sm);color:var(--epg-muted)}

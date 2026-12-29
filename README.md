@@ -83,6 +83,7 @@ docker run -d \
 | 前台频道目录 | `http://设备IP:8000/web/` | 搜索、分类、日期切换和频道节目详情 |
 | 管理后台 | `http://设备IP:8000/admin/` | 频道、台标、来源、任务、日志和设置 |
 | DIYP | `http://设备IP:8000/epg/?ch=频道名&date=YYYYMMDD` | 缺省日期时返回北京时间当天 |
+| 独立台标 | `http://设备IP:8000/epg/?type=icon&ch=频道名` | 只返回频道名称与台标地址，不需要节目单 |
 | XMLTV | `http://设备IP:8000/epg/all.xml` | 文件名可在设置中心修改 |
 | XML.GZ | `http://设备IP:8000/epg/all.xml.gz` | 与 XML 同步生成 |
 | AI API | `http://设备IP:8000/api/ai/` | 返回版本、状态和可用接口索引 |
@@ -95,6 +96,7 @@ DIYP 的节目单和台标独立匹配：
 
 - **节目单**优先读取本地已启用频道的真实节目；未命中时，按 XMLTV 兜底优先级依次查询来源。
 - **台标**优先使用频道名映射，其次使用频道台标、XMLTV 台标目录和可选的默认台标。
+- `/epg/?type=icon&ch=频道名` 复用同一套台标解析顺序，可直接供播放器查询；它不会读取节目单或要求提供日期。
 - 4K、独立频道和特殊名称可以单独映射，不必共用普通频道的节目或台标。
 - 本地台标保存在 `data/logo/`，按频道名命名；新文件通过静态路径直接返回，支持浏览器缓存和条件请求。
 
@@ -118,6 +120,8 @@ data/
 PostgreSQL 支持分项环境变量 `EPG_DB_HOST`、`EPG_DB_PORT`、`EPG_DB_NAME`、`EPG_DB_USER`、`EPG_DB_PASSWORD`，也支持 `EPG_DATABASE_URL`（或兼容变量 `DATABASE_URL`）。Compose 使用分项变量，密码可包含 `@`、`:`、`/`、`#` 等字符。连接池保存时间由 `EPG_DB_CONN_MAX_AGE` 调整，默认 60 秒。
 
 Redis 可通过 `EPG_REDIS_URL`（或兼容变量 `REDIS_URL`）连接，也支持 `EPG_REDIS_HOST`、`EPG_REDIS_PORT`、`EPG_REDIS_DB`、`EPG_REDIS_USERNAME`、`EPG_REDIS_PASSWORD` 分项配置。Compose 默认启用 Redis 缓存、后台会话、DIYP/AI API 限流和访问日志批量缓冲；设置 `EPG_REDIS_SESSIONS=0` 或 `EPG_REDIS_RATE_LIMIT=0` 可分别关闭。Redis 连接失败时限流与访问日志自动回退数据库，缓存异常会被忽略，应用继续运行；如需保持数据库会话可关闭 `EPG_REDIS_SESSIONS`。
+
+访问日志页同时汇总公开接口访问：只记录访问日、接口类型、频道 ID、查询日期、命中结果、状态码和耗时，不保存原始 `ch`、频道名称或完整查询串。聚合统计跟随“记录访问日志”开关，并按日志保留天数清理。
 
 脚本来源的基础结构和返回值见 [新增来源模板说明](./新增来源模板说明.md)。XMLTV 来源可在后台直接维护地址、优先级、加速地址、User-Agent 和独立更新时间。
 

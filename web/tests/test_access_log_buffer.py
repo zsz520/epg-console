@@ -1,11 +1,13 @@
+import datetime
 import json
 import os
 from unittest.mock import patch
 
 from django.test import Client, TestCase, override_settings
+from django.utils import timezone
 
 from web.access_log_buffer import enqueue, flush_now
-from web.models import WebAccessLog
+from web.models import PublicAccessStat, WebAccessLog
 
 
 class FakePipeline:
@@ -148,3 +150,78 @@ class AccessLogBufferTests(TestCase):
         self.assertFalse(WebAccessLog.objects.exists())
         key = 'epg-console:access-log:queue'
         self.assertEqual(len(redis.lists[key]), 1)
+
+    def test_flush_aggregates_public_access_without_query_text(self):
+        redis = FakeRedis()
+        key = 'epg-console:access-log:queue'
+        public = {
+            'endpoint': 'diyp',
+            'channel_id': 7,
+            'request_date': '2026-12-29',
+            'hit': True,
+        }
+        redis.lists[key] = [
+            json.dumps(entry('/epg/', duration_ms=10, public_access=public)),
+            json.dumps(entry('/epg/', duration_ms=30, public_access=public)),
+            json.dumps(entry(
+                '/epg/',
+                status=404,
+                duration_ms=5,
+                public_access={**public, 'hit': False},
+                ch='绝对不能保存的频道名',
+            )),
+        ]
+        with patch('web.access_log_buffer._client', return_value=redis):
+            self.assertEqual(flush_now(), 3)
+
+        rows = list(PublicAccessStat.objects.order_by('hit').values(
+            'endpoint', 'channel_id', 'request_date', 'hit', 'status',
+            'request_count', 'duration_total_ms', 'duration_max_ms',
+        ))
+        self.assertEqual(rows, [
+            {
+                'endpoint': 'diyp',
+                'channel_id': 7,
+                'request_date': datetime.date(2026, 12, 29),
+                'hit': False,
+                'status': 404,
+                'request_count': 1,
+                'duration_total_ms': 5,
+                'duration_max_ms': 5,
+            },
+            {
+                'endpoint': 'diyp',
+                'channel_id': 7,
+                'request_date': datetime.date(2026, 12, 29),
+                'hit': True,
+                'status': 200,
+                'request_count': 2,
+                'duration_total_ms': 40,
+                'duration_max_ms': 30,
+            },
+        ])
+        stored = str(list(PublicAccessStat.objects.values()))
+        self.assertNotIn('绝对不能保存的频道名', stored)
+        self.assertNotIn('绝对不能保存的频道名', str(list(
+            WebAccessLog.objects.values('path', 'user_agent')
+        )))
+
+    def test_middleware_queue_contains_only_safe_public_metadata(self):
+        redis = FakeRedis()
+        secret = '不能进入队列的频道名称'
+        with patch('web.access_log_buffer._client', return_value=redis), \
+                patch('web.access_log_buffer.maybe_flush', return_value=0):
+            response = Client().get('/epg/', {'type': 'icon', 'ch': secret})
+        self.assertEqual(response.status_code, 200)
+        key = 'epg-console:access-log:queue'
+        payload = redis.lists[key][0]
+        self.assertNotIn(secret, payload)
+        data = json.loads(payload)
+        self.assertEqual(data['path'], '/epg/')
+        self.assertNotIn('ch', data)
+        self.assertEqual(data['public_access'], {
+            'endpoint': 'icon',
+            'channel_id': 0,
+            'request_date': timezone.localdate().isoformat(),
+            'hit': False,
+        })
