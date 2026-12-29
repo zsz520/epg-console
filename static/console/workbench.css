@@ -2,6 +2,29 @@
 .epg-icon { display:inline-block; width:18px; height:18px; flex:none; vertical-align:middle; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
 .epg-app { --epg-control-height:40px; --epg-page-space:28px; --epg-card-space:21px; }
 .epg-app :is(button,input[type=submit],input[type=button],.button,.object-tools a,.cancel-link) { font-weight:550; padding:8px 13px; }
+.epg-app .catalog-chip button.icon-button,
+.epg-app .source-preview-card button.icon-button {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  padding:0;
+  line-height:1;
+  text-align:center;
+}
+.epg-app .catalog-chip button.icon-button {
+  width:30px;
+  min-width:30px;
+  height:30px;
+  min-height:30px;
+  font-size:17px;
+}
+.epg-app .source-preview-card button.preview-card-close {
+  width:40px;
+  min-width:40px;
+  height:40px;
+  min-height:40px;
+  font-size:22px;
+}
 .epg-app :is(.hero h1,.hero.compact h1,.section-head h1),.epg-admin #content>h1 { font-size:var(--epg-font-title); letter-spacing:-.025em; }
 .epg-app :is(.hero,.hero.compact)::after,.epg-app .stat::after { content:none; }
 .epg-app .hero { margin-bottom:22px; }

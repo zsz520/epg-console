@@ -56,11 +56,13 @@ document.addEventListener('DOMContentLoaded', () => {
           chip.append(input);
         }
         const handle = document.createElement('button'); handle.type='button'; handle.className='source-drag-handle';
+        handle.classList.add('icon-button');
         handle.textContent='⠿'; handle.setAttribute('aria-label',`拖动来源：${sourceName(source,identifier)}`);
         handle.title='拖动排序，也可用左右方向键调整';
         const label = document.createElement('span'); label.className='source-chip-label';
         label.textContent=`${row?.name || matchName?.value || '自定义频道'} · ${row?.source_name || sourceName(source,identifier)} · ${identifier}`;
         const remove=document.createElement('button'); remove.type='button'; remove.className='source-remove';
+        remove.classList.add('icon-button');
         remove.textContent='×'; remove.setAttribute('aria-label',`移除来源：${sourceName(source,identifier)}`);
         chip.append(handle,label,remove); selected.append(chip);
       }

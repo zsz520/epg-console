@@ -18,10 +18,23 @@ document.addEventListener('DOMContentLoaded', () => {
     const requests = new Map();
     const waiting = [];
     const closeAllButton=root.querySelector('.preview-close-all');
+    const completionToggle=root.querySelector('.preview-completion-toggle');
+    let showCompletion=true;
     const identity=target=>JSON.stringify([target.source,target.identifier]);
     const requestKey=(target,date,version)=>JSON.stringify([target.source,target.identifier,date,version]);
     const unloadedMessage=source=>`来源 ${names.get(source)||source} 当前未加载，无法预览。请更新频道来源 ID；旧目录可在“来源健康状态”页清理。`;
     const updateClose=()=>{if(closeAllButton)closeAllButton.disabled=compared.size===0;};
+    const syncCompletionToggle=()=>{
+      cards?.classList.toggle('hide-completion', !showCompletion);
+      if (!completionToggle) return;
+      completionToggle.setAttribute('aria-pressed', String(showCompletion));
+      completionToggle.textContent=showCompletion?'补全说明：开':'补全说明：关';
+    };
+    completionToggle?.addEventListener('click',()=>{
+      showCompletion=!showCompletion;
+      syncCompletionToggle();
+    });
+    syncCompletionToggle();
     const el = (tag, text, className) => {
       const node = document.createElement(tag); if (text != null) node.textContent = text;
       if (className) node.className = className; return node;
@@ -46,6 +59,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const actions=el('div',null,'preview-card-actions');
       if(refresh)actions.append(button('重新抓取',()=>schedule(target,true)));
       const close=button('×',()=>closeTarget(target));close.classList.add('preview-card-close');
+      close.classList.add('icon-button');
       close.title='关闭此对比卡片';close.setAttribute('aria-label',`关闭 ${target.source_name} 的节目对比`);
       actions.append(close);heading.append(el('strong',name),actions);
       return heading;
@@ -112,6 +126,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const nextDay = programme.end && programme.end.slice(0,10) !== programme.start.slice(0,10) ? '次日 ' : '';
         const inferred = programme.gap_filler ? '（缺失补全）' : (programme.inferred_end ? '（时间补全）' : '');
         const time = el('time', `${clock(programme.start)}–${nextDay}${clock(programme.end)}${inferred}`);
+        if (inferred) {
+          time.textContent = `${clock(programme.start)}–${nextDay}${clock(programme.end)}`;
+          time.append(el('span', inferred, 'programme-completion-flag'));
+        }
         if (programme.completion_reason) time.title = programme.completion_reason;
         item.append(time, el('span', programme.title));
         if (programme.completion_reason) {

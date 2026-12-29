@@ -141,6 +141,8 @@ button,input,select,textarea { font-family:inherit;font-style:normal }
 .comparison-heading,.source-preview-heading { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
 .source-preview-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr)); gap:var(--epg-card-gap); margin-top:12px; }
 .source-preview-card { min-width:0; background:var(--epg-surface); padding:14px; border:1px solid var(--epg-border); border-radius:8px; }
+.preview-completion-toggle[aria-pressed="true"] { color:var(--epg-blue); background:var(--epg-blue-soft); border-color:var(--epg-border); }
+.source-preview-cards.hide-completion :is(.programme-completion-flag,.programme-completion-reason) { display:none; }
 .source-preview-id { display:block; overflow-wrap:anywhere; font-size:var(--epg-font-sm); padding:6px 0; }
 .preview-meta { font-size:var(--epg-font-sm); color:var(--epg-muted); }
 .preview-error,.list-edit-notice { color:#9a3412; }
