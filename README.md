@@ -68,7 +68,7 @@ docker run -d \
 > [!NOTE]
 > Compose 使用仓库中的 [compose.yaml](./compose.yaml)，PostgreSQL 数据保存在 `./data/postgres`，Redis 数据保存在 `./data/redis`，与来源文件、台标、XMLTV 快照和导出文件一起放在 `./data` 目录中。直接运行镜像且未设置数据库或 Redis 连接环境变量时，继续使用 SQLite、数据库会话和数据库限流。
 >
-> Docker 镜像内置 nginx.org 官方 Nginx：对外只监听 `8000`，同时接受 IPv4 和 IPv6 连接，`/logo/` 和 `/static/` 由 Nginx 直接返回。Compose 保留 IPv6 网络配置，实际外网访问还需宿主机与路由器允许 IPv6。Compose 默认按 PostgreSQL 配置为 4 个 worker、每个 4 线程；单独运行镜像时默认 2 × 4。两者都可通过 `EPG_WEB_WORKERS`、`EPG_WEB_THREADS` 调整。
+> Docker 镜像内置 nginx.org 官方 Nginx：对外只监听 `8000`，同时接受 IPv4 和 IPv6 连接，`/logo/` 和 `/static/` 由 Nginx 直接返回。Compose 保留 IPv6 网络配置，实际外网访问还需宿主机与路由器允许 IPv6。Gunicorn worker 默认按 `CPU 核心数 × 2 + 1` 自动计算（最高 32），每个 worker 默认 4 线程；可用 `EPG_WEB_WORKERS`、`EPG_WEB_THREADS` 手动覆盖。
 
 > [!IMPORTANT]
 > 面向公网时建议通过 HTTPS 反向代理访问，并启用 `EPG_SECURE_COOKIES=1`。只有上游代理会可信地覆盖 `X-Forwarded-Proto` 时，才启用 `EPG_TRUST_PROXY_SSL=1` 与 `EPG_HTTPS_ONLY=1`；需要 HSTS 时再设置 `EPG_HSTS_SECONDS`。

@@ -22,17 +22,26 @@ class ContainerRuntimeTests(SimpleTestCase):
             self.assertTrue((root / 'nginx.conf').is_file())
 
     def test_web_commands_use_private_backend_and_public_nginx(self):
-        commands = web_runtime.web_commands()
+        with patch('docker.web_runtime.available_cpu_count', return_value=2), \
+                patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('EPG_WEB_WORKERS', None)
+            os.environ.pop('EPG_WEB_THREADS', None)
+            commands = web_runtime.web_commands()
         backend, frontend = commands
         self.assertIn('unix:/tmp/epg-nginx/gunicorn.sock', backend)
         self.assertNotIn('0.0.0.0:8000', backend)
-        self.assertEqual(backend[backend.index('--workers') + 1], '2')
+        self.assertEqual(backend[backend.index('--workers') + 1], '5')
         self.assertEqual(backend[backend.index('--threads') + 1], '4')
         self.assertEqual(frontend[0], '/usr/sbin/nginx')
         self.assertIn('/tmp/epg-nginx/nginx.conf', frontend)
         self.assertEqual(frontend[-1], 'daemon off;')
 
     def test_web_process_counts_are_bounded_and_configurable(self):
+        with patch('docker.web_runtime.available_cpu_count', return_value=3), \
+                patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('EPG_WEB_WORKERS', None)
+            os.environ.pop('EPG_WEB_THREADS', None)
+            self.assertEqual(web_runtime.web_process_counts(), (7, 4))
         with patch.dict(os.environ, {
             'EPG_WEB_WORKERS': '4',
             'EPG_WEB_THREADS': '3',
@@ -42,7 +51,15 @@ class ContainerRuntimeTests(SimpleTestCase):
             'EPG_WEB_WORKERS': '999',
             'EPG_WEB_THREADS': 'bad',
         }):
-            self.assertEqual(web_runtime.web_process_counts(), (8, 4))
+            self.assertEqual(
+                web_runtime.web_process_counts(),
+                (web_runtime.MAX_WORKERS, 4),
+            )
+
+    def test_cpu_quota_rounds_fractional_cores_up(self):
+        self.assertEqual(web_runtime._quota_cores(200000, 100000), 2)
+        self.assertEqual(web_runtime._quota_cores(150000, 100000), 2)
+        self.assertIsNone(web_runtime._quota_cores(-1, 100000))
 
     def test_container_keeps_ipv6_network_and_listener(self):
         repo = Path(__file__).resolve().parents[2]
