@@ -1,6 +1,6 @@
 {% extends 'admin/base_site.html' %}
 {% load static %}
-{% block extrahead %}{{ block.super }}<link rel="stylesheet" href="{% static 'console/files.css' %}">{% endblock %}
+{% block responsive %}{{ block.super }}<link rel="stylesheet" href="{% static 'console/files.css' %}">{% endblock %}
 {% block content_title %}{% endblock %}
 {% block content %}
 <section class="hero compact">
@@ -23,7 +23,7 @@
     {% csrf_token %}
     <input type="hidden" name="path" value="{{ path }}">
     <input type="hidden" name="create" value="{% if create %}1{% else %}0{% endif %}">
-    <textarea class="file-editor" name="content" spellcheck="false" aria-label="文件内容">{{ file.content }}</textarea>
+    <textarea class="file-editor" name="content" rows="28" spellcheck="false" aria-label="文件内容">{{ file.content }}</textarea>
     {% if can_change %}<div class="file-editor-actions"><button type="submit" class="primary">保存文件</button><a class="button secondary" href="{{ back_url }}">取消</a></div>{% endif %}
   </form>
 </section>

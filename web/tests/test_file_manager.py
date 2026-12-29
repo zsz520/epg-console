@@ -234,6 +234,12 @@ class FileManagerTests(TestCase):
         response = self.client.get('/admin/files/edit/?path=download/all.xml')
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, '&lt;tv/&gt;', html=False)
+        self.assertContains(response, 'class="file-editor"', html=False)
+        self.assertContains(response, 'rows="28"', html=False)
+        self.assertLess(
+            response.content.index(b'console/design.css'),
+            response.content.index(b'console/files.css'),
+        )
         response = self.client.post(
             '/admin/files/edit/',
             {'path': 'download/all.xml', 'content': '<tv>changed</tv>'},
