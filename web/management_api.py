@@ -147,6 +147,8 @@ def _require_list(value, name, *, minimum=1, maximum=500, item_type=str):
     )
     if any(not valid_item(item) for item in value):
         raise ValueError(f'{name} 的每一项类型无效。')
+    if item_type is dict:
+        return list(value)
     return list(dict.fromkeys(value))
 
 
@@ -1696,7 +1698,9 @@ def maintenance(request, payload):
 @management_view
 def files(request, payload):
     from .file_manager import (
-        delete_files, prune_files, query_directory,
+        MAX_EDIT_BYTES, MAX_UPLOAD_BYTES, MAX_UPLOAD_TOTAL,
+        create_directory, delete_paths, prune_files, query_directory,
+        read_text, rename_path, upload_files, write_text,
     )
 
     action = payload.get('action', 'list')
@@ -1708,7 +1712,10 @@ def files(request, payload):
         paths = _require_list(
             payload.get('paths'), 'paths', maximum=500, item_type=str,
         )
-        return delete_files(paths, confirm=confirm, dry_run=dry_run)
+        recursive = _require_bool(payload.get('recursive', False), 'recursive')
+        return delete_paths(
+            paths, confirm=confirm, dry_run=dry_run, recursive=recursive,
+        )
     if action == 'prune':
         path = _require_text(payload.get('path'), 'path', maximum=1000)
         limit = (
@@ -1724,7 +1731,62 @@ def files(request, payload):
             dry_run=dry_run,
             confirm=confirm,
         )
-    raise ValueError('action 必须是 list、delete 或 prune。')
+    if action == 'read':
+        path = _require_text(payload.get('path'), 'path', maximum=1000)
+        return {'ok': True, **read_text(path)}
+    if action == 'write':
+        _require_confirm(payload, '写入文件')
+        path = _require_text(payload.get('path'), 'path', maximum=1000)
+        content = payload.get('content')
+        if not isinstance(content, str):
+            raise ValueError('content 必须是字符串。')
+        if len(content.encode('utf-8')) > MAX_EDIT_BYTES:
+            raise ValueError('content 超过 2 MiB 上限。')
+        create = _require_bool(payload.get('create', True), 'create')
+        return {'ok': True, 'file': write_text(path, content, create=create)}
+    if action == 'mkdir':
+        _require_confirm(payload, '新建目录')
+        path = _require_text(payload.get('path'), 'path', maximum=1000)
+        name = _require_text(payload.get('name'), 'name', maximum=200)
+        return {'ok': True, 'directory': create_directory(path, name)}
+    if action == 'rename':
+        _require_confirm(payload, '重命名')
+        path = _require_text(payload.get('path'), 'path', maximum=1000)
+        name = _require_text(payload.get('name'), 'name', maximum=200)
+        return {'ok': True, 'item': rename_path(path, name)}
+    if action == 'upload':
+        _require_confirm(payload, '上传文件')
+        import base64
+        import binascii
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        path = _require_text(payload.get('path'), 'path', maximum=1000)
+        items = _require_list(
+            payload.get('files'), 'files',
+            maximum=20, item_type=dict,
+        )
+        uploads = []
+        total = 0
+        for item in items:
+            name = _require_text(item.get('name'), 'name', maximum=200)
+            encoded = item.get('content_base64')
+            if not isinstance(encoded, str):
+                raise ValueError('files 中每一项都需要 content_base64。')
+            if len(encoded) > (MAX_UPLOAD_BYTES * 4 // 3) + 16:
+                raise ValueError(f'{name} 超过单文件 50 MiB 上限。')
+            try:
+                raw = base64.b64decode(encoded, validate=True)
+            except (ValueError, binascii.Error):
+                raise ValueError(f'{name} 的 content_base64 无效。') from None
+            total += len(raw)
+            if total > MAX_UPLOAD_TOTAL:
+                raise ValueError('本次上传总大小超过 200 MiB 上限。')
+            uploads.append(SimpleUploadedFile(name, raw))
+        overwrite = _require_bool(payload.get('overwrite', False), 'overwrite')
+        return {
+            'ok': True,
+            'files': upload_files(path, uploads, overwrite=overwrite),
+        }
+    raise ValueError('action 必须是 list、read、write、mkdir、rename、upload、delete 或 prune。')
 
 
 @csrf_exempt

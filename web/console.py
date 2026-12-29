@@ -133,6 +133,8 @@ class ConsoleSite(AdminSite):
             path('source-environments/<str:source_id>/test/',csrf_protect(self.source_environment_test),name='source-environment-test'),
             path('maintenance/',self.admin_view(self.maintenance),name='maintenance'),
             path('files/',self.admin_view(self.files),name='files'),
+            path('files/download/',self.admin_view(self.file_download),name='file-download'),
+            path('files/edit/',self.admin_view(self.file_edit),name='file-edit'),
             path('maintenance/backups/<str:name>/',self.admin_view(self.backup_download),name='backup-download'),
             path('channels/transfer/',self.admin_view(self.channel_transfer),name='channel-transfer'),
             path('channels/export/<str:kind>/',self.admin_view(self.channel_export),name='channel-export'),
@@ -214,6 +216,14 @@ class ConsoleSite(AdminSite):
     def files(self, request):
         from .file_views import center
         return center(self, request)
+
+    def file_download(self, request):
+        from .file_views import download
+        return download(self, request)
+
+    def file_edit(self, request):
+        from .file_views import edit
+        return edit(self, request)
 
     def backup_download(self,request,name):
         from .maintenance_views import download

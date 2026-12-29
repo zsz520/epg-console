@@ -1,7 +1,8 @@
 document.querySelectorAll('form.workspace-actions').forEach(form => {
   const all = form.querySelector('[data-check-all]');
   if (!all) return;
-  const boxes = [...form.querySelectorAll('input[type=checkbox][name]:enabled')];
+  const boxes = [...form.querySelectorAll('input[type=checkbox][name]:enabled')]
+    .filter(box => !box.hasAttribute('data-bulk-option'));
   const count = form.querySelector('[data-selection-count]');
   const buttons = [...form.querySelectorAll('[data-selection-submit]')];
   const channels = boxes[0]?.name === 'channel_ids';

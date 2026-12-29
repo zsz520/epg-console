@@ -53,10 +53,13 @@ GET /api/ai/
 
 ## 文件管理
 
-文件管理只暴露 `data/` 下的白名单目录：`download`、`logo`、`xmltv`、`tasks`、`backups`、`cache`、`source-previews`、`code-updates`、`sources`。数据库、密钥、`staticfiles`、PostgreSQL/Redis 数据和恢复状态不可访问；符号链接会被拒绝。运行中的相关任务文件也会跳过。
+文件管理可以浏览 `data/` 根目录及全部子目录。`download`、`logo`、`xmltv`、`tasks`、`backups`、`cache`、`source-previews`、`code-updates`、`sources` 等目录可管理；数据库、密钥、`staticfiles`、PostgreSQL/Redis 数据和恢复状态显示为受保护只读项，不能下载、修改或删除。符号链接会被拒绝，运行中的相关任务文件也会跳过。
 
 - 先用 `GET /api/ai/files/`（只读密钥）或 `POST /api/ai/manage/files/` 的 `action: "list"`（写密钥）查看路径、大小和修改时间。支持 `path`、`q`、`recursive`、`extensions`、`older_than_days`、`sort`、`order`、`limit`、`offset`。
+- 读取或写入 UTF-8 文本：`action: "read"`；`action: "write", path, content, confirm: true`。新建目录用 `action: "mkdir", path, name, confirm: true`，重命名用 `action: "rename", path, name, confirm: true`。
+- 上传文件：`action: "upload", path, files: [{"name":"a.txt","content_base64":"..."}], confirm: true`；默认不覆盖同名文件，覆盖需 `overwrite: true`。
 - 删除指定文件：`{"action":"delete","paths":["tasks/12.log"],"dry_run":true}` 预览；确认后传 `"confirm":true` 执行。
+- 删除非空目录需显式传 `recursive: true`；顶层目录、受保护目录和包含受保护/运行中文件的目录不会被删除。
 - 按条件清理：`{"action":"prune","path":"tasks","older_than_days":30,"extensions":[".log"],"dry_run":true}`；或用 `keep_latest` 保留最新若干项。确认后传 `"confirm":true`。
 - `dry_run` 只返回匹配和计划删除数量，不删除文件。删除和清理不可撤销，执行前必须核对返回路径，不能凭文件名模糊匹配直接确认。
 

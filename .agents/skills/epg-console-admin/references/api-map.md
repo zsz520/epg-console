@@ -15,7 +15,7 @@
 - `GET /api/ai/failures/`、`inspections/`、`changes/`、`catalog-changes/`、`notifications/`：失败、体检、修改、目录变更与通知。
 - `GET /api/ai/logs/crawl/`、`logs/access/`：脱敏日志。
 - `GET /api/ai/config/`：非敏感设置、运行时和调度摘要。
-- `GET /api/ai/files/?path=&q=&recursive=&extensions=&older_than_days=&sort=&order=&limit=&offset=`：列出白名单目录中的文件和目录。
+- `GET /api/ai/files/?path=&q=&recursive=&extensions=&older_than_days=&sort=&order=&limit=&offset=`：列出 `data` 根目录或指定目录中的文件和目录，受保护项会带 `protected/editable` 标记。
 
 ## 频道与别名
 
@@ -74,7 +74,7 @@
 
 - `POST /api/ai/manage/inspections/`：`action: "run", scope: "enabled"|"all"`；或 `action: "crawl", report_id, channel_ids, override`。
 - `POST /api/ai/manage/maintenance/`：`action` 为 `backup`、`retry`、`cleanup_preview`、`cleanup`；执行清理要传 `confirm: true`。
-- `POST /api/ai/manage/files/`：`action: "list"` 列出受管文件；`action: "delete", paths: [...]` 删除指定文件；`action: "prune", path, older_than_days` 或 `keep_latest` 按条件清理。先传 `dry_run: true` 预览，执行时传 `confirm: true`。只允许 `download`、`logo`、`xmltv`、`tasks`、`backups`、`cache`、`source-previews`、`code-updates`、`sources`。
+- `POST /api/ai/manage/files/`：支持 `list`、`read`、`write`、`mkdir`、`rename`、`upload`、`delete`、`prune`。写入和删除/清理传 `confirm: true`；删除非空目录另传 `recursive: true`；清理可用 `dry_run: true` 预览。数据库、密钥、`staticfiles`、PostgreSQL/Redis 数据和恢复状态为受保护只读项。
 - `POST /api/ai/manage/catalog-changes/`：`action` 为 `replace_ids`、`sync_names`、`disable_removed`、`add_channels`、`dismiss`，附 `ids`。传 `dry_run: true` 只看计划；实际应用另传 `confirm: true`。
 - `POST /api/ai/manage/changes/{change_id}/undo/`：`{"confirm":true}`。
 - `POST /api/ai/manage/notifications/test/`：`{}`，提交测试通知。

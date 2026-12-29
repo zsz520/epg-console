@@ -620,7 +620,7 @@ def index(request):
                     'path', 'q', 'recursive', 'extensions',
                     'older_than_days', 'sort', 'order', 'limit', 'offset',
                 ],
-                'description': '列出受管目录中的文件和目录，不返回数据库、密钥或恢复文件',
+                'description': '浏览 data 根目录和子目录，受保护项只返回元数据',
             },
         ],
         'management_endpoints': [
@@ -699,7 +699,7 @@ def index(request):
             {
                 'method': 'POST',
                 'path': '/api/ai/manage/files/',
-                'description': '列出、预览删除、删除或按条件清理受管文件',
+                'description': '浏览、读写、新建、重命名、上传、删除或按条件清理文件',
                 'requires_scope': 'allow_write',
             },
             {
@@ -907,6 +907,11 @@ def files(request):
     return {
         **listing,
         'actions': {
+            'read': 'POST /api/ai/manage/files/ {"action":"read","path":"download/all.xml"}',
+            'write': 'POST /api/ai/manage/files/ {"action":"write","path":"download/a.txt","content":"...","confirm":true}',
+            'mkdir': 'POST /api/ai/manage/files/ {"action":"mkdir","path":"download","name":"new","confirm":true}',
+            'rename': 'POST /api/ai/manage/files/ {"action":"rename","path":"download/a.txt","name":"b.txt","confirm":true}',
+            'upload': 'POST /api/ai/manage/files/ {"action":"upload","path":"download","files":[{"name":"a.txt","content_base64":"..."}],"confirm":true}',
             'delete': 'POST /api/ai/manage/files/ {"action":"delete","paths":[...],"confirm":true}',
             'prune': 'POST /api/ai/manage/files/ {"action":"prune","path":"tasks","older_than_days":30,"confirm":true}',
             'dry_run': '传入 "dry_run": true 可先预览，不删除文件',

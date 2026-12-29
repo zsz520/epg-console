@@ -6,48 +6,15 @@
 <section class="hero compact">
   <div>
     <h1>文件管理</h1>
-    <p>浏览并删减 data 下的导出、台标、XMLTV、任务日志、缓存和备份。数据库、密钥和恢复状态不在管理范围内。</p>
+    <p>浏览 data 根目录及全部子目录，管理导出、台标、XMLTV、任务日志、缓存、备份和来源文件。数据库、密钥与恢复状态仅显示为受保护只读项。</p>
   </div>
 </section>
 {% if error %}<p class="errornote" role="alert">{{ error }}</p>{% endif %}
 
-{% if not listing.path %}
-<section class="panel workspace-panel">
-  <div class="workspace-heading">
-    <div>
-      <h2>受管目录</h2>
-      <p class="hint">只显示允许管理的目录；符号链接、数据库、密钥和恢复文件不会列出。</p>
-    </div>
-  </div>
-  <div class="workspace-metrics files-metrics">
-    <div><span>受管文件</span><strong>{{ listing.summary.files }}</strong></div>
-    <div><span>占用空间</span><strong>{{ listing.summary.size|filesizeformat }}</strong></div>
-    <div><span>目录数</span><strong>{{ listing.summary.roots }}</strong></div>
-  </div>
-  {% if listing.truncated %}<p class="hint">部分目录文件过多，统计仅包含扫描上限内的文件。</p>{% endif %}
-  <div class="file-root-grid">
-    {% for dir in listing.directories %}
-      {% if dir.exists %}
-      <a class="file-root-card" href="{% url 'admin:files' %}?path={{ dir.path|urlencode }}">
-        <span class="file-root-icon">{% include 'partials/icon.html' with name='folder' %}</span>
-        <span><strong>{{ dir.label }}</strong><small>{{ dir.description }}</small></span>
-        <span class="file-root-meta">{{ dir.file_count }} 个文件 · {{ dir.size|filesizeformat }}{% if dir.truncated %} · 部分统计{% endif %}</span>
-      </a>
-      {% else %}
-      <div class="file-root-card is-missing">
-        <span class="file-root-icon">{% include 'partials/icon.html' with name='folder' %}</span>
-        <span><strong>{{ dir.label }}</strong><small>{{ dir.description }}</small></span>
-        <span class="file-root-meta">目录尚未创建</span>
-      </div>
-      {% endif %}
-    {% endfor %}
-  </div>
-</section>
-{% else %}
 <section class="panel workspace-panel files-panel">
   <div class="workspace-heading">
     <div>
-      <h2>当前目录 <span class="count-badge">{{ listing.total }} 个文件</span></h2>
+      <h2>{% if listing.path %}目录内容{% else %}根目录{% endif %} <span class="count-badge">{{ listing.directory_count }} 个目录 · {{ listing.total }} 个文件</span>{% if listing.protected %} <span class="badge partial">受保护只读</span>{% endif %}</h2>
       <nav class="file-breadcrumb" aria-label="文件目录">
         {% for crumb in listing.breadcrumbs %}
           {% if not forloop.last %}<a href="{% url 'admin:files' %}{% if crumb.path %}?path={{ crumb.path|urlencode }}{% endif %}">{{ crumb.name }}</a><span>/</span>
@@ -55,17 +22,26 @@
         {% endfor %}
       </nav>
     </div>
-    <a class="button secondary" href="{% url 'admin:files' %}">返回全部</a>
+    <div class="file-head-actions">
+      {% if listing.path %}<a class="button secondary" href="{% url 'admin:files' %}">返回根目录</a>{% endif %}
+    </div>
   </div>
+  {% if not listing.path %}
+  <div class="workspace-metrics files-metrics">
+    <div><span>已统计文件</span><strong>{{ listing.summary.files }}</strong></div>
+    <div><span>占用空间</span><strong>{{ listing.summary.size|filesizeformat }}</strong></div>
+    <div><span>根目录条目</span><strong>{{ listing.summary.roots }} 个目录 · {{ listing.summary.root_files }} 个文件</strong></div>
+  </div>
+  {% endif %}
   <form method="get" class="workspace-toolbar files-filter">
     <input type="hidden" name="path" value="{{ listing.path }}">
-    <input type="search" name="q" value="{{ query }}" placeholder="搜索文件名或路径" aria-label="搜索文件">
+    <input type="search" name="q" value="{{ query }}" placeholder="搜索名称或路径" aria-label="搜索文件">
     <input type="text" name="extensions" value="{{ extensions }}" placeholder="扩展名，如 .xml,.gz" aria-label="扩展名">
     <input type="number" name="older_than_days" value="{{ older_than_days }}" min="0" max="3650" placeholder="早于天数" aria-label="早于多少天">
-    <label><input type="checkbox" name="recursive" value="1"{% if recursive %} checked{% endif %}> 包含子目录</label>
+    {% if listing.path %}<label><input type="checkbox" name="recursive" value="1"{% if recursive %} checked{% endif %}> 包含子目录</label>{% endif %}
     <select name="sort" aria-label="排序字段">
       <option value="mtime"{% if sort == 'mtime' %} selected{% endif %}>修改时间</option>
-      <option value="name"{% if sort == 'name' %} selected{% endif %}>文件名</option>
+      <option value="name"{% if sort == 'name' %} selected{% endif %}>名称</option>
       <option value="size"{% if sort == 'size' %} selected{% endif %}>大小</option>
     </select>
     <select name="order" aria-label="排序方向">
@@ -73,46 +49,104 @@
       <option value="asc"{% if order == 'asc' %} selected{% endif %}>升序</option>
     </select>
     <button type="submit" class="secondary">筛选</button>
-    <a href="{% url 'admin:files' %}?path={{ listing.path|urlencode }}">重置</a>
+    <a href="{% url 'admin:files' %}{% if listing.path %}?path={{ listing.path|urlencode }}{% endif %}">重置</a>
   </form>
   {% if listing.truncated %}<p class="hint">扫描达到上限，当前结果可能不完整。</p>{% endif %}
-  {% if listing.directories %}
-  <div class="file-subdirs">
-    <h3>子目录</h3>
-    <div class="file-subdir-list">
-      {% for dir in listing.directories %}
-      <a href="{% url 'admin:files' %}?path={{ dir.path|urlencode }}"><span>{% include 'partials/icon.html' with name='folder' %} {{ dir.name }}</span><small>{{ dir.file_count }} 个文件 · {{ dir.size|filesizeformat }}</small></a>
-      {% endfor %}
-    </div>
-  </div>
+
+  {% if rename_path and can_change %}
+  <form method="post" class="workspace-toolbar files-action-form">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="rename">
+    <input type="hidden" name="path" value="{{ rename_path }}">
+    <span class="hint">重命名：<code>{{ rename_path }}</code></span>
+    <input type="text" name="new_name" required maxlength="200" placeholder="新名称">
+    <button type="submit" class="primary">重命名</button>
+    <a href="{% url 'admin:files' %}{% if listing.path %}?path={{ listing.path|urlencode }}{% endif %}">取消</a>
+  </form>
   {% endif %}
+
   <form method="post" class="workspace-actions">
     {% csrf_token %}
     <div class="workspace-toolbar workspace-batch">
       <label><input type="checkbox" data-check-all> 全选本页</label>
-      {% if can_change %}<button type="submit" name="action" value="delete" class="secondary" data-selection-submit data-confirm="删除选中的文件？删除后无法恢复。" data-confirm-label="删除" data-confirm-danger>删除选中</button>{% endif %}
+      {% if can_change %}<button type="submit" name="action" value="delete" class="secondary" data-selection-submit data-confirm="删除选中的文件和目录？删除后无法恢复。" data-confirm-label="删除" data-confirm-danger>删除选中</button>
+      <label class="file-recursive-option"><input type="checkbox" name="delete_recursive" value="1" data-bulk-option> 递归删除非空目录</label>{% endif %}
       <small data-selection-count role="status"></small>
-      <small>运行中的任务文件会自动跳过。</small>
+      <small>受保护项只读；运行中的任务文件会自动跳过。</small>
     </div>
     <div class="table-scroll"><table class="console-table workspace-table file-table">
-      <thead><tr><th>选择</th><th>文件名</th><th>类型</th><th>大小</th><th>修改时间</th></tr></thead>
+      <thead><tr><th>选择</th><th>名称</th><th>类型</th><th>大小</th><th>修改时间</th><th>操作</th></tr></thead>
       <tbody>
+        {% for item in listing.directories %}
+        <tr class="{% if item.protected %}is-protected{% endif %}">
+          <td><input type="checkbox" name="paths" value="{{ item.path }}" aria-label="选择目录 {{ item.name }}"{% if not item.deletable or not can_change %} disabled{% endif %}></td>
+          <td class="workspace-name"><a href="{% url 'admin:files' %}?path={{ item.path|urlencode }}">{% include 'partials/icon.html' with name='folder' %} <strong>{{ item.label|default:item.name }}</strong></a><small>{{ item.path }}{% if item.description %} · {{ item.description }}{% endif %}{% if item.managed %} · 受管目录{% endif %}</small></td>
+          <td data-label="类型">目录{% if item.protected %} <span class="badge partial">受保护</span>{% endif %}</td>
+          <td data-label="大小">{% if item.size is not None %}{{ item.size|filesizeformat }}{% else %}—{% endif %}</td>
+          <td data-label="修改时间">{{ item.modified|date:'Y-m-d H:i:s' }}</td>
+          <td data-label="操作" class="file-actions">
+            <a href="{% url 'admin:files' %}?path={{ item.path|urlencode }}">进入</a>
+            {% if item.editable and item.deletable and can_change %}<a href="{% url 'admin:files' %}?path={{ listing.path|urlencode }}&amp;rename={{ item.path|urlencode }}">重命名</a>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
         {% for item in file_page %}
-        <tr>
-          <td><input type="checkbox" name="paths" value="{{ item.path }}" aria-label="选择 {{ item.name }}"{% if not can_change %} disabled{% endif %}></td>
-          <td class="workspace-name"><strong>{{ item.name }}</strong><small>{{ item.path }}</small></td>
-          <td data-label="类型"><code>{{ item.extension|default:'—' }}</code></td>
+        <tr class="{% if item.protected %}is-protected{% endif %}">
+          <td><input type="checkbox" name="paths" value="{{ item.path }}" aria-label="选择文件 {{ item.name }}"{% if not item.deletable or not can_change %} disabled{% endif %}></td>
+          <td class="workspace-name">{% if item.text_editable %}<a href="{% url 'admin:file-edit' %}?path={{ item.path|urlencode }}"><strong>{{ item.name }}</strong></a>{% else %}<strong>{{ item.name }}</strong>{% endif %}<small>{{ item.path }}</small></td>
+          <td data-label="类型"><code>{{ item.extension|default:'文件' }}</code>{% if item.protected %} <span class="badge partial">受保护</span>{% endif %}</td>
           <td data-label="大小">{{ item.size|filesizeformat }}</td>
           <td data-label="修改时间">{{ item.modified|date:'Y-m-d H:i:s' }}</td>
+          <td data-label="操作" class="file-actions">
+            {% if item.text_editable %}<a href="{% url 'admin:file-edit' %}?path={{ item.path|urlencode }}">编辑</a>{% endif %}
+            {% if item.editable %}<a href="{% url 'admin:file-download' %}?path={{ item.path|urlencode }}">下载</a>{% endif %}
+            {% if item.editable and can_change %}<a href="{% url 'admin:files' %}?path={{ listing.path|urlencode }}&amp;rename={{ item.path|urlencode }}">重命名</a>{% endif %}
+            {% if not item.editable %}<span class="badge partial">只读</span>{% endif %}
+          </td>
         </tr>
-        {% empty %}<tr><td colspan="5" class="workspace-empty">当前目录没有符合条件的文件。</td></tr>{% endfor %}
+        {% empty %}
+        {% if not listing.directories %}<tr><td colspan="6" class="workspace-empty">当前目录为空。</td></tr>{% endif %}
+        {% endfor %}
       </tbody>
     </table></div>
   </form>
   {% management_pagination file_page label='个文件' %}
 </section>
 
-{% if can_change %}
+{% if listing.path and listing.editable and can_change %}
+<section class="panel workspace-panel files-actions-panel">
+  <div class="workspace-heading">
+    <div><h2>新建与上传</h2><p class="hint">当前目录：<code>{{ listing.path }}</code>。新建和上传的文件保存在该目录。</p></div>
+  </div>
+  <div class="files-action-grid">
+    <form method="post" class="files-action-card">
+      {% csrf_token %}
+      <h3>新建目录</h3>
+      <input type="hidden" name="action" value="mkdir">
+      <input type="hidden" name="path" value="{{ listing.path }}">
+      <input type="text" name="name" required maxlength="200" placeholder="目录名称">
+      <button type="submit" class="secondary">新建目录</button>
+    </form>
+    <form method="post" class="files-action-card">
+      {% csrf_token %}
+      <h3>新建文本文件</h3>
+      <input type="hidden" name="action" value="create-file">
+      <input type="hidden" name="path" value="{{ listing.path }}">
+      <input type="text" name="name" required maxlength="200" placeholder="例如 notes.txt">
+      <button type="submit" class="secondary">新建并编辑</button>
+    </form>
+    <form method="post" enctype="multipart/form-data" class="files-action-card files-upload-card">
+      {% csrf_token %}
+      <h3>上传文件</h3>
+      <input type="hidden" name="action" value="upload">
+      <input type="hidden" name="path" value="{{ listing.path }}">
+      <input type="file" name="files" multiple required>
+      <label><input type="checkbox" name="overwrite" value="1"> 覆盖同名文件</label>
+      <button type="submit" class="secondary">上传文件</button>
+    </form>
+  </div>
+</section>
+
 <section class="panel workspace-panel files-prune">
   <div class="workspace-heading">
     <div>
@@ -149,7 +183,6 @@
   </div>
   {% endif %}
 </section>
-{% endif %}
 {% endif %}
 <script src="{% static 'console/workspaces.js' %}" defer></script>
 {% endblock %}
