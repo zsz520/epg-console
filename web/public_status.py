@@ -154,7 +154,7 @@ def daily_coverage(channel_ids, day, *, check_output=False):
                 begin, end, date = item
             if date == day:
                 coverage.starts += 1
-            if end is not None and end > begin:
+            if check_output and end is not None and end > begin:
                 local_begin = timezone.localtime(begin)
                 local_end = timezone.localtime(end)
                 next_midnight = timezone.make_aware(datetime.datetime.combine(
