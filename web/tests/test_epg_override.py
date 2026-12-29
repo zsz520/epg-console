@@ -171,7 +171,7 @@ class EpgOverrideTests(TestCase):
         pushed = Task(pk=999)
         with patch('web.source_concurrency.channel_job', side_effect=channel_job), \
                 patch('web.source_concurrency.run_jobs', side_effect=run_sync), \
-                patch('crawl.crawl.gen_xml', return_value=(0, '/unused.xml')) as gen_xml, \
+                patch('crawl.crawl.gen_xml_files', return_value={}) as gen_xml_files, \
                 patch('web.xml_output.compress_xml'), \
                 patch('crawl.crawl.gen_test_m3u'), \
                 patch('web.git_push.queue_after_export', return_value=pushed):
@@ -180,7 +180,7 @@ class EpgOverrideTests(TestCase):
         self.assertEqual(task.status, 'success')
         self.assertIn('成功 1/1', task.summary)
         self.assertIn('Git 推送任务 #999 已排队', task.summary)
-        self.assertEqual(gen_xml.call_count, 4)
+        self.assertEqual(gen_xml_files.call_count, 1)
         self.assertEqual(list(Epg.objects.filter(channel_id=str(self.first.pk)).values_list('title', flat=True)),
                          ['新节目'])
         failure.refresh_from_db()
@@ -201,14 +201,14 @@ class EpgOverrideTests(TestCase):
         with patch('web.source_concurrency.channel_job',
                    return_value=lambda: {'success': 0, 'epgs': [], 'msg': '上游暂无节目'}), \
                 patch('web.source_concurrency.run_jobs', side_effect=run_sync), \
-                patch('crawl.crawl.gen_xml') as gen_xml, \
+                patch('crawl.crawl.gen_xml_files') as gen_xml_files, \
                 patch('web.git_push.queue_after_export') as push:
             run(task)
         task.refresh_from_db()
         self.assertEqual(task.status, 'failed')
         self.assertIn('保留旧数据', task.summary)
         self.assertTrue(Epg.objects.filter(pk=old.pk, title='旧节目').exists())
-        gen_xml.assert_not_called()
+        gen_xml_files.assert_not_called()
         push.assert_not_called()
 
     def test_partial_success_overwrites_only_successful_channel(self):
@@ -233,7 +233,7 @@ class EpgOverrideTests(TestCase):
             return lambda: results[channel_id]
         with patch('web.source_concurrency.channel_job', side_effect=channel_job), \
                 patch('web.source_concurrency.run_jobs', side_effect=run_sync), \
-                patch('crawl.crawl.gen_xml', return_value=(0, '/unused.xml')), \
+                patch('crawl.crawl.gen_xml_files', return_value={}), \
                 patch('web.xml_output.compress_xml'), \
                 patch('crawl.crawl.gen_test_m3u'), \
                 patch('web.git_push.queue_after_export'):
@@ -272,7 +272,7 @@ class EpgOverrideTests(TestCase):
             return lambda: result
         with patch('web.source_concurrency.channel_job', side_effect=channel_job), \
                 patch('web.source_concurrency.run_jobs', side_effect=run_sync), \
-                patch('crawl.crawl.gen_xml', return_value=(0, '/unused.xml')), \
+                patch('crawl.crawl.gen_xml_files', return_value={}), \
                 patch('web.xml_output.compress_xml'), \
                 patch('crawl.crawl.gen_test_m3u'), \
                 patch('web.git_push.queue_after_export'):
@@ -315,7 +315,7 @@ class EpgOverrideTests(TestCase):
             return lambda: results[target_date]
         with patch('web.source_concurrency.channel_job', side_effect=channel_job), \
                 patch('web.source_concurrency.run_jobs', side_effect=run_sync), \
-                patch('crawl.crawl.gen_xml', return_value=(0, '/unused.xml')), \
+                patch('crawl.crawl.gen_xml_files', return_value={}), \
                 patch('web.xml_output.compress_xml'), \
                 patch('crawl.crawl.gen_test_m3u'), \
                 patch('web.git_push.queue_after_export'):

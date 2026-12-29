@@ -188,6 +188,97 @@ class XmlOutputTests(TestCase):
             self.assertEqual(root.findall('.//desc'), [])
             self.assertIsNotNone(root.find('.//programme/title'))
 
+    def test_multi_export_matches_individual_xml_files(self):
+        from crawl.crawl import gen_xml, gen_xml_files
+        from utils.general import xmlinfo
+
+        today = timezone.localdate()
+        start = timezone.make_aware(datetime.datetime.combine(today, datetime.time()))
+        channels = [
+            Channel.objects.create(
+                name='央视测试', tvg_name='cctv-test', tvg_id='cctv-test',
+                sort='央视', source='cctv', channel_id='<cctv:1>',
+                ineed=1, has_epg=1,
+                logo='https://example.com/cctv.png',
+            ),
+            Channel.objects.create(
+                name='地方测试', tvg_name='local-test', tvg_id='local-test',
+                sort='辽宁', source='cctv', channel_id='<cctv:2>',
+                ineed=1, has_epg=1,
+            ),
+            Channel.objects.create(
+                name='海外测试', tvg_name='oversea-test', tvg_id='oversea-test',
+                sort='香港', source='cctv', channel_id='<cctv:3>',
+                ineed=1, has_epg=1,
+            ),
+        ]
+        for index, channel in enumerate(channels):
+            Epg.objects.create(
+                channel_id=str(channel.pk), program_date=today,
+                starttime=start + datetime.timedelta(hours=index),
+                endtime=start + datetime.timedelta(hours=index + 1),
+                title=f'节目 & <{index}>', descr=f'简介 {index}', source='cctv',
+            )
+        config = get_config()
+        config.fill_programme_gaps = False
+        config.options = {
+            **(config.options or {}),
+            'export_include_descriptions': True,
+            'export_include_logos': True,
+            'export_include_placeholder': True,
+            'cc_categories': ['央视', '卫视'],
+            'local_categories': ['辽宁'],
+            'overseas_categories': ['香港', '澳门', '台湾', '海外'],
+        }
+        config.save()
+
+        with tempfile.TemporaryDirectory() as directory, \
+                patch('crawl.crawl.cname', 0):
+            single_dir = Path(directory) / 'single'
+            multi_dir = Path(directory) / 'multi'
+            single_dir.mkdir()
+            multi_dir.mkdir()
+            with patch.dict('crawl.crawl.dirs', {'share': str(single_dir)}, clear=False):
+                for sort in xmlinfo:
+                    gen_xml(sort)
+            with patch.dict('crawl.crawl.dirs', {'share': str(multi_dir)}, clear=False):
+                results = gen_xml_files(xmlinfo)
+            self.assertEqual(set(results), set(xmlinfo))
+            for sort, item in xmlinfo.items():
+                self.assertEqual(
+                    (single_dir / item['basename']).read_bytes(),
+                    (multi_dir / item['basename']).read_bytes(),
+                    sort,
+                )
+
+    def test_multi_export_projects_shared_channels_once(self):
+        from crawl.crawl import gen_xml_files
+        from utils.general import xmlinfo
+        from web.programmes import project as real_project
+
+        today = timezone.localdate()
+        start = timezone.make_aware(datetime.datetime.combine(today, datetime.time()))
+        channel = Channel.objects.create(
+            name='共享频道', tvg_name='shared-test', tvg_id='shared-test',
+            sort='央视', source='cctv', channel_id='<cctv:1>',
+            ineed=1, has_epg=1,
+        )
+        Epg.objects.create(
+            channel_id=str(channel.pk), program_date=today,
+            starttime=start, endtime=start + datetime.timedelta(hours=1),
+            title='共享节目', descr='', source='cctv',
+        )
+        config = get_config()
+        config.fill_programme_gaps = False
+        config.save()
+
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict('crawl.crawl.dirs', {'share': directory}, clear=False), \
+                patch('crawl.crawl.cname', 0), \
+                patch('web.programmes.project', wraps=real_project) as project_mock:
+            gen_xml_files(xmlinfo)
+        self.assertEqual(project_mock.call_count, 1)
+
 
 class XmlExportSettingsTests(TestCase):
     def setUp(self):

@@ -44,7 +44,10 @@ def compress_xml(filename):
     temporary = target.with_name(target.name + '.tmp')
     try:
         with source.open('rb') as src, temporary.open('wb') as raw:
-            with gzip.GzipFile(filename=source.name, mode='wb', fileobj=raw, mtime=0) as dst:
+            with gzip.GzipFile(
+                filename=source.name, mode='wb', fileobj=raw, mtime=0,
+                compresslevel=6,
+            ) as dst:
                 shutil.copyfileobj(src, dst)
         os.replace(temporary, target)
     finally:

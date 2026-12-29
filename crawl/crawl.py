@@ -229,13 +229,12 @@ def main():
         ], when=run_when)
     from web.xml_output import compress_xml, export_lock
     with export_lock(dirs["share"]):
-        for s in xmlinfo:
-            xmlgen_ret = gen_xml(s)
+        generated = gen_xml_files(xmlinfo)
+        for s, xmlgen_ret in generated.items():
             epgs_no1, epgsdir = xmlgen_ret[0], xmlgen_ret[1]
             epgs_no = epgs_no1 if epgs_no1 > epgs_no else epgs_no
             compress_xml(epgsdir)
             log('压缩文件已生成：' + epgsdir + '.gz')
-            # 生成html主页
         # 生成test.m3u
         channels = Channel.get_need_channels(Channel, "all")[0]
         gen_test_m3u_ret = gen_test_m3u(channels, dirs["testm3u_dir"])
@@ -412,16 +411,30 @@ def get_epg(channel, dt, func_arg=0, earliest_date=None, round_retry=False):
     return {**ret, 'all_sources_empty':not only and not unavailable and not missing_primary and bool(empty_results) and all(empty_results)}
 
 
-# 生成某个分类的XML(所有、央视及卫视、地方、海外）
-def gen_xml(sort):
+# 生成多个分类的 XML：同一频道只查询、投影和序列化一次，再写入对应文件。
+def gen_xml_files(sorts):
+    from collections import defaultdict
     from web.options import apply_runtime_options
     from web.xml_output import text as xml_text, attribute as xml_attribute
     from web.programmes import project
-    from types import SimpleNamespace
-    opts=apply_runtime_options()
-    add_info_title,add_info_desc=opts['title_suffix'],opts['description_suffix']
+    from web.runtime_config import get_config
+    from web.text_processing import display_text
+    from django.db.models import Q
+    from web.channel_categories import matching
+    from urllib.parse import urlsplit
+
+    if isinstance(sorts, str):
+        sorts = [sorts]
+    sorts = list(dict.fromkeys(sorts))
+    if not sorts:
+        return {}
     if cname:  # 测试时不生成
-        return 0
+        return {sort: 0 for sort in sorts}
+
+    config = get_config()
+    opts = apply_runtime_options(config)
+    add_info_title = opts['title_suffix']
+    add_info_desc = opts['description_suffix']
     generator_info_url = str(opts.get('export_generator_info_url') or '').strip()
     xmlhead = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE tv SYSTEM "xmltv.dtd">\n'
     xmlhead += '<tv generator-info-name="EPG Console"'
@@ -430,111 +443,214 @@ def gen_xml(sort):
     xmlhead += '>\n'
     xmlbottom = "</tv>\n"
     get_days = crawl_info["gen_xml_days"]
-    xmldir = "%s/%s" % (dirs["share"], xmlinfo[sort]["basename"])
+    today = timezone.localdate()
+    need_date = today + datetime.timedelta(days=get_days - 1)
     tz = " +0800"
-    need_date = timezone.localdate() + datetime.timedelta(days=get_days-1)
-    channels = Channel.get_need_channels(Channel, xmlinfo[sort]["sortname"])
-    from django.db.models import Q
-    from web.channel_categories import matching
-    visible=channels[0].exclude(matching(opts['exclude_categories']) & ~Q(name__in=opts['include_channels']) & ~Q(tvg_name__in=opts['include_channels']))
-    channel_ids = visible.values_list('pk', flat=True)
-    epg_count = Epg.get_epgs(Epg, channel_ids, need_date).count()
-    log(
-        "crawl-gen_xml共有：%s 个频道,%s条信息需要生成"
-        % (channel_ids.count(), epg_count)
-    )
 
-    def exportable(rows):
-        for channel in rows:
-            if not (
-                bool(set(channel.category_names) & set(in_exclude_channel["xml"]))
-                and channel.name not in in_exclude_channel["include_xml"]
-                and channel.tvg_name not in in_exclude_channel["include_xml"]
-            ):
-                yield channel
+    def exportable(channel):
+        return not (
+            bool(set(channel.category_names) & set(in_exclude_channel["xml"]))
+            and channel.name not in in_exclude_channel["include_xml"]
+            and channel.tvg_name not in in_exclude_channel["include_xml"]
+        )
 
-    f = open(xmldir + '.tmp', "w", encoding="utf-8")
-    f.write(xmlhead)
-    xml_ids = {}
-    for channel in exportable(visible.iterator(chunk_size=500)):
-        xml_ids[str(channel.pk)] = channel.xmltv_id
+    sort_channels = {}
+    channel_sorts = defaultdict(list)
+    channel_objects = {}
+    for sort in sorts:
+        channels = Channel.get_need_channels(Channel, xmlinfo[sort]["sortname"])
+        visible = channels[0].exclude(
+            matching(opts['exclude_categories'])
+            & ~Q(name__in=opts['include_channels'])
+            & ~Q(tvg_name__in=opts['include_channels'])
+        )
+        visible_channels = list(visible.iterator(chunk_size=500))
+        visible_ids = [channel.pk for channel in visible_channels]
+        epg_count = Epg.get_epgs(Epg, visible_ids, need_date).count()
+        log(
+            "crawl-gen_xml共有：%s 个频道,%s条信息需要生成"
+            % (len(visible_ids), epg_count)
+        )
+        exportable_channels = [
+            channel for channel in visible_channels if exportable(channel)
+        ]
+        sort_channels[sort] = exportable_channels
+        for channel in exportable_channels:
+            channel_sorts[str(channel.pk)].append(sort)
+            channel_objects[channel.pk] = channel
+
+    if 'all' in sort_channels:
+        master_channels = sort_channels['all']
+    else:
+        from web.ordering import ordered_channels
+        master_channels = list(
+            ordered_channels(Channel.objects.filter(pk__in=channel_objects.keys()))
+        )
+    # Keep only channels that are part of at least one requested export.
+    master_channels = [
+        channel for channel in master_channels if str(channel.pk) in channel_sorts
+    ]
+
+    def channel_xml(channel):
         c = '  <channel id=%s>\n    <display-name lang="zh">%s</display-name>\n' % (
             xml_attribute(channel.xmltv_id),
-            xml_text(channel.name if opts['export_display_name']=='name' else channel.tvg_name),
+            xml_text(
+                channel.name
+                if opts['export_display_name'] == 'name'
+                else channel.tvg_name
+            ),
         )
         if opts['export_include_logos'] and channel.logo:
-            from urllib.parse import urlsplit
             try:
-                logo=urlsplit(channel.logo)
-                if logo.scheme in ('http','https') and logo.hostname:
+                logo = urlsplit(channel.logo)
+                if logo.scheme in ('http', 'https') and logo.hostname:
                     c += '    <icon src=%s/>\n' % xml_attribute(channel.logo)
             except ValueError:
                 pass
-        f.write(c+'  </channel>\n')
+        return c + '  </channel>\n'
 
-    def channel_batches():
-        # Reuse the exact channel order and XML ID snapshot written above.
-        # Re-evaluating the visible queryset here could mix two versions when
-        # an editor changes a channel while a large export is running.
-        identifiers = [int(pk) for pk in xml_ids]
-        for offset in range(0, len(identifiers), 500):
-            chunk = identifiers[offset:offset + 500]
-            channels = Channel.objects.in_bulk(chunk)
-            yield [channels[pk] for pk in chunk if pk in channels]
-    noepg_channel = (
-        '  <channel id="9999">\n    <display-name lang="zh">noepg</display-name>\n  </channel>\n'
-    )
-    if opts['export_include_placeholder']:
-        f.write(noepg_channel)
-    projected_total = 0
-    from web.text_processing import display_text
-    for channel_batch in channel_batches():
-        batch_ids = [channel.pk for channel in channel_batch]
-        batch_key = {str(pk) for pk in batch_ids}
-        channel_order = {str(channel.pk): index for index, channel in enumerate(channel_batch)}
-        epgs = Epg.get_epgs(Epg, batch_ids, need_date)
-        projected=project([epg.to_dict() for epg in epgs],channel_ids=batch_ids,date_range=(timezone.localdate(),need_date))
-        projected = sorted(
-            (row for row in projected if str(row['channel_id']) in batch_key
-             and timezone.localdate() <= row['program_date'] <= need_date),
-            key=lambda row: (channel_order[str(row['channel_id'])], row['starttime']),
-        )
-        projected_total += len(projected)
-        for row in projected:
-            epg=SimpleNamespace(**row)
-            if epg.endtime is None:
-                epg.endtime=timezone.make_aware(datetime.datetime.combine(epg.program_date,datetime.time(23,59,59)))
-            start = epg.starttime.astimezone(tz=tz_sh).strftime("%Y%m%d%H%M%S") + tz
-            end = epg.endtime.astimezone(tz=tz_sh).strftime("%Y%m%d%H%M%S") + tz
-            id = xml_attribute(xml_ids.get(str(epg.channel_id), str(epg.channel_id)))
-            title = display_text(epg.title,opts) + ('' if row.get('gap_filler') else add_info_title)
-            title = xml_text(title)
-            desc = ''
-            desc_line = ''
-            if opts['export_include_descriptions']:
-                desc = display_text(epg.descr,opts) + add_info_desc
-                desc_line = ('    <desc lang="zh">%s</desc>\n' % xml_text(desc)) if desc.strip() else ''
-            programinfo = (
-                '  <programme channel=%s start="%s" stop="%s">\n'
-                '    <title lang="zh">%s</title>\n'
-                '%s'
-                '  </programme>\n'
-                % (id, start, end, title, desc_line)
+    def programme_xml(row, xmltv_id):
+        starttime = row['starttime']
+        endtime = row.get('endtime')
+        if endtime is None:
+            endtime = timezone.make_aware(
+                datetime.datetime.combine(row['program_date'], datetime.time(23, 59, 59))
             )
-            f.write(programinfo)
-    for x in range(get_days if opts['export_include_placeholder'] else 0):
-        noepg_program_day = noepg(
-            timezone.localdate() + datetime.timedelta(days=x)
+        start = starttime.astimezone(tz=tz_sh).strftime("%Y%m%d%H%M%S") + tz
+        end = endtime.astimezone(tz=tz_sh).strftime("%Y%m%d%H%M%S") + tz
+        title = display_text(row.get('title'), opts) + (
+            '' if row.get('gap_filler') else add_info_title
         )
-        f.write(noepg_program_day)
-    f.write(xmlbottom)
-    f.close()
-    os.replace(xmldir + '.tmp', xmldir)
-    log(
-        "crawl-gen_xml 已经生成:%s 分类xml文件：%s"
-        % (xmlinfo[sort]["sortname"], xmldir)
-    )
-    return [projected_total, xmldir]
+        title = xml_text(title)
+        desc_line = ''
+        if opts['export_include_descriptions']:
+            desc = display_text(row.get('descr'), opts) + add_info_desc
+            if desc.strip():
+                desc_line = '    <desc lang="zh">%s</desc>\n' % xml_text(desc)
+        return (
+            '  <programme channel=%s start="%s" stop="%s">\n'
+            '    <title lang="zh">%s</title>\n'
+            '%s'
+            '  </programme>\n'
+            % (xml_attribute(xmltv_id), start, end, title, desc_line)
+        )
+
+    files = {}
+    temporary = {}
+    destinations = {}
+    try:
+        for sort in sorts:
+            xmldir = "%s/%s" % (dirs["share"], xmlinfo[sort]["basename"])
+            temporary[sort] = xmldir + '.tmp'
+            destinations[sort] = xmldir
+            files[sort] = open(temporary[sort], "w", encoding="utf-8")
+            files[sort].write(xmlhead)
+
+        for channel in master_channels:
+            tag = channel_xml(channel)
+            for sort in channel_sorts[str(channel.pk)]:
+                files[sort].write(tag)
+
+        noepg_channel = (
+            '  <channel id="9999">\n'
+            '    <display-name lang="zh">noepg</display-name>\n'
+            '  </channel>\n'
+        )
+        if opts['export_include_placeholder']:
+            for sort in sorts:
+                files[sort].write(noepg_channel)
+
+        xml_id_by_channel = {
+            str(channel.pk): channel.xmltv_id for channel in master_channels
+        }
+        projected_totals = {sort: 0 for sort in sorts}
+        batch_size = 500
+        for offset in range(0, len(master_channels), batch_size):
+            batch_channels = master_channels[offset:offset + batch_size]
+            batch_ids = [channel.pk for channel in batch_channels]
+            batch_key = {str(pk) for pk in batch_ids}
+            channel_order = {
+                str(channel.pk): index
+                for index, channel in enumerate(batch_channels)
+            }
+            epgs = Epg.get_epgs(Epg, batch_ids, need_date)
+            projected = project(
+                [epg.to_dict() for epg in epgs],
+                split=config.split_midnight,
+                fill=config.fill_programme_gaps,
+                midnight_fill=bool(opts.get('fill_midnight_start', True)),
+                gap_title=str(opts.get('gap_filler_title') or '').strip()
+                or '精彩继续',
+                midnight_title=str(opts.get('midnight_start_title') or '').strip()
+                or '开始',
+                channel_ids=batch_ids,
+                date_range=(today, need_date),
+            )
+            projected = sorted(
+                (
+                    row
+                    for row in projected
+                    if str(row['channel_id']) in batch_key
+                    and today <= row['program_date'] <= need_date
+                ),
+                key=lambda row: (
+                    channel_order[str(row['channel_id'])],
+                    row['starttime'],
+                ),
+            )
+            for row in projected:
+                channel_key = str(row['channel_id'])
+                target_sorts = channel_sorts.get(channel_key)
+                if not target_sorts:
+                    continue
+                programinfo = programme_xml(
+                    row,
+                    xml_id_by_channel.get(channel_key, channel_key),
+                )
+                for sort in target_sorts:
+                    files[sort].write(programinfo)
+                    projected_totals[sort] += 1
+
+        if opts['export_include_placeholder']:
+            for x in range(get_days):
+                noepg_program_day = noepg(today + datetime.timedelta(days=x))
+                for sort in sorts:
+                    files[sort].write(noepg_program_day)
+
+        for sort in sorts:
+            files[sort].write(xmlbottom)
+            files[sort].close()
+        files.clear()
+        for sort in sorts:
+            os.replace(temporary[sort], destinations[sort])
+            log(
+                "crawl-gen_xml 已经生成:%s 分类xml文件：%s"
+                % (xmlinfo[sort]["sortname"], destinations[sort])
+            )
+    except Exception:
+        for stream in files.values():
+            try:
+                stream.close()
+            except Exception:
+                pass
+        for path in temporary.values():
+            try:
+                os.unlink(path)
+            except FileNotFoundError:
+                pass
+        raise
+
+    return {
+        sort: [projected_totals[sort], destinations[sort]]
+        for sort in sorts
+    }
+
+
+# 生成某个分类的 XML，保留单文件调用接口。
+def gen_xml(sort):
+    if cname:  # 测试时不生成
+        return 0
+    return gen_xml_files([sort])[sort]
 
 
 def gen_test_m3u(channels, test_dir):

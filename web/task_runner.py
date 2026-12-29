@@ -192,7 +192,7 @@ def main(pk):
         if task.params.get('environment_crawl') and task.source != 'xmltv':
             queue_environment_epg(task)
     else:
-        from crawl.crawl import gen_xml
+        from crawl.crawl import gen_xml_files
         if task.kind == 'epg':
             from django.utils import timezone
             from .models import Channel, Epg, RuntimeConfig
@@ -424,8 +424,7 @@ def main(pk):
             from utils.general import dirs, xmlinfo
             from .xml_output import compress_xml, export_lock
             with export_lock(dirs['share']):
-                for sort in xmlinfo:
-                    _, filename = gen_xml(sort)
+                for _, filename in gen_xml_files(xmlinfo).values():
                     compress_xml(filename)
                 from crawl.crawl import gen_test_m3u
                 gen_test_m3u(
@@ -450,8 +449,7 @@ def main(pk):
             from .models import Channel
             from .xml_output import compress_xml, export_lock
             with export_lock(dirs['share']):
-                for sort in xmlinfo:
-                    _, filename = gen_xml(sort)
+                for _, filename in gen_xml_files(xmlinfo).values():
                     compress_xml(filename)
                 from crawl.crawl import gen_test_m3u
                 gen_test_m3u(

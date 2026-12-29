@@ -41,7 +41,7 @@ class TaskRecoveryTests(TestCase):
     def run_retry(self, task, fetch):
         from web.failures import run
         with patch('crawl.crawl.get_epg', side_effect=fetch), \
-                patch('crawl.crawl.gen_xml', return_value=(0, '/unused.xml')), \
+                patch('crawl.crawl.gen_xml_files', return_value={}), \
                 patch('web.xml_output.compress_xml'):
             run(task)
         task.refresh_from_db()

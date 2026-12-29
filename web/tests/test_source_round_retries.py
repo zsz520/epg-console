@@ -194,7 +194,7 @@ class SourceRoundCrawlTests(TestCase):
 
         with patch('web.source_concurrency.channel_job', side_effect=make_job), \
                 patch('web.source_concurrency.source_workers', return_value=1), \
-                patch('crawl.crawl.gen_xml', return_value=(0, '/unused.xml')), \
+                patch('crawl.crawl.gen_xml_files', return_value={}), \
                 patch('web.xml_output.compress_xml'), \
                 patch('crawl.crawl.gen_test_m3u'), \
                 patch('web.git_push.queue_after_export'):
@@ -249,7 +249,7 @@ class SourceRoundCrawlTests(TestCase):
             }
 
         with patch('crawl.crawl.get_epg', side_effect=fetch), \
-                patch('crawl.crawl.gen_xml', return_value=(0, '/unused.xml')), \
+                patch('crawl.crawl.gen_xml_files', return_value={}), \
                 patch('web.xml_output.compress_xml'), \
                 patch('web.git_push.queue_after_export'):
             run(task)
@@ -312,7 +312,7 @@ class SourceRoundCrawlTests(TestCase):
 
         with patch('web.source_concurrency.channel_job', side_effect=make_job), \
                 patch('web.source_concurrency.source_workers', return_value=1), \
-                patch('crawl.crawl.gen_xml', return_value=(0, '/unused.xml')), \
+                patch('crawl.crawl.gen_xml_files', return_value={}), \
                 patch('web.xml_output.compress_xml'), \
                 patch('crawl.crawl.gen_test_m3u'), \
                 patch('web.git_push.queue_after_export'):

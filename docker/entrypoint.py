@@ -98,19 +98,20 @@ if role in ('web', 'all'):
                 User.objects.create_superuser(username=username, password=password)
                 print(f'Administrator: {username}; password saved to /data/admin-password.txt', flush=True)
         marker.touch()
-    from crawl.crawl import gen_xml
+    from crawl.crawl import gen_xml_files
     from utils.general import xmlinfo
-    from web.xml_output import export_lock
+    from web.xml_output import compress_xml, export_lock
     from web.options import apply_runtime_options
     apply_runtime_options()
     with export_lock(data / 'download'):
-        for config in xmlinfo:
-            if restored or upgrading or not (data / 'download' / xmlinfo[config]['basename']).exists():
-                _,filename=gen_xml(config)
-                import gzip,shutil
-                with open(filename,'rb') as src,gzip.open(filename+'.gz.tmp','wb') as dst:
-                    shutil.copyfileobj(src,dst)
-                os.replace(filename+'.gz.tmp',filename+'.gz')
+        targets = [
+            config for config in xmlinfo
+            if restored or upgrading
+            or not (data / 'download' / xmlinfo[config]['basename']).exists()
+        ]
+        if targets:
+            for _, filename in gen_xml_files(targets).values():
+                compress_xml(filename)
     if restored or upgrading:
         from crawl.crawl import gen_test_m3u
         from utils.general import dirs

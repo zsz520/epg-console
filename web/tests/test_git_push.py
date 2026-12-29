@@ -437,7 +437,7 @@ class GitPushSettingsTests(TestCase):
             main(push.pk)
         run_push.assert_called_once_with(push)
         xml = Task.objects.create(kind='xml')
-        with patch('crawl.crawl.gen_xml', return_value=(0, '/unused.xml')), \
+        with patch('crawl.crawl.gen_xml_files', return_value={}), \
                 patch('web.xml_output.compress_xml'), \
                 patch('crawl.crawl.gen_test_m3u'), \
                 patch('web.git_push.queue_after_export') as queued:

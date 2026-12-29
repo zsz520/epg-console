@@ -143,7 +143,7 @@ class FailureSchedulingTests(TestCase):
 
         with patch('web.source_concurrency.channel_job', side_effect=job), \
                 patch('web.source_concurrency.run_jobs', side_effect=run), \
-                patch('crawl.crawl.gen_xml', return_value=(0, '/unused.xml')), \
+                patch('crawl.crawl.gen_xml_files', return_value={}), \
                 patch('web.xml_output.compress_xml'), \
                 patch('crawl.crawl.gen_test_m3u'), \
                 patch('web.git_push.queue_after_export'):

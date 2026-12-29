@@ -295,7 +295,7 @@ class RollingScheduleTests(TestCase):
 
         with patch('web.source_concurrency.channel_job', side_effect=make_job), \
                 patch('web.source_concurrency.run_jobs', side_effect=run_jobs), \
-                patch('crawl.crawl.gen_xml', return_value=(0, '/tmp/unused.xml')), \
+                patch('crawl.crawl.gen_xml_files', return_value={}), \
                 patch('web.xml_output.compress_xml'), \
                 patch('crawl.crawl.gen_test_m3u'), \
                 patch('web.git_push.queue_after_export'):
@@ -342,7 +342,7 @@ class RollingScheduleTests(TestCase):
 
         with patch('web.source_concurrency.channel_job', side_effect=make_job), \
                 patch('web.source_concurrency.run_jobs', side_effect=run_jobs), \
-                patch('crawl.crawl.gen_xml', return_value=(0, '/tmp/unused.xml')), \
+                patch('crawl.crawl.gen_xml_files', return_value={}), \
                 patch('web.xml_output.compress_xml'), \
                 patch('crawl.crawl.gen_test_m3u'), \
                 patch('web.git_push.queue_after_export'):
@@ -411,7 +411,7 @@ class RollingScheduleTests(TestCase):
                    return_value=({'hnyst': rolling_source(future_days=0)}, [])), \
                 patch('web.source_concurrency.channel_job', side_effect=make_job), \
                 patch('web.source_concurrency.run_jobs', side_effect=run_jobs), \
-                patch('crawl.crawl.gen_xml', return_value=(0, '/tmp/unused.xml')), \
+                patch('crawl.crawl.gen_xml_files', return_value={}), \
                 patch('web.xml_output.compress_xml'), \
                 patch('crawl.crawl.gen_test_m3u'), \
                 patch('web.git_push.queue_after_export'):
@@ -483,7 +483,7 @@ class RollingScheduleTests(TestCase):
 
         with patch('web.source_concurrency.channel_job', side_effect=make_job), \
                 patch('web.source_concurrency.run_jobs', side_effect=run_jobs), \
-                patch('crawl.crawl.gen_xml', return_value=(0, '/tmp/unused.xml')), \
+                patch('crawl.crawl.gen_xml_files', return_value={}), \
                 patch('web.xml_output.compress_xml'), \
                 patch('crawl.crawl.gen_test_m3u'), \
                 patch('web.git_push.queue_after_export'):

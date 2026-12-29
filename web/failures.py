@@ -81,7 +81,7 @@ def queue_due(now=None):
 
 
 def run(task):
-    from crawl.crawl import get_epg,gen_xml
+    from crawl.crawl import get_epg,gen_xml_files
     from .ingest import save_programmes
     from utils.general import xmlinfo
     from .options import options
@@ -258,8 +258,7 @@ def run(task):
         from utils.general import dirs
         from .xml_output import compress_xml, export_lock
         with export_lock(dirs['share']):
-            for group in xmlinfo:
-                _, filename = gen_xml(group)
+            for _, filename in gen_xml_files(xmlinfo).values():
                 compress_xml(filename)
     passed_count=len(passed)
     attempted_count=len(attempted)

@@ -143,7 +143,7 @@ class ChannelFailureAutoDisableTests(TestCase):
                 patch('web.task_runner._supports_target_date', return_value=True), \
                 patch('web.source_concurrency.channel_job', return_value=lambda: None), \
                 patch('web.source_concurrency.run_jobs', side_effect=run_jobs), \
-                patch('crawl.crawl.gen_xml', return_value=(0, '/tmp/unused.xml')), \
+                patch('crawl.crawl.gen_xml_files', return_value={}), \
                 patch('web.xml_output.compress_xml'), \
                 patch('crawl.crawl.gen_test_m3u'):
             main(task.pk)

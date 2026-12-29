@@ -59,7 +59,7 @@ class StateConsistencyTests(TestCase):
 
         with patch('web.source_concurrency.channel_job', side_effect=job), \
                 patch('web.source_concurrency.run_jobs', side_effect=run), \
-                patch('crawl.crawl.gen_xml', return_value=(0, '/unused.xml')), \
+                patch('crawl.crawl.gen_xml_files', return_value={}), \
                 patch('web.xml_output.compress_xml'), patch('crawl.crawl.gen_test_m3u'):
             main(task.pk)
         task.refresh_from_db()
@@ -78,7 +78,7 @@ class StateConsistencyTests(TestCase):
             return self.result()
 
         with patch('crawl.crawl.get_epg', side_effect=fetch), \
-                patch('crawl.crawl.gen_xml', return_value=(0, '/unused.xml')), \
+                patch('crawl.crawl.gen_xml_files', return_value={}), \
                 patch('web.xml_output.compress_xml'):
             run(task)
         task.refresh_from_db()

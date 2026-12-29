@@ -352,12 +352,11 @@ def _run(task):
     push_task = None
     if results:
         try:
-            from crawl.crawl import gen_test_m3u, gen_xml
+            from crawl.crawl import gen_test_m3u, gen_xml_files
             from utils.general import dirs, xmlinfo
             from .xml_output import compress_xml, export_lock
             with export_lock(dirs['share']):
-                for sort in xmlinfo:
-                    _, filename = gen_xml(sort)
+                for _, filename in gen_xml_files(xmlinfo).values():
                     compress_xml(filename)
                 gen_test_m3u(
                     Channel.get_need_channels(Channel, 'all')[0],
