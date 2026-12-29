@@ -1,6 +1,6 @@
 # -*-coding:utf-8-*-
-from crawl.source_utils import source_http as requests, programme_result, catalogue_result
-import os, datetime
+from crawl.source_utils import source_http as requests, programme_result, catalogue_result, error_message
+import datetime
 from utils.general import headers
 
 SOURCE_ID = 'icable'
@@ -45,8 +45,7 @@ def get_epgs_icable(channel, channel_id, dt, func_arg):
             epgs.append(epg)
     except Exception as e:
         success = 0
-        spidername = os.path.basename(__file__).split(".")[0]
-        msg = "spider-%s- %s" % (spidername, e)
+        msg = error_message(e)
 
     ret = {
         "success": success,

@@ -141,7 +141,7 @@ def parse_programmes(soup, channel, day):
     return epgs, message
 
 
-@programme_result('搜视')
+@programme_result(SOURCE_NAME)
 def get_epgs_tvsou(channel, channel_id_, dt, func_arg=0):
     if isinstance(dt, datetime.datetime):
         dt = dt.date()
@@ -153,13 +153,13 @@ def get_epgs_tvsou(channel, channel_id_, dt, func_arg=0):
         result['epgs'], result['msg'] = parse_programmes(fetch_page(f'/epg/{channel_id}/w{dt.isoweekday()}'), channel, dt)
         result['success'] = 1
     except TvsouError as exc:
-        result.update(msg=f'搜视：{exc}', ban=exc.ban)
+        result.update(msg=str(exc), ban=exc.ban)
     except Exception as exc:
-        result['msg'] = f'搜视：处理节目时发生异常（{type(exc).__name__}），请检查来源脚本。'
+        result['msg'] = f'处理节目时发生异常（{type(exc).__name__}），请检查来源脚本。'
     return result
 
 
-@catalogue_result('搜视')
+@catalogue_result(SOURCE_NAME)
 def get_channels_tvsou():
     try:
         soup = fetch_page('/epg/difang/')

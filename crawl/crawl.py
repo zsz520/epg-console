@@ -309,7 +309,11 @@ def get_epg(channel, dt, func_arg=0, earliest_date=None, round_retry=False):
     from django.utils import timezone
     target_day = dt.date() if isinstance(dt, datetime.datetime) else dt
     future_date = target_day > timezone.localdate()
-    for source,identifier in sources:
+    failed_sources=[]
+    tried_sources=[]
+    primary_error=''
+    for source_index,(source,identifier) in enumerate(sources):
+        tried_sources.append(source)
         for attempt in range(1,attempts+1):
             ret=epg_func(channel,identifier,dt,func_arg=func_arg,source=source)
             ret={**ret,'source':source,'source_identifier':identifier}
@@ -319,21 +323,9 @@ def get_epg(channel, dt, func_arg=0, earliest_date=None, round_retry=False):
             if ret.get('epgs'):
                 break
             if ret.get('ban'):
-                if round_retry:
-                    log(
-                        f'{channel.pk}-{channel.name}-{source} ({identifier}) '
-                        f'本轮获取失败，待来源整轮完成后统一重试：{ret.get("msg","")}',
-                        level=2,
-                    )
                 break
             if future_date and is_future_unpublished_result(ret):
-                if round_retry:
-                    log(
-                        f'{channel.pk}-{channel.name}-{source} ({identifier}) '
-                        f'获取失败（未来日期尚未发布，不重试）：{ret.get("msg","")}',
-                        level=2,
-                    )
-                else:
+                if not round_retry:
                     log(
                         f'{channel.pk}-{channel.name}-{source} ({identifier}) '
                         f'第 {attempt}/{attempts} 次获取失败（未来日期尚未发布，不重试）：'
@@ -342,11 +334,7 @@ def get_epg(channel, dt, func_arg=0, earliest_date=None, round_retry=False):
                     )
                 break
             if round_retry:
-                log(
-                    f'{channel.pk}-{channel.name}-{source} ({identifier}) '
-                    f'本轮获取失败，待来源整轮完成后统一重试：{ret.get("msg","")}',
-                    level=2,
-                )
+                break
             else:
                 log(
                     f'{channel.pk}-{channel.name}-{source} ({identifier}) '
@@ -365,6 +353,9 @@ def get_epg(channel, dt, func_arg=0, earliest_date=None, round_retry=False):
                     check(channel,requested)
                 except Exception as exc:
                     ret={**ret,'success':0,'epgs':[],'ban':0,'msg':str(exc)}
+                    failed_sources.append(source)
+                    if source==primary:
+                        primary_error=str(exc)
                     log(f'{channel.name}-{source} 完整性检查未通过，继续按 ID 顺序尝试备用来源。',level=2)
                     continue
             try:
@@ -373,9 +364,33 @@ def get_epg(channel, dt, func_arg=0, earliest_date=None, round_retry=False):
                     ret=add_previous_context(channel,ret,dt,identifier,source)
             except Exception as exc:
                 log(f'{channel.name} 前一日衔接未补充：{type(exc).__name__}',level=2)
-            return ret
+            result={
+                **ret,
+                'tried_sources':list(dict.fromkeys(tried_sources)),
+                'failed_sources':list(dict.fromkeys(failed_sources)),
+            }
+            if not only and source!=primary:
+                result['fallback_from']=primary
+                result['fallback_reason']=primary_error
+            return result
+        failed_sources.append(source)
+        if source==primary:
+            primary_error=str(ret.get('msg') or '')
+        if source_index+1<len(sources):
+            next_source=sources[source_index+1][0]
+            log(
+                f'{channel.pk}-{channel.name}：来源 {source} 获取失败，'
+                f'自动切换备用来源 {next_source}。',
+                level=2,
+            )
     if not ret.get('epgs'):
-        ret = {**ret, 'success': 0}
+        ret = {
+            **ret, 'success': 0,
+            'tried_sources':list(dict.fromkeys(tried_sources)),
+            'failed_sources':list(dict.fromkeys(failed_sources)),
+        }
+        if primary_error:
+            ret['primary_error']=primary_error
         if unavailable or missing_primary:
             problems=[]
             if unavailable:problems.append('已配置来源未注册：'+', '.join(unavailable))

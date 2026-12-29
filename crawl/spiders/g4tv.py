@@ -1,6 +1,6 @@
 # -*- coding:utf-8 -*-
-from crawl.source_utils import source_http as requests, programme_result, catalogue_result
-import datetime, os
+from crawl.source_utils import source_http as requests, programme_result, catalogue_result, error_message
+import datetime
 from utils.general import headers
 
 SOURCE_ID = '4gtv'
@@ -52,8 +52,7 @@ def get_epgs_4gtv(channel, channel_id, dt, func_arg):
             last_program_date = starttime.date()
     except Exception as e:
         success = 0
-        spidername = os.path.basename(__file__).split(".")[0]
-        msg = "spider-%s- %s" % (spidername, e)
+        msg = error_message(e)
     ret = {
         "success": success,
         "epgs": epgs,

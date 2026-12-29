@@ -36,33 +36,38 @@ def fetch_json(url, params=None):
     try:
         with requests.get(url, params=params, headers=HEADERS, timeout=(5, 15)) as response:
             if response.status_code != 200:
-                raise ValueError(f'{SOURCE_NAME} HTTP {response.status_code}')
+                hints = {
+                    401: '授权无效或已过期。',
+                    403: '网站拒绝访问。',
+                    404: '接口或频道不存在。',
+                    429: '请求过于频繁，请稍后重试。',
+                }
+                raise ValueError(
+                    f'HTTP {response.status_code}：'
+                    + hints.get(response.status_code, '源站服务异常。')
+                )
             return response.json()
     except requests.exceptions.JSONDecodeError:
-        raise ValueError(f'{SOURCE_NAME} 返回的不是有效 JSON。') from None
+        raise ValueError('接口没有返回有效 JSON，可能返回错误或验证页面。') from None
     except requests.Timeout:
-        raise ValueError(f'{SOURCE_NAME} 连接或读取超时。') from None
+        raise ValueError('网络请求超时，请检查连通性或稍后重试。') from None
     except requests.RequestException:
         # 请求异常可能带完整 URL；不要把访问凭据写入任务日志。
-        raise ValueError(f'{SOURCE_NAME} 网络请求失败。') from None
+        raise ValueError('网络请求失败，请检查 DNS、代理与路由。') from None
 
 
 def parse_channels(payload):
-    """示例 data 每条包含 id、name、category，可选 logo 图片地址。"""
+    """只把接口真实返回的频道字段映射成项目格式，校验由后端统一完成。"""
     rows = payload.get('data') if isinstance(payload, dict) else None
-    if not isinstance(rows, list) or not rows:
-        raise ValueError(f'{SOURCE_NAME} 没有返回有效频道目录，保留原目录。')
-    channels = {}
-    for number, row in enumerate(rows, 1):
+    channels = []
+    for row in rows if isinstance(rows, list) else []:
         if not isinstance(row, dict):
-            raise ValueError(f'{SOURCE_NAME} 第 {number} 条频道不是有效对象。')
-        identifier = str(row['id']).strip() if row.get('id') is not None else ''
+            continue
+        identifier = str(row.get('id') or '').strip()
         name = str(row.get('name') or '').strip()
         if not identifier or not name:
-            raise ValueError(f'{SOURCE_NAME} 频道信息不完整。')
-        if identifier in channels and channels[identifier]['name'] != name:
-            raise ValueError(f'{SOURCE_NAME} 频道 ID {identifier} 对应多个名称，请核对接口。')
-        channels[identifier] = {
+            continue
+        channels.append({
             'name': name,
             'id': [identifier],
             'source': SOURCE_ID,
@@ -70,46 +75,37 @@ def parse_channels(payload):
             'url': '',
             'logo': logo_url(row.get('logo') or DEFAULT_LOGO),
             'desc': '',
-        }
-    return list(channels.values())
+        })
+    return channels
 
 
-def parse_programmes(payload, channel, requested_date):
-    """示例格式：data 列表包含 date、start_time、duration、title、desc。"""
+def parse_programmes(payload, channel):
+    """只映射接口真实返回的节目；日期、冲突、空结果由后端统一处理。"""
     rows = payload.get('data') if isinstance(payload, dict) else None
-    if not isinstance(rows, list) or not rows:
-        raise ValueError(f'{SOURCE_NAME} 没有返回节目，保留原节目。')
-    programmes = {}
-    for number, row in enumerate(rows, 1):
+    programmes = []
+    for row in rows if isinstance(rows, list) else []:
         if not isinstance(row, dict):
-            raise ValueError(f'{SOURCE_NAME} 第 {number} 条节目不是有效对象。')
-        # 必须使用接口中的真实日期，不能把旧节目平移到请求日期。
-        actual_date = datetime.date.fromisoformat(str(row['date']))
-        if actual_date != requested_date:
+            continue
+        try:
+            actual_date = datetime.date.fromisoformat(str(row['date']))
+            start_time = datetime.time.fromisoformat(str(row['start_time']))
+            duration = int(row.get('duration') or 0)
+        except (KeyError, TypeError, ValueError):
             continue
         title = str(row.get('title') or '').strip()
-        start = datetime.datetime.combine(
-            actual_date, datetime.time.fromisoformat(str(row['start_time'])), ZONE)
-        duration = int(row['duration'])  # 示例接口约定 duration 单位为秒。
-        if duration == 0:
-            continue  # 上游零时长标记不当作节目，也不推断成全天节目。
-        if not title or not 0 < duration <= 86400:
-            raise ValueError(f'{SOURCE_NAME} 节目名称或时长无效。')
+        if duration <= 0 or not title:
+            continue  # 零时长标记和空标题不是有效节目，交给后端统一过滤。
+        start = datetime.datetime.combine(actual_date, start_time, ZONE)
         end = start + datetime.timedelta(seconds=duration)
-        previous = programmes.get(start)
-        if previous and (previous['endtime'] != end or previous['title'] != title):
-            raise ValueError(f'{SOURCE_NAME} {start:%Y-%m-%d %H:%M} 存在冲突节目。')
-        programmes[start] = {
+        programmes.append({
             'channel_id': channel.id,  # 内部数据库编号，不是网站频道 ID！
             'starttime': start,
             'endtime': end,
             'title': title,
             'desc': str(row.get('desc') or ''),
             'program_date': actual_date,
-        }
-    if not programmes:
-        raise ValueError(f'{SOURCE_NAME} 没有请求日期的节目，保留原节目。')
-    return sorted(programmes.values(), key=lambda item: item['starttime'])
+        })
+    return programmes
 
 
 def get_channels_example():
@@ -122,8 +118,8 @@ def get_epgs_example(channel, channel_id, dt, func_arg=0):
     try:
         # channel_id 是网站 ID；参数名和请求方法要按真实接口修改。
         payload = fetch_json(EPG_URL, params={'channelId': channel_id, 'date': dt.isoformat()})
-        epgs = parse_programmes(payload, channel, dt)
+        epgs = parse_programmes(payload, channel)
         return {'success': 1, 'epgs': epgs, 'msg': '', 'last_program_date': dt, 'ban': 0}
     except Exception as exc:
-        return {'success': 0, 'epgs': [], 'msg': f'{SOURCE_NAME}：{exc}',
+        return {'success': 0, 'epgs': [], 'msg': str(exc),
                 'last_program_date': dt, 'ban': 0}

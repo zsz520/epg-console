@@ -36,7 +36,7 @@ def parse_programmes_mod(text, channel, day):
     return records
 
 
-@programme_result('中华电信 MOD')
+@programme_result(SOURCE_NAME)
 def get_epgs_mod(channel, channel_id, dt, func_arg=None):
     if not re.fullmatch(r'\d+', str(channel_id)):
         raise ValueError('频道 ID 应为数字，例如 006。')
@@ -46,7 +46,7 @@ def get_epgs_mod(channel, channel_id, dt, func_arg=None):
     return {'success': 1, 'epgs': records, 'msg': '', 'ban': 0, 'last_program_date': dt}
 
 
-@catalogue_result('中华电信 MOD')
+@catalogue_result(SOURCE_NAME)
 def get_channels_mod():
     url = HOST + '/頻道TV/全部.do'
     response = requests.get(url, headers=headers)

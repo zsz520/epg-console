@@ -122,10 +122,16 @@ def main(pk):
                         payload=catalog_job(source,result_file,source_timeout)()
                         return {**payload,'attempts':attempt}
                     except Exception as exc:
-                        from crawl.source_utils import error_message
+                        from crawl.source_utils import error_message, normalize_source_error
                         from .observability import observe
-                        error=(f'单个来源目录抓取超过 {source_timeout} 秒，已保留原目录；可在设置中心调整超时。'
-                               if isinstance(exc,subprocess.TimeoutExpired) else error_message(exc))
+                        error=normalize_source_error(
+                            SOURCE_NAMES.get(source,source),
+                            (
+                                f'单个来源目录抓取超过 {source_timeout} 秒，已保留原目录；可在设置中心调整超时。'
+                                if isinstance(exc,subprocess.TimeoutExpired)
+                                else error_message(exc)
+                            ),
+                        )
                         last_error={'source':source,'status':'failed','error':error,'attempts':attempt}
                         observe(source,'catalog',False,error,
                                 elapsed=source_timeout if isinstance(exc,subprocess.TimeoutExpired) else 0,
@@ -139,8 +145,11 @@ def main(pk):
         def complete(index,label,result,error,elapsed):
             source=jobs[index][0]
             if result is None:
-                from crawl.source_utils import error_message
-                result={'source':source,'status':'failed','error':error_message(error)}
+                from crawl.source_utils import normalize_source_error
+                result={'source':source,'status':'failed',
+                        'error':normalize_source_error(
+                            SOURCE_NAMES.get(source,source),error,
+                        )}
             elif result.get('status')!='failed':
                 try:
                     from .catalog import refresh_catalog
@@ -188,7 +197,7 @@ def main(pk):
             from django.utils import timezone
             from .models import Channel, Epg, RuntimeConfig
             from .source_concurrency import (
-                channel_job, retryable_epg_result, run_jobs,
+                channel_job, format_epg_source, retryable_epg_result, run_jobs,
             )
             from .catalog import parse_mapping_entries
             from crawl.source_registry import registry
@@ -261,13 +270,28 @@ def main(pk):
                 state=channel_outcomes.setdefault(channel.pk,{'success':False,'failed':False})
                 if success:state['success']=True
                 else:state['failed']=True
-            def fail_result(channel,target_date,reason):
+            def fail_result(channel,target_date,reason,result=None,label_text='抓取失败'):
+                tried=[]
+                if isinstance(result,dict):
+                    tried=list(dict.fromkeys(
+                        result.get('failed_sources')
+                        or result.get('tried_sources')
+                        or []
+                    ))
+                tried_text=(
+                    f'（已依次尝试来源：{"、".join(tried)}）' if tried else ''
+                )
                 if target_date > run_date:
                     print(
-                        f'{channel.name} · {target_date} 未来日期抓取失败，不记录补抓项：{reason}',
+                        f'{channel.name} · {target_date} 未来日期尚未发布，'
+                        f'跳过抓取（不记录补抓）：{reason}',
                         flush=True,
                     )
                     return
+                print(
+                    f'{channel.name} · {target_date} {label_text}{tried_text}：{reason}',
+                    flush=True,
+                )
                 from .failures import failed
                 if failed(channel,target_date,reason) is False:
                     raise ChannelConfigurationChanged('频道抓取配置已变更，旧失败结果已跳过。')
@@ -279,13 +303,25 @@ def main(pk):
                 channel=channel_snapshots[channel_id]
                 require_current(channel)
                 if not isinstance(result,dict):
-                    fail_result(channel,target_date,error or '频道抓取进程未返回有效结果。')
+                    fail_result(
+                        channel,target_date,
+                        error or '频道抓取进程未返回有效结果。',
+                        result,
+                    )
                     return
                 if result.get('ban')==1:
-                    fail_result(channel,target_date,result.get('msg') or '来源持续拒绝请求。')
+                    fail_result(
+                        channel,target_date,
+                        result.get('msg') or '来源持续拒绝请求。',
+                        result,
+                    )
                     return
                 if result.get('worker_error'):
-                    fail_result(channel,target_date,result.get('msg') or '频道抓取进程执行异常。')
+                    fail_result(
+                        channel,target_date,
+                        result.get('msg') or '频道抓取进程执行异常。',
+                        result,
+                    )
                     return
                 from .empty_channels import record
                 if record(channel,target_date,result) is False:
@@ -309,15 +345,25 @@ def main(pk):
                         result={**result,'epgs':target_rows}
                         saved=(save_programmes(channel,result,date_range=(target_date,target_date))
                                if daily_full else save_programmes(channel,result))
-                        print(f'{label} 来源 {result.get("source")}：已保存 {saved} 条节目。',flush=True)
+                        print(
+                            f'{label} 来源 {format_epg_source(result)}：'
+                            f'已保存 {saved} 条节目。',
+                            flush=True,
+                        )
                         mark_outcome(channel,True)
                     except ChannelConfigurationChanged:
                         raise
                     except Exception as exc:
-                        fail_result(channel,target_date,exc)
-                        print(f'{label} 保存失败，已保留原数据：{exc}',flush=True)
+                        fail_result(
+                            channel,target_date,exc,result,
+                            label_text='保存失败',
+                        )
                 else:
-                    fail_result(channel,target_date,result.get('msg') or '所有来源均未返回节目。')
+                    fail_result(
+                        channel,target_date,
+                        result.get('msg') or '所有来源均未返回节目。',
+                        result,
+                    )
             write_errors=[]
             skipped_results=[]
             def safe_save_result(index,label,result,error,elapsed):

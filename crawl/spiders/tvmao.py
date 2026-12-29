@@ -1,5 +1,5 @@
 # -*- coding:utf-8 -*-
-from crawl.source_utils import source_http as requests, programme_result, catalogue_result
+from crawl.source_utils import source_http as requests, programme_result, catalogue_result, error_message
 import hashlib
 import json
 import os
@@ -21,7 +21,7 @@ headers = {
 
 # JSON 接口被限流后暂停 10 分钟，避免每个频道都去撞一次。
 _JSON_BLOCKED_UNTIL = [0.0]
-_NO_DATA_MSG = "网页没有该日期的节目"
+_NO_DATA_MSG = "网页没有该日期的节目。"
 _DETAIL_CACHE = {}
 _DETAIL_CACHE_TTL = 24 * 60 * 60
 _DETAIL_CACHE_MAX = 2048
@@ -276,7 +276,7 @@ def _get_epgs_tvmao_html(channel, channel_id, dt, func_arg):
                 break
         time.sleep(0.5)
     except Exception as e:
-        msg = "spider-tvmao-get_morning_lis获取上午数据失败！%s" % (e)
+        msg = f'上午节目接口获取失败：{error_message(e)}'
         success = 0
         ret = {
             "success": success,
@@ -324,7 +324,7 @@ def _get_epgs_tvmao_html(channel, channel_id, dt, func_arg):
         res = requests.post(afternoon_url, headers=headers, data=data, timeout=30)
         lss = res.json()[1]
         if res.json()[0] == -2:
-            msg = "^v^========被电视猫BAN掉了，等待 %s 秒！" % sleep_time
+            msg = f'接口限流，需等待 {sleep_time} 秒。'
             # print(msg)
             time.sleep(sleep_time)
             success = 0
@@ -388,7 +388,7 @@ def _get_epgs_tvmao_html(channel, channel_id, dt, func_arg):
                 epgs.append(epg)
     except Exception as e:
         success = 0
-        msg = "spider-tvmao-%s" % e
+        msg = error_message(e)
     _attach_descriptions(epgs)
     ret = {
         "success": success,
@@ -436,7 +436,7 @@ def _get_epgs_tvmao_json(channel, channel_id, dt, func_arg):
         return {
             "success": 0,
             "epgs": [],
-            "msg": "电视猫JSON接口限流中，改用网页接口",
+            "msg": "JSON 接口限流，改用网页接口。",
             "last_program_date": need_date,
             "ban": 1,
             "source": "tvmao",
@@ -460,7 +460,7 @@ def _get_epgs_tvmao_json(channel, channel_id, dt, func_arg):
                 return {
                     "success": 0,
                     "epgs": [],
-                    "msg": "电视猫JSON接口限流：%s" % (message or "空响应"),
+                    "msg": "JSON 接口限流或返回空响应。",
                     "last_program_date": need_date,
                     "ban": 1,
                     "source": "tvmao",
@@ -496,10 +496,10 @@ def _get_epgs_tvmao_json(channel, channel_id, dt, func_arg):
             })
         if not epgs:
             success = 0
-            msg = "JSON接口没有该日期的节目"
+            msg = "JSON 接口没有该日期的节目。"
     except Exception as e:
         success = 0
-        msg = "spider-tvmao-json-%s" % e
+        msg = error_message(e)
     return {
         "success": success,
         "epgs": epgs,
@@ -576,7 +576,7 @@ def _get_epgs_tvmao_desktop(channel, channel_id, dt, func_arg):
             msg = _NO_DATA_MSG
     except Exception as e:
         success = 0
-        msg = "spider-tvmao-desktop-%s" % e
+        msg = error_message(e)
     _attach_descriptions(epgs)
     return {
         "success": success,

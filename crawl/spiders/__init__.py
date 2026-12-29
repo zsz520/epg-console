@@ -7,6 +7,12 @@ epg_source = {}
 SOURCE_ERRORS = []
 
 
+def _source_name(identifier):
+    sources,_=source_registry.registry()
+    source=sources.get(identifier)
+    return getattr(source,'name',None) or str(identifier or '来源')
+
+
 def refresh_sources():
     """Populate adapters from the current registry without freezing test patches."""
     sources, errors = source_registry.registry()
@@ -26,6 +32,7 @@ refresh_sources()
 
 def epg_func(channel,id,dt,func_arg=0,source=0):
     import time
+    from crawl.source_utils import normalize_source_error
     from web.observability import observe
     refresh_sources()
     started=time.monotonic()
@@ -39,7 +46,11 @@ def epg_func(channel,id,dt,func_arg=0,source=0):
         result.setdefault('epgs',[]);result.setdefault('msg','');result.setdefault('ban',0)
         result.setdefault('last_program_date',dt)
         result['source']=identifier
+        source_name=_source_name(identifier)
         if result.get('ban'):
+            result['msg']=normalize_source_error(
+                source_name,result.get('msg'),'请求被来源拒绝，保留原数据。',
+            )
             observe(identifier,'epg',False,result.get('msg'),elapsed=time.monotonic()-started,context=context,category=result.get('error_category'))
             return {**result,'success':0,'epgs':[]}
         if result.get('success') == 0 and result['epgs']:
@@ -62,11 +73,16 @@ def epg_func(channel,id,dt,func_arg=0,source=0):
         validate_programme_titles(requested_rows, channel=channel)
         result['epgs']=rows
         result['success']=int(bool(result['epgs']))
+        if result['success']==0:
+            result['msg']=normalize_source_error(
+                source_name,result.get('msg'),
+                '没有返回请求日期的节目，保留原数据。',
+            )
         observe(identifier,'epg',result['success'],result.get('msg') or (f'获取 {len(rows)} 条节目。' if rows else '来源未返回节目。'),elapsed=time.monotonic()-started,context=context,category=result.get('error_category'))
         return result
     except Exception as exc:
         observe(identifier,'epg',False,str(exc),elapsed=time.monotonic()-started,context=context,error=exc,category=getattr(exc,'health_category',None))
-        result={'success':0,'epgs':[],'msg':str(exc),'ban':0,'last_program_date':dt}
+        result={'success':0,'epgs':[],'msg':normalize_source_error(_source_name(identifier),exc),'ban':0,'last_program_date':dt}
         if getattr(exc,'placeholder_schedule',False):
             result['placeholder_schedule']=True
         return result

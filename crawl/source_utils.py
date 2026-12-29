@@ -29,6 +29,34 @@ def error_message(value):
     return re.sub(r'https?://[^\s\)]+', '[来源接口]', message)[:700]
 
 
+def normalize_source_error(name, value, default='获取失败，保留原数据。'):
+    """Normalize any source failure to one consistent, readable message."""
+    text=error_message(value if value not in (None,'') else default)
+    text=re.sub(
+        r'^spider-[A-Za-z0-9_-]+[-:\s]+','',text,flags=re.IGNORECASE,
+    ).strip()
+    name=str(name or '').strip()
+    if not name:
+        return text[:700]
+    compact=lambda value:re.sub(
+        r'[\s\-_·:：]+','',str(value),
+    ).casefold()
+    target=compact(name)
+    for _ in range(2):
+        stripped=False
+        for end in range(min(len(text),max(len(name)*2+12,48)),0,-1):
+            if compact(text[:end])!=target:
+                continue
+            rest=text[end:].lstrip(' \t：:-_·')
+            if rest:
+                text=rest
+                stripped=True
+            break
+        if not stripped:
+            break
+    return f'{name}：{text}'[:700]
+
+
 class SourceHTTP:
     exceptions = requests.exceptions
 
@@ -99,7 +127,10 @@ def programme_result(name):
                 if not isinstance(result, dict) or not isinstance(result.get('epgs'), list):
                     raise SourceError('来源返回的数据格式无效。')
                 if result.get('ban') or result.get('success') == 0:
-                    return {**failure, 'ban': result.get('ban', 0), 'msg': f'{name}：' + error_message(result.get('msg') or '来源获取失败，保留原数据。'),
+                    return {**failure, 'ban': result.get('ban', 0),
+                            'msg': normalize_source_error(
+                                name, result.get('msg'), '获取失败，保留原数据。',
+                            ),
                             'empty_confirmed': bool(result.get('empty_confirmed')),
                             'error_category': result.get('error_category')}
                 if not result['epgs']:
@@ -137,7 +168,8 @@ def programme_result(name):
                         'last_program_date': max(row['program_date'] for row in records)}
             except Exception as exc:
                 from web.observability import classify
-                return {**failure, 'ban': getattr(exc, 'ban', 0), 'msg': f'{name}：{error_message(exc)}',
+                return {**failure, 'ban': getattr(exc, 'ban', 0),
+                        'msg': normalize_source_error(name, exc),
                         'error_category':classify(str(exc),exc)}
         return invoke
     return decorate
@@ -167,7 +199,7 @@ def catalogue_result(name):
                 return result
             except Exception as exc:
                 from web.observability import classify
-                error=ValueError(f'{name}频道目录：{error_message(exc)}')
+                error=ValueError(normalize_source_error(name, exc))
                 error.health_category=classify(str(exc),exc)
                 raise error from None
         return invoke

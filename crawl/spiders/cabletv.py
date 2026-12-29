@@ -1,6 +1,6 @@
 # -*- coding:utf-8 -*-
-from crawl.source_utils import source_http as requests, programme_result, catalogue_result
-import re, datetime, os
+from crawl.source_utils import source_http as requests, programme_result, catalogue_result, error_message
+import re, datetime
 from utils.general import headers
 from bs4 import BeautifulSoup as bs
 
@@ -59,8 +59,7 @@ def get_epgs_cabletv(channel, channel_id, dt, func_arg):
             raise ValueError('旧有线节目页未返回节目，可能已迁移或停用；请改用其他来源。')
     except Exception as e:
         success = 0
-        spidername = os.path.basename(__file__).split(".")[0]
-        msg = "spider-%s- %s" % (spidername, e)
+        msg = error_message(e)
     ret = {
         "success": success,
         "epgs": epgs,

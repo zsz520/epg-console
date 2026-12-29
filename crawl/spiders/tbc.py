@@ -1,7 +1,7 @@
 from urllib.parse import urljoin
 # -*- coding:utf-8 -*-
-from crawl.source_utils import source_http as requests, programme_result, catalogue_result
-import datetime, time, re, os
+from crawl.source_utils import source_http as requests, programme_result, catalogue_result, error_message
+import datetime, time, re
 from utils.general import headers
 from bs4 import BeautifulSoup as bs
 
@@ -58,8 +58,7 @@ def get_epgs_tbc(channel, channel_id, dt, func_arg):
                 epgs.append(epg)
     except Exception as e:
         success = 0
-        spidername = os.path.basename(__file__).split(".")[0]
-        msg = "spider-%s- %s" % (spidername, e)
+        msg = error_message(e)
     ret = {
         "success": success,
         "epgs": epgs,

@@ -36,6 +36,21 @@ def retryable_epg_result(result,error=None,*,target_date=None,run_date=None):
     return True
 
 
+def format_epg_source(result):
+    """Describe a successful result, including an automatic fallback source."""
+    if not isinstance(result,dict):
+        return '未知来源'
+    source=str(result.get('source') or '未知来源')
+    fallback=str(result.get('fallback_from') or '').strip()
+    if not fallback or fallback==source:
+        return source
+    reason=str(result.get('fallback_reason') or '').strip()
+    if len(reason)>80:
+        reason=reason[:77]+'…'
+    detail=f'；主来源 {fallback} 失败'+(f'：{reason}' if reason else '')
+    return f'{source}（备用来源，自动切换{detail}）'
+
+
 def run_jobs(jobs,timeout,on_result=None,*,source_limit=None,
              retry_rounds=1,retry_delay_seconds=0,should_retry=None):
     """jobs: [(source,label,callable)]; delivers results as they finish.

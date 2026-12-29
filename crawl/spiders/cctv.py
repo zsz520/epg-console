@@ -58,7 +58,7 @@ def parse_programmes_cctv(payload, channel, channel_id, day):
     return epgs, message
 
 
-@programme_result('央视')
+@programme_result(SOURCE_NAME)
 def get_epgs_cctv(channel, channel_id, dt, func_arg=0):
     if isinstance(dt, datetime.datetime):
         dt = dt.date()
@@ -85,17 +85,17 @@ def get_epgs_cctv(channel, channel_id, dt, func_arg=0):
         result['epgs'], result['msg'] = parse_programmes_cctv(payload, channel, channel_id, dt)
         result['success'] = 1
     except requests.exceptions.Timeout:
-        result['msg'] = '央视：请求超时，请检查网络或稍后重试。'
+        result['msg'] = '请求超时，请检查网络或稍后重试。'
     except requests.exceptions.RequestException as exc:
-        result['msg'] = f'央视：网络请求失败（{type(exc).__name__}）。'
+        result['msg'] = f'网络请求失败（{type(exc).__name__}）。'
     except ValueError as exc:
-        result['msg'] = f'央视：{exc}'
+        result['msg'] = str(exc)
     except Exception as exc:
-        result['msg'] = f'央视：节目解析异常（{type(exc).__name__}）。'
+        result['msg'] = f'节目解析异常（{type(exc).__name__}）。'
     return result
 
 
-@catalogue_result('央视')
+@catalogue_result(SOURCE_NAME)
 def get_channels_cctv():
     channels = []
     host = "https://tv.cctv.com"

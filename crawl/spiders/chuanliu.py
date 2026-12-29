@@ -98,7 +98,7 @@ def parse_programmes_chuanliu(payload, channel, channel_id, day):
     return result, ''.join(notes)
 
 
-@programme_result('川流 TV')
+@programme_result(SOURCE_NAME)
 def get_epgs_chuanliu(channel, channel_id, dt, func_arg):
     if not re.fullmatch(r'\d+', str(channel_id)):
         raise SourceError('频道 ID 应为单个数字 ID，例如 3342。')
@@ -117,7 +117,7 @@ def get_epgs_chuanliu(channel, channel_id, dt, func_arg):
 """
 
 
-@catalogue_result('川流 TV')
+@catalogue_result(SOURCE_NAME)
 def get_channels_chuanliu():
     channels = []
     sorts = {

@@ -1,6 +1,6 @@
 # -*- coding:utf-8 -*-
-from crawl.source_utils import source_http as requests, programme_result, catalogue_result, SHANGHAI
-import re, datetime, json, os
+from crawl.source_utils import source_http as requests, programme_result, catalogue_result, SHANGHAI, error_message
+import re, datetime, json
 
 SOURCE_ID = 'nowtv'
 SOURCE_NAME = 'NOW TV'
@@ -68,8 +68,7 @@ def get_epgs_nowtv(channel, channel_id, dt, func_arg):
                 epgs.append(epg)
     except Exception as e:
         success = 0
-        spidername = os.path.basename(__file__).split(".")[0]
-        msg = "spider-%s- %s" % (spidername, e)
+        msg = error_message(e)
     ret = {
         "success": success,
         "epgs": epgs,

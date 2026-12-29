@@ -17,12 +17,17 @@ if __name__ == '__main__':
         refresh_sources()
         rows = epg_source[source]()
         if not isinstance(rows,list) or not rows:
-            raise ValueError('来源返回空列表，原有目录保持不变。')
+            raise ValueError('没有返回有效频道目录，保留原目录。')
         result = {'source': source, 'status': 'fetched', 'rows': rows,
                   'total': len(rows), 'elapsed': time.monotonic()-started}
     except Exception as exc:
-        from crawl.source_utils import error_message
-        result={'source':source,'status':'failed','error':error_message(exc)}
+        from crawl.source_registry import get_source_names
+        from crawl.source_utils import normalize_source_error
+        name=get_source_names().get(source,source)
+        result={
+            'source':source,'status':'failed',
+            'error':normalize_source_error(name,exc),
+        }
         if len(sys.argv)>2:
             Path(sys.argv[2]).write_text(json.dumps(result,ensure_ascii=False),encoding='utf-8')
         print(result['error'],flush=True)
