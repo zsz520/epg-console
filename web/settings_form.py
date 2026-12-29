@@ -93,8 +93,8 @@ SPECS=[
  ('tvmao_fetch_descriptions','抓取电视猫节目简介','bool',None,'抓取与历史'),
  ('traditional_to_simplified','节目标题、简介繁体转简体','bool',None,'节目与导出'),
  ('crawl_days','抓取未来天数',1,31,'抓取与历史'),('export_days','导出天数（含今天）',1,31,'抓取与历史'),
- ('recrawl_days','重新抓取天数',1,31,'抓取与历史'),('retries','单来源最大尝试次数',1,10,'抓取与历史'),
- ('retry_delay_seconds','失败重试等待（秒）',0,30,'抓取与历史'),
+ ('recrawl_days','重新抓取天数',1,31,'抓取与历史'),('retries','单来源整轮抓取轮数',1,10,'抓取与历史'),
+ ('retry_delay_seconds','统一重试等待（秒）',0,30,'抓取与历史'),
  ('refresh_existing','每轮重抓前 N 天已存在节目','bool',None,'抓取与历史'),
  ('fetch_previous_day','分割模式下补抓缺失的前一日跨日衔接','bool',None,'抓取与历史'),
  ('fallback','失败后尝试其他已配置来源','bool',None,'抓取与历史'),
@@ -328,8 +328,8 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['enable_recrawl'].help_text='常规抓取必须与频道自己的开关同时开启；总开关不会覆盖关闭的频道。关闭时常规整批任务只补缺失日期。每日首次全量重抓是独立开关；手动“抓取选中频道”仍可执行。'
         self.fields['refresh_existing'].help_text='仅总开关和频道自己的开关都开启时，扩展到前 N 天已有节目。'
         self.fields['traditional_to_simplified'].help_text='作用于网页、预览和导出；新抓取保留原文。历史上已转换入库的文字需重新抓取才能恢复繁体。不会改动频道名称、tvg-id 或来源 ID。'
-        self.fields['retries'].help_text='包含首次请求；主来源和每个备用来源统一使用此次数。'
-        self.fields['retry_delay_seconds'].help_text='同一来源连续尝试之间等待；默认 1 秒，0 表示立即重试。'
+        self.fields['retries'].help_text='包含首轮；批量抓取、覆盖重抓和失败补抓会先完成同一来源的一整轮，再统一重试失败项，最多执行此次数。单频道预览仍按每个来源使用此次数。'
+        self.fields['retry_delay_seconds'].help_text='同一来源相邻两轮统一重试之间等待；默认 1 秒，0 表示立即重试。'
         self.fields['retain_days'].help_text='默认不清理；只有启用上方自动清理开关才删除过期节目。'
         self.fields['xmltv_download_seconds'].help_text='仅限制下载阶段；单个 XMLTV 来源的下载、解压与索引整体受下方单文件超时限制。'
         self.fields['xmltv_retain_days'].help_text='默认 7 天，含当天。每次 XMLTV 更新后，过去日期在保留窗口内按日期合并，今天和未来日期由最新文件整体覆盖，并删除窗口之前的日期；DIYP 的 XMLTV 兜底查询会读取这些日期。原始 XML 快照仍按“成功快照数”滚动保留，避免重复占用磁盘。'
@@ -394,7 +394,7 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['code_update_github_accelerators'].help_text='每行一个 HTTPS 加速前缀（例如 https://ghfast.top/）或含 {url} 的地址模板。主机须先加入 EPG_CODE_UPDATE_ACCELERATOR_HOSTS；后台代码升级先直连 GitHub，失败后按顺序尝试。'
         self.fields['tvmao_fetch_descriptions'].help_text='默认关闭；开启后为电视猫节目补查详情页简介，单频道最多 40 个详情页并使用 24 小时缓存。'
         self.fields['auto_retry_failures'].help_text='只自动补抓今天且当天重新确认的失败项；不处理未来日期或前一天留下的占位失败。定时、滚动和手动抓取优先，自动补抓会主动让路。'
-        self.fields['failure_retry_rounds'].help_text='补抓轮数不含原始整批抓取；每批结束后重新开始失败等待时间，每轮内部仍使用单来源尝试次数，成功后自动清除失败状态。'
+        self.fields['failure_retry_rounds'].help_text='补抓轮数不含原始整批抓取；每批结束后重新开始失败等待时间，每轮内部先完成同来源整轮抓取，再统一重试失败项，成功后自动清除失败状态。'
         self.fields['quality_check'].help_text='默认关闭。检查有足够旧节目的日期，数量骤减或空缺过长时保留旧节目并记录失败项。判断在入库前执行，原始节目参与比较。'
         self.fields['auto_backup'].help_text='包含数据库、账号、设置、自定义来源、XMLTV 快照和导出文件。通过后台串行任务执行；保存后按下一个时间点执行。'
         self.fields['auto_cleanup'].help_text='默认关闭。每日清理已完成任务的旧日志、过期预览缓存和超出保留份数的备份；不删频道、节目、自定义来源、XMLTV 快照。可先到维护中心预览。'

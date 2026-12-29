@@ -275,12 +275,14 @@ def crawl_channel(channel_id, run_date, target_date):
 
 
 # 获取节目表的核心程序，包含重试，换源
-def get_epg(channel, dt, func_arg=0, earliest_date=None):
+def get_epg(channel, dt, func_arg=0, earliest_date=None, round_retry=False):
     from .spiders import epg_funcs, refresh_sources
     from web.options import options
     import time
     refresh_sources()
     opts=options()
+    round_retry=bool(round_retry or os.getenv('EPG_ROUND_RETRY')=='1')
+    attempts=1 if round_retry else max(1,int(opts['retries']))
     from web.catalog import parse_mapping_entries
     from django.core.exceptions import ValidationError
     try:
@@ -308,24 +310,50 @@ def get_epg(channel, dt, func_arg=0, earliest_date=None):
     target_day = dt.date() if isinstance(dt, datetime.datetime) else dt
     future_date = target_day > timezone.localdate()
     for source,identifier in sources:
-        for attempt in range(1,opts['retries']+1):
+        for attempt in range(1,attempts+1):
             ret=epg_func(channel,identifier,dt,func_arg=func_arg,source=source)
             ret={**ret,'source':source,'source_identifier':identifier}
             from web.empty_channels import is_empty_result, is_future_unpublished_result
             empty = is_empty_result(ret)
             empty_results.append(empty)
-            if ret.get('epgs') or ret.get('ban'):
+            if ret.get('epgs'):
+                break
+            if ret.get('ban'):
+                if round_retry:
+                    log(
+                        f'{channel.pk}-{channel.name}-{source} ({identifier}) '
+                        f'本轮获取失败，待来源整轮完成后统一重试：{ret.get("msg","")}',
+                        level=2,
+                    )
                 break
             if future_date and is_future_unpublished_result(ret):
+                if round_retry:
+                    log(
+                        f'{channel.pk}-{channel.name}-{source} ({identifier}) '
+                        f'获取失败（未来日期尚未发布，不重试）：{ret.get("msg","")}',
+                        level=2,
+                    )
+                else:
+                    log(
+                        f'{channel.pk}-{channel.name}-{source} ({identifier}) '
+                        f'第 {attempt}/{attempts} 次获取失败（未来日期尚未发布，不重试）：'
+                        f'{ret.get("msg","")}',
+                        level=2,
+                    )
+                break
+            if round_retry:
                 log(
                     f'{channel.pk}-{channel.name}-{source} ({identifier}) '
-                    f'第 {attempt}/{opts["retries"]} 次获取失败（未来日期尚未发布，不重试）：'
-                    f'{ret.get("msg","")}',
+                    f'本轮获取失败，待来源整轮完成后统一重试：{ret.get("msg","")}',
                     level=2,
                 )
-                break
-            log(f'{channel.pk}-{channel.name}-{source} ({identifier}) 第 {attempt}/{opts["retries"]} 次获取失败：{ret.get("msg","")}',level=2)
-            if attempt<opts['retries'] and opts['retry_delay_seconds']:
+            else:
+                log(
+                    f'{channel.pk}-{channel.name}-{source} ({identifier}) '
+                    f'第 {attempt}/{attempts} 次获取失败：{ret.get("msg","")}',
+                    level=2,
+                )
+            if not round_retry and attempt<attempts and opts['retry_delay_seconds']:
                 time.sleep(opts['retry_delay_seconds'])
         if ret.get('epgs'):
             if opts['quality_check']:

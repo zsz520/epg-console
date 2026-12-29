@@ -253,7 +253,7 @@ class FailureSchedulingTests(TestCase):
         self.assertEqual(calls, [self.today])
         retry.refresh_from_db()
         self.assertIn('跳过 1', retry.summary)
-        self.assertIn('暂停 1', retry.summary)
+        self.assertIn('暂停 2', retry.summary)
         self.assertIn('更高优先级抓取任务优先', retry.summary)
 
     def test_automatic_retry_yields_to_source_specific_epg(self):

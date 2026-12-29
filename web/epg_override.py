@@ -222,14 +222,18 @@ def _date_value(value):
 
 
 def _run(task):
-    from .channel_state import ChannelConfigurationChanged, require_current
+    from .channel_state import (
+        ChannelConfigurationChanged, is_current, require_current,
+    )
     from .git_push import queue_after_export
     from .ingest import save_programmes
     from .models import Channel, CrawlFailure, Task
     from .observability import clean_reason
     from .options import options
     from .runtime_config import get_config
-    from .source_concurrency import channel_job, run_jobs
+    from .source_concurrency import (
+        channel_job, retryable_epg_result, run_jobs,
+    )
 
     params = task.params or {}
     try:
@@ -254,11 +258,12 @@ def _run(task):
             # unrelated earliest-date constraint to an explicit override.
             env['EPG_CHANNEL_IDS'] = str(channel.pk)
             env['EPG_NO_PREVIOUS_CONTEXT'] = '1'
+            env['EPG_ROUND_RETRY'] = '1'
             output = output_dir / f'{task.pk}-override-{channel.pk}-{target_date.isoformat()}.json'
             jobs.append((
                 channel.source or '', f'{channel.name} · {target_date}',
                 channel_job(channel.pk, run_date, target_date, output,
-                            config.task_timeout_seconds, env),
+                            config.task_timeout_seconds, env, round_retry=True),
             ))
             keys.append((channel.pk, target_date))
     if not jobs:
@@ -316,11 +321,32 @@ def _run(task):
             })
             print(f'{label}：失败，保留旧数据：{reason}', flush=True)
 
+    def should_retry_override(index, label, result, error):
+        if index >= len(keys):
+            return False
+        channel_pk, target_date = keys[index]
+        channel = snapshots.get(channel_pk)
+        if channel is None:
+            return False
+        try:
+            if not is_current(channel):
+                return False
+        except Exception:
+            return False
+        return retryable_epg_result(
+            result, error, target_date=target_date, run_date=run_date,
+        )
+
     if jobs:
         Task.objects.filter(pk=task.pk).update(
             summary=f'正在覆盖重抓 {date_label}：{len(jobs)} 个{unit}')
-        run_jobs(jobs, config.task_timeout_seconds, complete,
-                 source_limit=opts['source_concurrency'])
+        run_jobs(
+            jobs, config.task_timeout_seconds, complete,
+            source_limit=opts['source_concurrency'],
+            retry_rounds=opts['retries'],
+            retry_delay_seconds=opts['retry_delay_seconds'],
+            should_retry=should_retry_override,
+        )
 
     xml_error = ''
     push_task = None

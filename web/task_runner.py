@@ -187,7 +187,9 @@ def main(pk):
         if task.kind == 'epg':
             from django.utils import timezone
             from .models import Channel, Epg, RuntimeConfig
-            from .source_concurrency import run_jobs,channel_job
+            from .source_concurrency import (
+                channel_job, retryable_epg_result, run_jobs,
+            )
             from .catalog import parse_mapping_entries
             from crawl.source_registry import registry
             run_date=timezone.localdate()
@@ -208,7 +210,9 @@ def main(pk):
                 ])
             channels=list(channels)
             channel_snapshots={channel.pk:channel for channel in channels}
-            from .channel_state import ChannelConfigurationChanged,require_current
+            from .channel_state import (
+                ChannelConfigurationChanged, is_current, require_current,
+            )
             jobs=[]
             job_keys=[]
             target_dates=_epg_target_dates(run_date,opts,task)
@@ -247,9 +251,11 @@ def main(pk):
                             env['EPG_SOURCE_ONLY']=task.source
                         if task.params.get('channel_ids'):
                             env['EPG_CHANNEL_IDS']=','.join(map(str,task.params['channel_ids']))
+                        env['EPG_ROUND_RETRY']='1'
                         job_source=task.source if task.params.get('environment_crawl') and task.source else channel.source
                         jobs.append((job_source,f'{channel.name} · {target_date}',
-                            channel_job(channel.pk,run_date,target_date,output,config.task_timeout_seconds,env)))
+                            channel_job(channel.pk,run_date,target_date,output,
+                                        config.task_timeout_seconds,env,round_retry=True)))
                         job_keys.append((channel.pk,target_date))
             def mark_outcome(channel,success):
                 state=channel_outcomes.setdefault(channel.pk,{'success':False,'failed':False})
@@ -329,10 +335,31 @@ def main(pk):
                     channel_id,target_date=job_keys[index]
                     write_errors.append({'channel_id':channel_id,'date':target_date.isoformat(),'error':reason})
                     print(f'{label} 数据库写入及失败记录均未完成，已保留原数据，继续其他频道：{reason}',flush=True)
+            def should_retry_epg(index,label,result,error):
+                if index>=len(job_keys):
+                    return False
+                channel_id,target_date=job_keys[index]
+                channel=channel_snapshots.get(channel_id)
+                if channel is None:
+                    return False
+                try:
+                    if not is_current(channel):
+                        return False
+                except Exception:
+                    return False
+                return retryable_epg_result(
+                    result,error,target_date=target_date,run_date=run_date,
+                )
             if jobs:
                 mode='滚动补全' if rolling else '抓取'
                 Task.objects.filter(pk=pk).update(summary=f'正在{mode} {len(jobs)} 个频道/日期；最多同时运行 {opts["source_concurrency"]} 个来源，来源内部并发按环境变量页配置')
-                run_jobs(jobs,config.task_timeout_seconds,safe_save_result,source_limit=opts['source_concurrency'])
+                run_jobs(
+                    jobs,config.task_timeout_seconds,safe_save_result,
+                    source_limit=opts['source_concurrency'],
+                    retry_rounds=opts['retries'],
+                    retry_delay_seconds=opts['retry_delay_seconds'],
+                    should_retry=should_retry_epg,
+                )
             if channel_outcomes:
                 from .channel_failure_disable import record_outcomes
                 record_outcomes([

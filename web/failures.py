@@ -89,6 +89,7 @@ def run(task):
     from django.db import DatabaseError
     from .observability import clean_reason
     from .channel_state import ChannelConfigurationChanged,require_current
+    from .source_concurrency import retryable_epg_result
     requested=task.params.get('failure_ids',[])
     if (not isinstance(requested,list) or len(requested)>10000
             or any(type(pk) is not int or pk<1 for pk in requested)):
@@ -96,15 +97,24 @@ def run(task):
     requested=list(dict.fromkeys(requested))
     opts=options()
     automatic=bool(task.params.get('automatic'))
+    retry_rounds=max(1,int(opts['retries']))
+    retry_delay=max(0.0,float(opts['retry_delay_seconds'] or 0))
     rows=eligible(include_future=not automatic).filter(pk__in=requested)
     if automatic:
         rows=rows.filter(
             auto_attempts__lt=opts['failure_retry_rounds'],
             next_retry__lte=timezone.now(),
         )
-    ids=list(rows.order_by('pk').values_list('pk',flat=True))
-    passed=attempted=deferred=0
-    skipped=len(requested)-len(ids)
+    initial=list(rows.select_related('channel').order_by('pk'))
+    ids=[row.pk for row in initial]
+    grouped={}
+    for row in initial:
+        grouped.setdefault(row.channel.source or '',[]).append(row.pk)
+    passed=set()
+    attempted=set()
+    skipped=set(requested)-set(ids)
+    unfinished=set(ids)
+    deferred=0
     write_errors=[]
     automatic_attempted=[]
     channel_outcomes={}
@@ -112,57 +122,114 @@ def run(task):
         state=channel_outcomes.setdefault(channel.pk,{'channel':channel,'success':False,'failed':False})
         if success:state['success']=True
         else:state['failed']=True
-    for index, pk in enumerate(ids):
-        if automatic and priority_crawl_pending(exclude_pk=task.pk):
-            deferred=len(ids)-index
-            break
-        row_query=eligible(include_future=not automatic).select_related('channel').filter(pk=pk)
-        if automatic:
-            row_query=row_query.filter(
-                auto_attempts__lt=opts['failure_retry_rounds'],
-                next_retry__lte=timezone.now(),
-            )
-        row=row_query.first()
-        if not row:
-            skipped+=1
-            continue
-        attempted+=1
-        try:
-            if automatic:
-                claimed=CrawlFailure.objects.filter(pk=pk,resolved=False,
-                    auto_attempts__lt=opts['failure_retry_rounds'],
-                    next_retry__lte=timezone.now()).update(auto_attempts=F('auto_attempts')+1)
-                if not claimed:
-                    skipped+=1
-                    attempted-=1
+    today=timezone.localdate()
+    stop=False
+    for source,group_ids in grouped.items():
+        if stop:break
+        round_ids=list(group_ids)
+        for round_no in range(1,retry_rounds+1):
+            if not round_ids or stop:break
+            if automatic and priority_crawl_pending(exclude_pk=task.pk):
+                deferred=len(unfinished)
+                stop=True
+                break
+            if round_no>1:
+                print(
+                    f'{source or "未配置来源"} 第 {round_no}/{retry_rounds} 轮'
+                    f'统一重试 {len(round_ids)} 个失败项',
+                    flush=True,
+                )
+            next_round=[]
+            for pk in round_ids:
+                if automatic and priority_crawl_pending(exclude_pk=task.pk):
+                    deferred=len(unfinished)
+                    stop=True
+                    break
+                claimed_already=pk in automatic_attempted
+                row_query=eligible(include_future=not automatic).select_related('channel').filter(pk=pk)
+                if automatic and not claimed_already:
+                    row_query=row_query.filter(
+                        auto_attempts__lt=opts['failure_retry_rounds'],
+                        next_retry__lte=timezone.now(),
+                    )
+                row=row_query.first()
+                if not row:
+                    skipped.add(pk)
+                    unfinished.discard(pk)
+                    attempted.discard(pk)
                     continue
-                automatic_attempted.append(pk)
-            today=timezone.localdate()
-            result=get_epg(row.channel,row.program_date,earliest_date=today)
-            require_current(row.channel)
-            if not result.get('epgs'):
-                from .empty_channels import record
-                if record(row.channel,row.program_date,result) is False:
+                result=None
+                try:
+                    if automatic and not claimed_already:
+                        claimed=CrawlFailure.objects.filter(
+                            pk=pk,resolved=False,
+                            auto_attempts__lt=opts['failure_retry_rounds'],
+                            next_retry__lte=timezone.now(),
+                        ).update(auto_attempts=F('auto_attempts')+1)
+                        if not claimed:
+                            skipped.add(pk)
+                            unfinished.discard(pk)
+                            attempted.discard(pk)
+                            continue
+                        automatic_attempted.append(pk)
+                    attempted.add(pk)
+                    result=get_epg(
+                        row.channel,row.program_date,
+                        earliest_date=today,round_retry=True,
+                    )
                     require_current(row.channel)
-                raise ValueError(result.get('msg') or '所有来源均未返回节目。')
-            save_programmes(row.channel,result,date_range=(row.program_date,row.program_date))
-            passed+=1
-            mark_outcome(row.channel,True)
-        except ChannelConfigurationChanged:
-            skipped+=1
-            attempted-=1
-        except Exception as exc:
-            try:
-                if failed(row.channel,row.program_date,exc) is False:
-                    skipped+=1
-                    attempted-=1
-                else:
-                    mark_outcome(row.channel,False)
-            except DatabaseError as error:
-                reason=clean_reason(error)
-                write_errors.append({'channel_id':row.channel_id,'date':row.program_date.isoformat(),
-                                     'error':reason,'fetch_error':clean_reason(exc)})
-                print(f'频道 {row.channel_id} 补抓失败记录未能写入，继续其他频道：{reason}',flush=True)
+                    if not result.get('epgs'):
+                        from .empty_channels import record
+                        if record(row.channel,row.program_date,result) is False:
+                            require_current(row.channel)
+                        raise ValueError(result.get('msg') or '所有来源均未返回节目。')
+                    save_programmes(
+                        row.channel,result,
+                        date_range=(row.program_date,row.program_date),
+                    )
+                    passed.add(pk)
+                    unfinished.discard(pk)
+                    mark_outcome(row.channel,True)
+                except ChannelConfigurationChanged:
+                    skipped.add(pk)
+                    unfinished.discard(pk)
+                    attempted.discard(pk)
+                except Exception as exc:
+                    if round_no<retry_rounds and retryable_epg_result(
+                        result,exc,
+                        target_date=row.program_date,run_date=today,
+                    ):
+                        next_round.append(pk)
+                        continue
+                    try:
+                        if failed(row.channel,row.program_date,exc) is False:
+                            skipped.add(pk)
+                            unfinished.discard(pk)
+                            attempted.discard(pk)
+                        else:
+                            unfinished.discard(pk)
+                            mark_outcome(row.channel,False)
+                    except DatabaseError as error:
+                        reason=clean_reason(error)
+                        write_errors.append({
+                            'channel_id':row.channel_id,
+                            'date':row.program_date.isoformat(),
+                            'error':reason,'fetch_error':clean_reason(exc),
+                        })
+                        unfinished.discard(pk)
+                        print(
+                            f'频道 {row.channel_id} 补抓失败记录未能写入，继续其他频道：{reason}',
+                            flush=True,
+                        )
+            round_ids=next_round
+            if round_ids and round_no<retry_rounds:
+                if automatic and priority_crawl_pending(exclude_pk=task.pk):
+                    deferred=len(unfinished)
+                    stop=True
+                    break
+                if retry_delay:
+                    import time
+                    time.sleep(retry_delay)
     if automatic and automatic_attempted:
         # A batch can run longer than failure_retry_minutes. Start the next
         # wait when this batch finishes so it cannot immediately loop forever.
@@ -194,13 +261,16 @@ def run(task):
             for group in xmlinfo:
                 _, filename = gen_xml(group)
                 compress_xml(filename)
+    passed_count=len(passed)
+    attempted_count=len(attempted)
+    skipped_count=len(skipped)
     if deferred:
         status='partial'
-        summary=(f'失败项补抓 {passed}/{attempted} 成功，跳过 {skipped} 项，'
+        summary=(f'失败项补抓 {passed_count}/{attempted_count} 成功，跳过 {skipped_count} 项，'
                  f'暂停 {deferred} 项（更高优先级抓取任务优先）；失败保留旧节目。')
     else:
-        status='success' if passed==attempted else ('partial' if passed else 'failed')
-        summary=f'失败项补抓 {passed}/{attempted} 成功，跳过 {skipped} 项（配置已变更、已过期、停用或达到自动补抓上限）；失败保留旧节目。'
+        status='success' if passed_count==attempted_count else ('partial' if passed_count else 'failed')
+        summary=f'失败项补抓 {passed_count}/{attempted_count} 成功，跳过 {skipped_count} 项（配置已变更、已过期、停用或达到自动补抓上限）；失败保留旧节目。'
     Task.objects.filter(pk=task.pk).update(
         status=status, details=write_errors, summary=summary,
     )
