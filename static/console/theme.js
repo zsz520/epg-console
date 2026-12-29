@@ -42,9 +42,9 @@
     document.querySelectorAll('[data-palette-choice]').forEach(button => {
       button.setAttribute('aria-pressed', String(palette === button.dataset.paletteChoice));
     });
-    document.querySelectorAll('[data-palette-label]').forEach(label => { label.textContent = palettes[palette]; });
     document.querySelectorAll('.epg-appearance > summary').forEach(summary => {
       summary.setAttribute('aria-label', '主题配色：' + palettes[palette] + '，打开外观设置');
+      summary.title = '主题配色：' + palettes[palette];
     });
     for (let index = 0; index < window.frames.length; index++) {
       try { window.frames[index].postMessage({type:'epg-theme', mode, palette}, window.location.origin); } catch (_) {}

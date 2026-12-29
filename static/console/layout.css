@@ -54,8 +54,10 @@
   border:1px solid var(--epg-border); border-radius:var(--epg-radius-sm); background:var(--epg-surface);
   color:var(--epg-text)!important; font-size:var(--epg-font-base); line-height:20px; cursor:pointer; text-decoration:none;
 }
-.epg-admin #user-tools .epg-project-link { gap:6px; }
-.epg-admin #user-tools .epg-project-link>.epg-icon { margin-inline:0; }
+.epg-admin #user-tools :is(.epg-view-site,.epg-project-link,.epg-theme-button,.epg-theme-auto,.epg-appearance>summary) {
+  box-sizing:border-box; flex:0 0 40px; width:40px; height:40px; min-height:40px; padding:0; gap:0; border-radius:8px;
+}
+.epg-admin #user-tools :is(.epg-view-site,.epg-project-link)>.epg-icon { margin-inline:0; }
 .epg-admin #user-tools .epg-theme-controls { margin-left:0; }
 .epg-admin .epg-account { position:relative; max-width:180px; }
 .epg-admin .epg-account>summary { gap:10px; list-style:none; overflow-wrap:anywhere; }
@@ -144,8 +146,6 @@ html .epg-public :is(.programme-info,.on-air-label,.timeline-time>strong) { colo
   .epg-admin #header { flex-flow:row wrap; align-items:center; justify-content:space-between; }
   .epg-admin #branding { flex:0 1 auto; }
   .epg-admin #user-tools.epg-header-tools { flex:0 1 auto; margin-left:auto; }
-  .epg-admin #user-tools a.epg-project-link { width:40px; padding:0; }
-  .epg-admin #user-tools a.epg-project-link span { display:none; }
 }
 @media(max-width:700px) {
   .epg-app { --epg-control-height:46px; --epg-page-space:16px; --epg-card-space:18px; }
@@ -166,14 +166,11 @@ html .epg-public :is(.programme-info,.on-air-label,.timeline-time>strong) { colo
   .epg-app .settings-save-state { flex-basis:100%; }
   .epg-app .channel-quick-dialog { width:calc(100vw - 16px); max-width:none; height:calc(100dvh - 16px); max-height:none; border-radius:12px; }
   .epg-app .channel-quick-dialog header { padding:12px 14px; gap:10px; }
-  .epg-admin #header { flex-flow:column nowrap; align-items:stretch; justify-content:space-between; padding:12px 16px; gap:12px; }
+  .epg-admin #header { flex-flow:column nowrap; align-items:stretch; justify-content:space-between; padding:12px 12px; gap:12px; }
   .epg-admin #header .brand>span:last-child { font-size:var(--epg-font-brand-sm); }
   .epg-admin .brand small { display:none; }
   .epg-admin #header #user-tools.epg-header-tools { flex-wrap:nowrap; justify-content:flex-start; width:100%; min-width:0; gap:6px; }
-  .epg-admin #user-tools .epg-menu-toggle { min-height:44px; margin-right:auto; padding-inline:10px; }
-  .epg-admin #user-tools a.epg-view-site { display:none; }
-  .epg-admin #user-tools a.epg-project-link span { display:none; }
-  .epg-admin #user-tools .epg-project-link { width:40px; padding:0; }
+  .epg-admin #user-tools .epg-menu-toggle { flex:0 0 auto; min-height:40px; height:40px; margin-right:auto; padding-inline:10px; white-space:nowrap; }
   .epg-app .epg-appearance>summary { width:40px; padding:0; gap:0; font-size:0; white-space:nowrap; overflow:hidden; }
   .epg-admin .epg-account { min-width:0; max-width:104px; }
   .epg-admin .epg-account>summary { padding-inline:8px; gap:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

@@ -328,7 +328,10 @@ class CodeUpdateViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'class="epg-project-link"')
         self.assertContains(response, 'https://github.com/zsz520/epg-console')
-        self.assertContains(response, '我的项目')
+        self.assertContains(response, 'aria-label="我的项目（GitHub）"')
+        self.assertContains(response, 'aria-label="查看前台"')
+        self.assertNotContains(response, '<span>我的项目</span>')
+        self.assertNotContains(response, '>查看前台 ')
 
     def test_code_check_and_apply_actions(self):
         info = {
