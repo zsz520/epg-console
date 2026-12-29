@@ -76,6 +76,8 @@ class ConsoleSite(AdminSite):
                         'admin_url':reverse('admin:settings-center'),'add_url':None,'view_only':True})
                     app['models'].insert(3,{'name':'维护中心','object_name':'MaintenanceWorkspace','perms':{'view':True},
                         'admin_url':reverse('admin:maintenance'),'add_url':None,'view_only':True})
+                    app['models'].insert(4,{'name':'文件管理','object_name':'FileWorkspace','perms':{'view':True},
+                        'admin_url':reverse('admin:files'),'add_url':None,'view_only':True})
                 if request.user.has_perm('web.view_channel'):
                     position=next(i+1 for i,model in enumerate(app['models'])
                         if model['object_name']=='SourceEnvironmentWorkspace')
@@ -130,6 +132,7 @@ class ConsoleSite(AdminSite):
             path('source-environments/<str:source_id>/',csrf_protect(self.source_environment),name='source-environment-edit'),
             path('source-environments/<str:source_id>/test/',csrf_protect(self.source_environment_test),name='source-environment-test'),
             path('maintenance/',self.admin_view(self.maintenance),name='maintenance'),
+            path('files/',self.admin_view(self.files),name='files'),
             path('maintenance/backups/<str:name>/',self.admin_view(self.backup_download),name='backup-download'),
             path('channels/transfer/',self.admin_view(self.channel_transfer),name='channel-transfer'),
             path('channels/export/<str:kind>/',self.admin_view(self.channel_export),name='channel-export'),
@@ -208,6 +211,10 @@ class ConsoleSite(AdminSite):
         from .maintenance_views import center
         return center(self,request)
 
+    def files(self, request):
+        from .file_views import center
+        return center(self, request)
+
     def backup_download(self,request,name):
         from .maintenance_views import download
         return download(request,name)
@@ -266,13 +273,9 @@ class ConsoleSite(AdminSite):
                         message+=' 导出设置已改变，请由有任务权限的管理员重新生成 XML。'
                 messages.success(request,message)
                 return redirect('admin:settings-center')
-        from .git_push import config_status, config_summary
-        current_opts=options(config)
-        git_push_ready,git_push_status=config_status(current_opts)
         return TemplateResponse(request,'console/settings.html',{**self.each_context(request),'title':'设置中心',
             'settings_form':form,'settings_sections':form.sections(),'schedule_summaries':summaries(),
-            'git_push_summary':config_summary(current_opts),'git_push_ready':git_push_ready,
-            'git_push_status':git_push_status})
+            })
 
     def reorder_channels(self, request):
         if request.method != 'POST':
@@ -373,6 +376,9 @@ class ConsoleSite(AdminSite):
                     for entry in (row.entries or [])
                     if isinstance(entry, dict) and entry.get('model')
                 })
+        from .git_push import config_status, config_summary
+        current_options = options()
+        git_push_ready, git_push_status = config_status(current_options)
         context = {
             'source_count': len([key for key in SOURCE_NAMES if key != 'xmltv']),
             'source_concurrency': options()['source_concurrency'],
@@ -393,6 +399,9 @@ class ConsoleSite(AdminSite):
             'programme_count': Epg.objects.filter(program_date__gte=today).count(),
             'tasks': Task.objects.order_by('-pk')[:6], 'worker_alive': worker_alive,
             'sources': [(key,label) for key,label in SOURCE_NAMES.items() if key != 'xmltv'],
+            'git_push_summary': config_summary(current_options),
+            'git_push_ready': git_push_ready,
+            'git_push_status': git_push_status,
         }
         return super().index(request, extra_context={**context, **(extra_context or {})})
 

@@ -5,6 +5,7 @@ document.querySelectorAll('form.workspace-actions').forEach(form => {
   const count = form.querySelector('[data-selection-count]');
   const buttons = [...form.querySelectorAll('[data-selection-submit]')];
   const channels = boxes[0]?.name === 'channel_ids';
+  const files = boxes[0]?.name === 'paths';
   function update() {
     const selected = boxes.filter(box => box.checked);
     all.disabled = !boxes.length;
@@ -13,7 +14,7 @@ document.querySelectorAll('form.workspace-actions').forEach(form => {
     buttons.forEach(button => { button.disabled = !selected.length; });
     if (count) {
       const size = new Set(selected.map(box => box.value)).size;
-      count.textContent = '已选 ' + size + (channels ? ' 个频道' : ' 条变更');
+      count.textContent = '已选 ' + size + (channels ? ' 个频道' : files ? ' 个文件' : ' 条变更');
     }
   }
   form.addEventListener('change', event => {

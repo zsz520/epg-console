@@ -613,6 +613,15 @@ def index(request):
                 'path': '/api/ai/config/',
                 'description': '不包含密钥的设置摘要和调度状态',
             },
+            {
+                'method': 'GET',
+                'path': '/api/ai/files/',
+                'query': [
+                    'path', 'q', 'recursive', 'extensions',
+                    'older_than_days', 'sort', 'order', 'limit', 'offset',
+                ],
+                'description': '列出受管目录中的文件和目录，不返回数据库、密钥或恢复文件',
+            },
         ],
         'management_endpoints': [
             {
@@ -685,6 +694,12 @@ def index(request):
                 'method': 'POST',
                 'path': '/api/ai/manage/maintenance/',
                 'description': '提交备份、失败补抓或清理任务',
+                'requires_scope': 'allow_write',
+            },
+            {
+                'method': 'POST',
+                'path': '/api/ai/manage/files/',
+                'description': '列出、预览删除、删除或按条件清理受管文件',
                 'requires_scope': 'allow_write',
             },
             {
@@ -879,6 +894,23 @@ def logo_mappings(request):
             }
             for row in page
         ],
+    }
+
+
+@debug_view
+def files(request):
+    from .file_manager import query_directory
+    try:
+        listing = query_directory(request.GET)
+    except (ValueError, OSError) as exc:
+        return _bad_request(str(exc)[:200])
+    return {
+        **listing,
+        'actions': {
+            'delete': 'POST /api/ai/manage/files/ {"action":"delete","paths":[...],"confirm":true}',
+            'prune': 'POST /api/ai/manage/files/ {"action":"prune","path":"tasks","older_than_days":30,"confirm":true}',
+            'dry_run': '传入 "dry_run": true 可先预览，不删除文件',
+        },
     }
 
 

@@ -375,9 +375,13 @@ class GitPushSettingsTests(TestCase):
         self.assertNotIn('secret-token', json.dumps(task.params))
         operations = self.client.get('/admin/operations/')
         self.assertContains(operations, '<option value="push">推送到 Git 仓库</option>', html=False)
+        dashboard = self.client.get('/admin/')
+        self.assertTrue(dashboard.context['git_push_ready'])
+        self.assertEqual(dashboard.context['git_push_summary']['repository'], 'zsz520/epg')
+        self.assertContains(dashboard, 'Git 仓库推送状态')
         settings = self.client.get('/admin/settings/')
-        self.assertTrue(settings.context['git_push_ready'])
-        self.assertEqual(settings.context['git_push_summary']['repository'], 'zsz520/epg')
+        self.assertNotIn('git_push_summary', settings.context)
+        self.assertNotContains(settings, 'Git 仓库推送状态')
 
     def test_manual_push_requires_csrf(self):
         user = get_user_model().objects.create_superuser('git-csrf-admin', password='test')

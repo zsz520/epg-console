@@ -100,6 +100,7 @@ class ManagementApiTests(TestCase):
         self.assertIn('/api/ai/manage/xmltv/', paths)
         self.assertIn('/api/ai/manage/tasks/', paths)
         self.assertIn('/api/ai/manage/settings/', paths)
+        self.assertIn('/api/ai/manage/files/', paths)
 
     def test_batch_logo_base64_updates_channel_and_records_history(self):
         payload = {

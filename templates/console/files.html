@@ -1,0 +1,155 @@
+{% extends 'admin/base_site.html' %}
+{% load static management_pagination %}
+{% block extrahead %}{{ block.super }}<link rel="stylesheet" href="{% static 'console/files.css' %}">{% endblock %}
+{% block content_title %}{% endblock %}
+{% block content %}
+<section class="hero compact">
+  <div>
+    <h1>文件管理</h1>
+    <p>浏览并删减 data 下的导出、台标、XMLTV、任务日志、缓存和备份。数据库、密钥和恢复状态不在管理范围内。</p>
+  </div>
+</section>
+{% if error %}<p class="errornote" role="alert">{{ error }}</p>{% endif %}
+
+{% if not listing.path %}
+<section class="panel workspace-panel">
+  <div class="workspace-heading">
+    <div>
+      <h2>受管目录</h2>
+      <p class="hint">只显示允许管理的目录；符号链接、数据库、密钥和恢复文件不会列出。</p>
+    </div>
+  </div>
+  <div class="workspace-metrics files-metrics">
+    <div><span>受管文件</span><strong>{{ listing.summary.files }}</strong></div>
+    <div><span>占用空间</span><strong>{{ listing.summary.size|filesizeformat }}</strong></div>
+    <div><span>目录数</span><strong>{{ listing.summary.roots }}</strong></div>
+  </div>
+  {% if listing.truncated %}<p class="hint">部分目录文件过多，统计仅包含扫描上限内的文件。</p>{% endif %}
+  <div class="file-root-grid">
+    {% for dir in listing.directories %}
+      {% if dir.exists %}
+      <a class="file-root-card" href="{% url 'admin:files' %}?path={{ dir.path|urlencode }}">
+        <span class="file-root-icon">{% include 'partials/icon.html' with name='folder' %}</span>
+        <span><strong>{{ dir.label }}</strong><small>{{ dir.description }}</small></span>
+        <span class="file-root-meta">{{ dir.file_count }} 个文件 · {{ dir.size|filesizeformat }}{% if dir.truncated %} · 部分统计{% endif %}</span>
+      </a>
+      {% else %}
+      <div class="file-root-card is-missing">
+        <span class="file-root-icon">{% include 'partials/icon.html' with name='folder' %}</span>
+        <span><strong>{{ dir.label }}</strong><small>{{ dir.description }}</small></span>
+        <span class="file-root-meta">目录尚未创建</span>
+      </div>
+      {% endif %}
+    {% endfor %}
+  </div>
+</section>
+{% else %}
+<section class="panel workspace-panel files-panel">
+  <div class="workspace-heading">
+    <div>
+      <h2>当前目录 <span class="count-badge">{{ listing.total }} 个文件</span></h2>
+      <nav class="file-breadcrumb" aria-label="文件目录">
+        {% for crumb in listing.breadcrumbs %}
+          {% if not forloop.last %}<a href="{% url 'admin:files' %}{% if crumb.path %}?path={{ crumb.path|urlencode }}{% endif %}">{{ crumb.name }}</a><span>/</span>
+          {% else %}<span>{{ crumb.name }}</span>{% endif %}
+        {% endfor %}
+      </nav>
+    </div>
+    <a class="button secondary" href="{% url 'admin:files' %}">返回全部</a>
+  </div>
+  <form method="get" class="workspace-toolbar files-filter">
+    <input type="hidden" name="path" value="{{ listing.path }}">
+    <input type="search" name="q" value="{{ query }}" placeholder="搜索文件名或路径" aria-label="搜索文件">
+    <input type="text" name="extensions" value="{{ extensions }}" placeholder="扩展名，如 .xml,.gz" aria-label="扩展名">
+    <input type="number" name="older_than_days" value="{{ older_than_days }}" min="0" max="3650" placeholder="早于天数" aria-label="早于多少天">
+    <label><input type="checkbox" name="recursive" value="1"{% if recursive %} checked{% endif %}> 包含子目录</label>
+    <select name="sort" aria-label="排序字段">
+      <option value="mtime"{% if sort == 'mtime' %} selected{% endif %}>修改时间</option>
+      <option value="name"{% if sort == 'name' %} selected{% endif %}>文件名</option>
+      <option value="size"{% if sort == 'size' %} selected{% endif %}>大小</option>
+    </select>
+    <select name="order" aria-label="排序方向">
+      <option value="desc"{% if order == 'desc' %} selected{% endif %}>降序</option>
+      <option value="asc"{% if order == 'asc' %} selected{% endif %}>升序</option>
+    </select>
+    <button type="submit" class="secondary">筛选</button>
+    <a href="{% url 'admin:files' %}?path={{ listing.path|urlencode }}">重置</a>
+  </form>
+  {% if listing.truncated %}<p class="hint">扫描达到上限，当前结果可能不完整。</p>{% endif %}
+  {% if listing.directories %}
+  <div class="file-subdirs">
+    <h3>子目录</h3>
+    <div class="file-subdir-list">
+      {% for dir in listing.directories %}
+      <a href="{% url 'admin:files' %}?path={{ dir.path|urlencode }}"><span>{% include 'partials/icon.html' with name='folder' %} {{ dir.name }}</span><small>{{ dir.file_count }} 个文件 · {{ dir.size|filesizeformat }}</small></a>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+  <form method="post" class="workspace-actions">
+    {% csrf_token %}
+    <div class="workspace-toolbar workspace-batch">
+      <label><input type="checkbox" data-check-all> 全选本页</label>
+      {% if can_change %}<button type="submit" name="action" value="delete" class="secondary" data-selection-submit data-confirm="删除选中的文件？删除后无法恢复。" data-confirm-label="删除" data-confirm-danger>删除选中</button>{% endif %}
+      <small data-selection-count role="status"></small>
+      <small>运行中的任务文件会自动跳过。</small>
+    </div>
+    <div class="table-scroll"><table class="console-table workspace-table file-table">
+      <thead><tr><th>选择</th><th>文件名</th><th>类型</th><th>大小</th><th>修改时间</th></tr></thead>
+      <tbody>
+        {% for item in file_page %}
+        <tr>
+          <td><input type="checkbox" name="paths" value="{{ item.path }}" aria-label="选择 {{ item.name }}"{% if not can_change %} disabled{% endif %}></td>
+          <td class="workspace-name"><strong>{{ item.name }}</strong><small>{{ item.path }}</small></td>
+          <td data-label="类型"><code>{{ item.extension|default:'—' }}</code></td>
+          <td data-label="大小">{{ item.size|filesizeformat }}</td>
+          <td data-label="修改时间">{{ item.modified|date:'Y-m-d H:i:s' }}</td>
+        </tr>
+        {% empty %}<tr><td colspan="5" class="workspace-empty">当前目录没有符合条件的文件。</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </form>
+  {% management_pagination file_page label='个文件' %}
+</section>
+
+{% if can_change %}
+<section class="panel workspace-panel files-prune">
+  <div class="workspace-heading">
+    <div>
+      <h2>按条件清理</h2>
+      <p class="hint">按扩展名、文件年龄或保留最新数量删减当前目录及子目录中的文件；先预览，再确认。</p>
+    </div>
+  </div>
+  <form method="post" class="workspace-toolbar files-prune-form">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="prune-preview">
+    <input type="hidden" name="path" value="{{ listing.path }}">
+    <label>早于天数<input type="number" name="older_than_days" value="{{ prune_older }}" min="0" max="3650" placeholder="例如 30"></label>
+    <label>保留最新<input type="number" name="keep_latest" value="{{ prune_keep }}" min="0" max="100000" placeholder="例如 5"></label>
+    <label>扩展名<input type="text" name="extensions" value="{{ prune_extensions }}" placeholder="留空为全部，如 .log,.json"></label>
+    <button type="submit" class="secondary">预览清理</button>
+  </form>
+  {% if prune_preview %}
+  <div class="file-prune-preview">
+    <p>匹配 <strong>{{ prune_preview.matched }}</strong> 个文件，计划删除 <strong>{{ prune_preview.planned }}</strong> 个，预计释放 <strong>{{ prune_preview.freed_bytes|filesizeformat }}</strong>。</p>
+    {% if prune_preview.truncated %}<p class="hint">扫描达到上限，仅处理前 {{ prune_preview.planned }} 项。</p>{% endif %}
+    <ul>
+      {% for item in prune_preview.files|slice:':100' %}<li><code>{{ item.path }}</code> · {{ item.size|filesizeformat }}</li>{% empty %}<li>没有符合条件的文件。</li>{% endfor %}
+    </ul>
+    {% if prune_preview.planned > 100 %}<p class="hint">仅显示前 100 项。</p>{% endif %}
+    {% if prune_preview.planned %}
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="prune-apply">
+      <input type="hidden" name="token" value="{{ prune_token }}">
+      <label><input type="checkbox" name="confirmed" required> 确认删除以上文件</label>
+      <button type="submit" class="primary" data-confirm="确认删除预览中的文件？删除后无法恢复。" data-confirm-label="确认清理" data-confirm-danger>确认清理</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+{% endif %}
+<script src="{% static 'console/workspaces.js' %}" defer></script>
+{% endblock %}

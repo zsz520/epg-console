@@ -1694,6 +1694,41 @@ def maintenance(request, payload):
 
 @csrf_exempt
 @management_view
+def files(request, payload):
+    from .file_manager import (
+        delete_files, prune_files, query_directory,
+    )
+
+    action = payload.get('action', 'list')
+    if action == 'list':
+        return {'ok': True, **query_directory(payload)}
+    dry_run = _require_bool(payload.get('dry_run', False), 'dry_run')
+    confirm = _require_bool(payload.get('confirm', False), 'confirm')
+    if action == 'delete':
+        paths = _require_list(
+            payload.get('paths'), 'paths', maximum=500, item_type=str,
+        )
+        return delete_files(paths, confirm=confirm, dry_run=dry_run)
+    if action == 'prune':
+        path = _require_text(payload.get('path'), 'path', maximum=1000)
+        limit = (
+            _require_int(payload['limit'], 'limit', maximum=5000)
+            if 'limit' in payload else 1000
+        )
+        return prune_files(
+            path,
+            older_than_days=payload.get('older_than_days'),
+            keep_latest=payload.get('keep_latest'),
+            extensions=payload.get('extensions'),
+            limit=limit,
+            dry_run=dry_run,
+            confirm=confirm,
+        )
+    raise ValueError('action 必须是 list、delete 或 prune。')
+
+
+@csrf_exempt
+@management_view
 def code_update(request, payload):
     from .code_update import apply_update, check_latest
 

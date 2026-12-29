@@ -1,0 +1,38 @@
+.epg-app .files-metrics { margin-bottom: 4px; }
+.epg-app .file-root-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr)); gap:12px; }
+.epg-app .file-root-card { display:grid; grid-template-columns:auto minmax(0,1fr); gap:6px 12px; padding:14px; border:1px solid var(--epg-border); border-radius:10px; background:var(--epg-surface); color:var(--epg-text); min-height:110px; }
+.epg-app .file-root-card:hover { border-color:var(--epg-blue); color:var(--epg-text); box-shadow:var(--epg-shadow-hover); }
+.epg-app .file-root-card.is-missing { opacity:.58; }
+.epg-app .file-root-icon { display:grid; place-items:center; width:34px; height:34px; border-radius:8px; background:var(--epg-blue-soft); color:var(--epg-blue); }
+.epg-app .file-root-card strong,.epg-app .file-root-card small { display:block; }
+.epg-app .file-root-card small { margin-top:4px; color:var(--epg-muted); line-height:1.55; }
+.epg-app .file-root-meta { grid-column:1/-1; color:var(--epg-muted); font-size:var(--epg-font-sm); }
+.epg-app .file-breadcrumb { display:flex; flex-wrap:wrap; align-items:center; gap:6px; color:var(--epg-muted); font-size:var(--epg-font-sm); }
+.epg-app .file-breadcrumb a { color:var(--epg-blue); }
+.epg-app .file-breadcrumb span { overflow-wrap:anywhere; }
+.epg-app .files-filter { margin-top:2px; }
+.epg-app .files-filter input[type=number] { width:130px; }
+.epg-app .files-filter input[name=extensions] { width:170px; }
+.epg-app .file-subdirs { display:grid; gap:8px; }
+.epg-app .file-subdirs h3 { margin:0; font-size:var(--epg-font-md); }
+.epg-app .file-subdir-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); gap:8px; }
+.epg-app .file-subdir-list a { display:flex; align-items:center; justify-content:space-between; gap:10px; min-width:0; padding:10px 12px; border:1px solid var(--epg-border); border-radius:8px; background:var(--epg-bg); color:var(--epg-text); }
+.epg-app .file-subdir-list a:hover { border-color:var(--epg-blue); }
+.epg-app .file-subdir-list span,.epg-app .file-subdir-list small { min-width:0; overflow-wrap:anywhere; }
+.epg-app .file-subdir-list small { color:var(--epg-muted); text-align:right; }
+.epg-app .file-table .workspace-name small { display:block; margin:2px 0 0; color:var(--epg-muted); }
+.epg-app .files-prune-form { align-items:end; }
+.epg-app .files-prune-form label { display:grid; gap:5px; color:var(--epg-muted); font-size:var(--epg-font-sm); }
+.epg-app .files-prune-form input { width:160px; }
+.epg-app .file-prune-preview { display:grid; gap:10px; padding:14px; border:1px solid var(--epg-border); border-radius:9px; background:var(--epg-bg); }
+.epg-app .file-prune-preview p { margin:0; }
+.epg-app .file-prune-preview ul { margin:0; padding-left:20px; max-height:240px; overflow:auto; }
+.epg-app .file-prune-preview li { overflow-wrap:anywhere; }
+.epg-app .file-prune-preview form { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.epg-app .file-prune-preview form label { display:flex; align-items:center; gap:8px; }
+@media(max-width:720px) {
+  .epg-app .files-filter input[type=number],.epg-app .files-filter input[name=extensions],.epg-app .files-prune-form input { width:100%; }
+  .epg-app .files-prune-form label { flex:1 1 100%; }
+  .epg-app .file-subdir-list a { align-items:flex-start; flex-direction:column; }
+  .epg-app .file-subdir-list small { text-align:left; }
+}

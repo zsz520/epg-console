@@ -235,3 +235,4 @@ class SharedPaginationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, '<div class="endpoint"><span>DIYP</span><a href="')
         self.assertNotContains(response, '<div class="endpoint"><span>DIYP</span><code>')
+        self.assertNotContains(response, '?ch=')
