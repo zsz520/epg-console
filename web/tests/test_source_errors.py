@@ -31,6 +31,12 @@ class SourceErrorNormalizationTests(TestCase):
             normalize_source_error('来源', 'HTTP 404：接口不存在。'),
             '来源：HTTP 404：接口不存在。',
         )
+        self.assertEqual(
+            normalize_source_error(
+                '来源', '请求 https://example.test/api?token=private 失败。',
+            ),
+            '来源：请求 [来源接口] 失败。',
+        )
 
     def test_programme_result_adds_one_source_prefix(self):
         @programme_result('示例来源')

@@ -8,9 +8,12 @@ SOURCE_ERRORS = []
 
 
 def _source_name(identifier):
-    sources,_=source_registry.registry()
-    source=sources.get(identifier)
-    return getattr(source,'name',None) or str(identifier or '来源')
+    try:
+        sources,_=source_registry.registry()
+        source=sources.get(identifier)
+        return getattr(source,'name',None) or str(identifier or '来源')
+    except Exception:
+        return str(identifier or '来源')
 
 
 def refresh_sources():
@@ -81,8 +84,9 @@ def epg_func(channel,id,dt,func_arg=0,source=0):
         observe(identifier,'epg',result['success'],result.get('msg') or (f'获取 {len(rows)} 条节目。' if rows else '来源未返回节目。'),elapsed=time.monotonic()-started,context=context,category=result.get('error_category'))
         return result
     except Exception as exc:
-        observe(identifier,'epg',False,str(exc),elapsed=time.monotonic()-started,context=context,error=exc,category=getattr(exc,'health_category',None))
-        result={'success':0,'epgs':[],'msg':normalize_source_error(_source_name(identifier),exc),'ban':0,'last_program_date':dt}
+        error_text=normalize_source_error(_source_name(identifier),exc)
+        observe(identifier,'epg',False,error_text,elapsed=time.monotonic()-started,context=context,error=exc,category=getattr(exc,'health_category',None))
+        result={'success':0,'epgs':[],'msg':error_text,'ban':0,'last_program_date':dt}
         if getattr(exc,'placeholder_schedule',False):
             result['placeholder_schedule']=True
         return result

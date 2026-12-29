@@ -314,6 +314,7 @@ def get_epg(channel, dt, func_arg=0, earliest_date=None, round_retry=False):
     primary_error=''
     for source_index,(source,identifier) in enumerate(sources):
         tried_sources.append(source)
+        future_unpublished=False
         for attempt in range(1,attempts+1):
             ret=epg_func(channel,identifier,dt,func_arg=func_arg,source=source)
             ret={**ret,'source':source,'source_identifier':identifier}
@@ -325,6 +326,7 @@ def get_epg(channel, dt, func_arg=0, earliest_date=None, round_retry=False):
             if ret.get('ban'):
                 break
             if future_date and is_future_unpublished_result(ret):
+                future_unpublished=True
                 if not round_retry:
                     log(
                         f'{channel.pk}-{channel.name}-{source} ({identifier}) '
@@ -376,11 +378,21 @@ def get_epg(channel, dt, func_arg=0, earliest_date=None, round_retry=False):
         failed_sources.append(source)
         if source==primary:
             primary_error=str(ret.get('msg') or '')
-        if source_index+1<len(sources):
+        if source_index+1<len(sources) and not future_unpublished:
             next_source=sources[source_index+1][0]
+            detail=(
+                f'：{ret.get("msg","")}'
+                if round_retry and ret.get('msg') else ''
+            )
             log(
                 f'{channel.pk}-{channel.name}：来源 {source} 获取失败，'
-                f'自动切换备用来源 {next_source}。',
+                f'自动切换备用来源 {next_source}{detail}',
+                level=2,
+            )
+        elif round_retry and not future_unpublished:
+            log(
+                f'{channel.pk}-{channel.name}：来源 {source} 本轮获取失败，'
+                f'等待同来源整轮结束后统一重试：{ret.get("msg","")}',
                 level=2,
             )
     if not ret.get('epgs'):
