@@ -1,6 +1,13 @@
 {% extends 'admin/base_site.html' %}{% block coltype %}colM{% endblock %}
 {% block content_title %}{% endblock %}{% block content %}
-<section class="hero"><div><h1>控制台总览</h1><p>查看频道覆盖、来源状态和最近任务。</p></div><span class="worker-state {% if worker_alive %}online{% endif %}">{% if worker_alive %}工作进程在线{% else %}等待工作进程连接{% endif %}</span></section>
+<section class="hero">
+  <div>
+    <h1>控制台总览</h1>
+    <p>查看频道覆盖、来源状态和最近任务。</p>
+  </div>
+  <span class="worker-state {% if worker_alive %}online{% endif %}">{% if worker_alive %}工作进程在线{% else %}等待工作进程连接{% endif %}</span>
+</section>
+
 {% if sparse_programme_count %}
 <section class="panel workspace-panel anomaly-panel">
   <div class="workspace-heading">
@@ -12,27 +19,138 @@
   </div>
 </section>
 {% endif %}
+
 <div class="stat-grid dashboard-stats">
-<a class="stat" href="{% url 'admin:web_channel_changelist' %}"><span class="stat-label">频道总数 {% include 'partials/icon.html' with name='tv' %}</span><strong>{{ channel_count }}</strong><small>{{ enabled_count }} 个频道已启用</small></a>
-{% if perms.web.view_channel_list %}<a class="stat" href="{% url 'admin:web_channel_list_changelist' %}">{% else %}<div class="stat">{% endif %}<span class="stat-label">可选来源频道 {% include 'partials/icon.html' with name='layers' %}</span><strong>{{ catalog_count }}</strong><small>已抓取的有效来源频道</small>{% if perms.web.view_channel_list %}</a>{% else %}</div>{% endif %}
-{% if perms.web.view_epg %}<a class="stat" href="{% url 'admin:web_epg_changelist' %}">{% else %}<div class="stat">{% endif %}<span class="stat-label">当前及未来节目 {% include 'partials/icon.html' with name='list' %}</span><strong>{{ programme_count }}</strong><small>从今天开始的已入库节目</small>{% if perms.web.view_epg %}</a>{% else %}</div>{% endif %}
-<div class="stat"><span class="stat-label">脚本来源 {% include 'partials/icon.html' with name='code' %}</span><strong>{{ source_count }}</strong><small>含内置与外部来源</small></div>
+  <a class="stat" href="{% url 'admin:web_channel_changelist' %}">
+    <span class="stat-label">频道总数 {% include 'partials/icon.html' with name='tv' %}</span>
+    <strong>{{ channel_count }}</strong>
+    <small>{{ enabled_count }} 个频道已启用</small>
+  </a>
+  {% if perms.web.view_channel_list %}<a class="stat" href="{% url 'admin:web_channel_list_changelist' %}">{% else %}<div class="stat">{% endif %}
+    <span class="stat-label">可选来源频道 {% include 'partials/icon.html' with name='layers' %}</span>
+    <strong>{{ catalog_count }}</strong>
+    <small>已抓取的有效来源频道</small>
+  {% if perms.web.view_channel_list %}</a>{% else %}</div>{% endif %}
+  {% if perms.web.view_epg %}<a class="stat" href="{% url 'admin:web_epg_changelist' %}">{% else %}<div class="stat">{% endif %}
+    <span class="stat-label">当前及未来节目 {% include 'partials/icon.html' with name='list' %}</span>
+    <strong>{{ programme_count }}</strong>
+    <small>从今天开始的已入库节目</small>
+  {% if perms.web.view_epg %}</a>{% else %}</div>{% endif %}
+  <div class="stat">
+    <span class="stat-label">脚本来源 {% include 'partials/icon.html' with name='code' %}</span>
+    <strong>{{ source_count }}</strong>
+    <small>含内置与外部来源</small>
+  </div>
 </div>
+
+<nav class="dashboard-quick-actions" aria-label="快捷操作">
+  <span class="dashboard-quick-label">快捷操作</span>
+  <div class="dashboard-quick-links">
+    {% if perms.web.add_channel %}<a class="button primary" href="{% url 'admin:web_channel_add' %}">{% include 'partials/icon.html' with name='tv' %}新增频道</a>{% endif %}
+    {% if perms.web.view_inspectionreport and perms.web.view_channel and perms.web.view_epg %}<a class="button secondary" href="{% url 'admin:channel-inspection' %}">{% include 'partials/icon.html' with name='pulse' %}频道体检</a>{% endif %}
+    {% if perms.web.view_runtimeconfig %}<a class="button secondary" href="{% url 'admin:maintenance' %}">{% include 'partials/icon.html' with name='shield' %}失败补抓</a>{% endif %}
+    {% if perms.web.view_runtimeconfig %}<a class="button secondary" href="{% url 'admin:files' %}">{% include 'partials/icon.html' with name='folder' %}文件管理</a>{% endif %}
+    {% if perms.web.view_task %}<a class="button secondary" href="{% url 'admin:operations' %}">{% include 'partials/icon.html' with name='list' %}任务中心</a>{% endif %}
+    {% if perms.web.view_runtimeconfig %}<a class="button secondary" href="{% url 'admin:settings-center' %}">{% include 'partials/icon.html' with name='settings' %}设置中心</a>{% endif %}
+  </div>
+</nav>
+
 <div class="dashboard-preview-grid">
   <section class="panel dashboard-preview-card preview-coverage-card">
     <div class="panel-head">
       <h2>今日节目覆盖</h2>
       {% if perms.web.view_inspectionreport and perms.web.view_channel and perms.web.view_epg %}<a href="{% url 'admin:channel-inspection' %}?kind=missing">查看缺失</a>{% endif %}
     </div>
-    <div class="preview-coverage-head"><strong>{{ today_coverage.percent|floatformat:'-1' }}%</strong><span>{{ today_coverage.covered }} / {{ today_coverage.enabled }} 个启用频道已有真实节目</span></div>
+    <div class="preview-coverage-head">
+      <strong>{{ today_coverage.percent|floatformat:'-1' }}%</strong>
+      <span>{{ today_coverage.covered }} / {{ today_coverage.enabled }} 个启用频道已有真实节目</span>
+    </div>
     <div class="preview-coverage-bar" role="img" aria-label="今日节目覆盖 {{ today_coverage.percent|floatformat:'-1' }}%"><span style="width:{{ today_coverage.percent|floatformat:'-1' }}%"></span></div>
-    <div class="preview-metrics preview-metrics-4">
+    <div class="preview-metrics preview-metrics-2">
       <div><span>启用频道</span><strong>{{ today_coverage.enabled }}</strong></div>
       <div><span>已覆盖</span><strong>{{ today_coverage.covered }}</strong></div>
       <div><span>无节目</span><strong>{{ today_coverage.missing }}</strong></div>
       <div><span>节目过少</span><strong>{{ sparse_programme_count }}</strong></div>
     </div>
   </section>
+
+  {% if public_stats %}
+  <section class="panel dashboard-preview-card preview-public-card">
+    <div class="panel-head">
+      <h2>公开接口</h2>
+      <a href="{% url 'admin:access-logs' %}">访问日志</a>
+    </div>
+    <div class="preview-metrics preview-metrics-2">
+      <div><span>DIYP</span><strong>{{ public_stats.diyp.requests }}</strong></div>
+      <div><span>台标</span><strong>{{ public_stats.icon.requests }}</strong></div>
+      <div><span>命中率</span><strong>{{ public_stats.total.hit_rate|floatformat:1 }}%</strong></div>
+      <div><span>平均耗时</span><strong>{{ public_stats.total.average_ms|floatformat:0 }} ms</strong></div>
+    </div>
+    <ul class="preview-list">
+      {% for row in public_stats.top_channels %}
+      <li>
+        <span>{{ row.channel_label }}</span>
+        <span class="badge {% if row.hit_rate >= 50 %}success{% else %}partial{% endif %}">{{ row.requests }} 次</span>
+        <small>命中 {{ row.hits }} · {{ row.hit_rate|floatformat:0 }}%</small>
+      </li>
+      {% empty %}
+      <li class="hint">今日暂无公开接口访问。</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if failure_summary %}
+  <section class="panel dashboard-preview-card preview-failure-card">
+    <div class="panel-head">
+      <h2>抓取失败</h2>
+      <a href="{% url 'admin:maintenance' %}">维护中心</a>
+    </div>
+    <div class="preview-metrics preview-metrics-3">
+      <div><span>可补抓</span><strong>{{ failure_summary.retryable }}</strong></div>
+      <div><span>待重试</span><strong>{{ failure_summary.due }}</strong></div>
+      <div><span>已过期</span><strong>{{ failure_summary.expired }}</strong></div>
+    </div>
+    <p class="preview-meta">自动补抓：{% if failure_summary.auto_retry %}已开启{% else %}关闭{% endif %}</p>
+    <ul class="preview-list">
+      {% for row in failure_summary.recent %}
+      <li>
+        <a href="{% url 'admin:web_channel_change' row.channel_id %}">{{ row.channel.name }}</a>
+        <span class="badge partial">{{ row.program_date|date:'m-d' }}</span>
+        <small>{{ row.reason|truncatechars:42 }}</small>
+      </li>
+      {% empty %}
+      <li class="hint">当前没有待补抓的失败项。</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if inspection_available %}
+  <section class="panel dashboard-preview-card preview-inspection-card">
+    <div class="panel-head">
+      <h2>频道体检</h2>
+      <a href="{% url 'admin:channel-inspection' %}">查看报告</a>
+    </div>
+    {% if inspection_report %}
+    <div class="preview-metrics preview-metrics-3">
+      <div><span>检查频道</span><strong>{{ inspection_report.channel_count }}</strong></div>
+      <div><span>问题总数</span><strong>{{ inspection_issue_count }}</strong></div>
+      <div><span>报告日期</span><strong>{{ inspection_report.day|date:'m-d' }}</strong></div>
+    </div>
+    <ul class="preview-list">
+      {% for item in inspection_summary %}
+      <li><span>{{ item.label }}</span><span class="badge partial">{{ item.count }}</span></li>
+      {% empty %}
+      <li class="hint">最近一次体检没有发现问题。</li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="hint">尚未生成体检报告，可打开频道体检检查配置、来源和当天节目。</p>
+    {% endif %}
+  </section>
+  {% endif %}
+
   <section class="panel dashboard-preview-card">
     <div class="panel-head">
       <h2>XMLTV 来源</h2>
@@ -54,6 +172,7 @@
       {% empty %}<li class="hint">尚未添加 XMLTV 来源。</li>{% endfor %}
     </ul>
   </section>
+
   {% if perms.web.view_changeset %}
   <section class="panel dashboard-preview-card">
     <div class="panel-head">
@@ -71,13 +190,82 @@
   </section>
   {% endif %}
 </div>
+
 {% if perms.web.view_runtimeconfig %}{% include 'console/git_push_status.html' %}{% endif %}
-<div class="dashboard-layout"><section class="panel"><div class="panel-head"><h2>更新工作台</h2><span class="hint">独立更新</span></div><div class="work-actions">
-<section class="work-action">{% include 'partials/icon.html' with name='layers' %}<h3>频道目录</h3><p>刷新来源目录，保留已配置的频道。</p>{% if 'catalog' in allowed_tasks %}<form method="post" action="{% url 'admin:operation-start' %}" class="action-form">{% csrf_token %}<input type="hidden" name="kind" value="catalog"><input type="hidden" name="all_sources" value="1"><label for="catalog-source">选择来源</label><select id="catalog-source" name="source"><option value="">全部脚本来源</option>{% for key,label in sources %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select><button type="submit" class="primary">抓取频道目录</button></form>{% else %}<p>当前账号无权提交此任务。</p>{% endif %}</section>
-<section class="work-action">{% include 'partials/icon.html' with name='list' %}<h3>节目更新</h3><p>抓取已启用频道节目；XMLTV 频道读取已有快照。</p>{% if 'epg' in allowed_tasks %}<form method="post" action="{% url 'admin:operation-start' %}" class="action-form">{% csrf_token %}<input type="hidden" name="kind" value="epg"><span class="hint">抓取范围</span><div class="work-scope">全部已启用频道</div><button type="submit" class="primary">抓取节目单</button></form>{% else %}<p>当前账号无权提交此任务。</p>{% endif %}</section>
-</div>{% if 'xmltv' in allowed_tasks or 'xml' in allowed_tasks %}<div class="work-secondary"><span>文件操作</span>{% if 'xmltv' in allowed_tasks %}<form method="post" action="{% url 'admin:operation-start' %}">{% csrf_token %}<input type="hidden" name="kind" value="xmltv"><button class="secondary" type="submit">更新 XMLTV 来源</button></form>{% endif %}{% if 'xml' in allowed_tasks %}<form method="post" action="{% url 'admin:operation-start' %}">{% csrf_token %}<input type="hidden" name="kind" value="xml"><button class="secondary" type="submit">重新生成 XML</button></form>{% endif %}</div>{% endif %}</section>
-<section class="panel"><div class="panel-head"><h2>来源健康</h2>{% if perms.web.view_sourcehealth %}<a href="{% url 'admin:source-health' %}">查看详情 {% include 'partials/icon.html' with name='chevron-right' %}</a>{% endif %}</div>
-{% for row in recent_source_health %}<div class="health-summary-row">{% include 'partials/icon.html' with name='pulse' %}<div class="health-summary-label"><strong>{{ row.name }}</strong><small>{{ row.metric.get_kind_display }} · {{ row.metric.checked_at|date:'m-d H:i' }}</small></div><span class="badge {% if row.metric.success %}success{% else %}failed{% endif %}">{% if row.metric.success %}成功{% else %}失败{% endif %}</span></div>{% empty %}<p class="hint">{% if perms.web.view_sourcehealth %}尚无请求记录。{% else %}当前账号没有查看来源健康的权限。{% endif %}</p>{% endfor %}
-<div class="source-slots">{% include 'partials/icon.html' with name='layers' %}<span>最多 {{ source_concurrency }} 个来源同时运行</span>{% if perms.web.view_runtimeconfig %}<a href="{% url 'admin:settings-center' %}#concurrency">调整 {% include 'partials/icon.html' with name='chevron-right' %}</a>{% endif %}</div><div class="endpoint"><span>XMLTV</span><a href="{{ public_endpoints.xml }}">{{ public_endpoints.xml }}</a></div>{% if diyp_enabled %}<div class="endpoint"><span>DIYP</span><a href="{{ public_endpoints.diyp }}">{{ public_endpoints.diyp }}</a></div>{% endif %}</section></div>
-{% if perms.web.view_task %}<section class="panel"><div class="panel-head"><h2>最近任务</h2><a href="{% url 'admin:operations' %}">查看全部 {% include 'partials/icon.html' with name='chevron-right' %}</a></div>{% include 'console/task_table.html' %}</section>{% endif %}
+
+<div class="dashboard-layout">
+  <section class="panel">
+    <div class="panel-head"><h2>更新工作台</h2><span class="hint">独立更新</span></div>
+    <div class="work-actions">
+      <section class="work-action">
+        {% include 'partials/icon.html' with name='layers' %}
+        <h3>频道目录</h3>
+        <p>刷新来源目录，保留已配置的频道。</p>
+        {% if 'catalog' in allowed_tasks %}
+        <form method="post" action="{% url 'admin:operation-start' %}" class="action-form">
+          {% csrf_token %}<input type="hidden" name="kind" value="catalog"><input type="hidden" name="all_sources" value="1">
+          <label for="catalog-source">选择来源</label>
+          <select id="catalog-source" name="source"><option value="">全部脚本来源</option>{% for key,label in sources %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+          <button type="submit" class="primary">抓取频道目录</button>
+        </form>
+        {% else %}<p>当前账号无权提交此任务。</p>{% endif %}
+      </section>
+      <section class="work-action">
+        {% include 'partials/icon.html' with name='list' %}
+        <h3>节目更新</h3>
+        <p>抓取已启用频道节目；XMLTV 频道读取已有快照。</p>
+        {% if 'epg' in allowed_tasks %}
+        <form method="post" action="{% url 'admin:operation-start' %}" class="action-form">
+          {% csrf_token %}<input type="hidden" name="kind" value="epg">
+          <span class="hint">抓取范围</span><div class="work-scope">全部已启用频道</div>
+          <button type="submit" class="primary">抓取节目单</button>
+        </form>
+        {% else %}<p>当前账号无权提交此任务。</p>{% endif %}
+      </section>
+    </div>
+    {% if 'xmltv' in allowed_tasks or 'xml' in allowed_tasks %}
+    <div class="work-secondary">
+      <span>文件操作</span>
+      {% if 'xmltv' in allowed_tasks %}<form method="post" action="{% url 'admin:operation-start' %}">{% csrf_token %}<input type="hidden" name="kind" value="xmltv"><button class="secondary" type="submit">更新 XMLTV 来源</button></form>{% endif %}
+      {% if 'xml' in allowed_tasks %}<form method="post" action="{% url 'admin:operation-start' %}">{% csrf_token %}<input type="hidden" name="kind" value="xml"><button class="secondary" type="submit">重新生成 XML</button></form>{% endif %}
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>来源健康</h2>
+      {% if perms.web.view_sourcehealth %}<a href="{% url 'admin:source-health' %}">查看详情 {% include 'partials/icon.html' with name='chevron-right' %}</a>{% endif %}
+    </div>
+    {% for row in recent_source_health %}
+    <div class="health-summary-row">
+      {% include 'partials/icon.html' with name='pulse' %}
+      <div class="health-summary-label"><strong>{{ row.name }}</strong><small>{{ row.metric.get_kind_display }} · {{ row.metric.checked_at|date:'m-d H:i' }}</small></div>
+      <span class="badge {% if row.metric.success %}success{% else %}failed{% endif %}">{% if row.metric.success %}成功{% else %}失败{% endif %}</span>
+    </div>
+    {% empty %}
+    <p class="hint">{% if perms.web.view_sourcehealth %}尚无请求记录。{% else %}当前账号没有查看来源健康的权限。{% endif %}</p>
+    {% endfor %}
+    <div class="source-slots">
+      {% include 'partials/icon.html' with name='layers' %}
+      <span>最多 {{ source_concurrency }} 个来源同时运行</span>
+      {% if perms.web.view_runtimeconfig %}<a href="{% url 'admin:settings-center' %}#concurrency">调整 {% include 'partials/icon.html' with name='chevron-right' %}</a>{% endif %}
+    </div>
+    <div class="endpoint"><span>XMLTV</span><a href="{{ public_endpoints.xml }}">{{ public_endpoints.xml }}</a></div>
+    {% if diyp_enabled %}
+    <div class="endpoint"><span>DIYP</span><a href="{{ public_endpoints.diyp }}">{{ public_endpoints.diyp }}</a></div>
+    <div class="endpoint"><span>台标</span><a href="{{ public_endpoints.icon }}">{{ public_endpoints.icon }}</a></div>
+    {% endif %}
+  </section>
+</div>
+
+{% if perms.web.view_task %}
+<section class="panel">
+  <div class="panel-head">
+    <h2>最近任务</h2>
+    <a href="{% url 'admin:operations' %}">查看全部 {% include 'partials/icon.html' with name='chevron-right' %}</a>
+  </div>
+  {% include 'console/task_table.html' %}
+</section>
+{% endif %}
 {% endblock %}

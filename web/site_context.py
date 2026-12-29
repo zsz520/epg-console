@@ -34,5 +34,6 @@ def site_settings(request):
             'xml':base + reverse('epg-download',kwargs={'title':opts['all_filename']}),
             'gzip':base + reverse('epg-download',kwargs={'title':opts['all_filename']+'.gz'}),
             'diyp':diyp,
+            'icon':diyp + '?type=icon',
             'diyp_example':diyp + '?' + urlencode({'ch':opts['diyp_default_channel'],'date':timezone.localdate().strftime('%Y%m%d')}),
         }}

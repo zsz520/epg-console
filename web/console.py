@@ -13,8 +13,19 @@ from django.urls import path, reverse
 from django.utils import timezone
 from .catalog import SOURCE_NAMES, import_catalog
 from crawl.source_registry import registry as source_registry
-from .models import Channel, Channel_list, ChangeSet, Epg, Task, SourceHealth, XmltvFeed
+from .models import (
+    Channel,
+    Channel_list,
+    ChangeSet,
+    CrawlFailure,
+    Epg,
+    InspectionReport,
+    SourceHealth,
+    Task,
+    XmltvFeed,
+)
 from .pagination import paginate
+from .public_stats import overview as public_access_overview
 from .tasks import enqueue
 
 TASK_PERMISSIONS = {
@@ -340,6 +351,7 @@ class ConsoleSite(AdminSite):
         today = timezone.localdate()
         from .options import options
         from .public_status import programme_counts
+        current_options = options()
         enabled_channels = Channel.objects.filter(ineed=1, has_epg=1)
         enabled_ids = list(enabled_channels.values_list('pk', flat=True))
         enabled_count = len(enabled_ids)
@@ -351,7 +363,7 @@ class ConsoleSite(AdminSite):
         if request.user.has_perm('web.view_sourcehealth'):
             for metric in SourceHealth.objects.order_by('-checked_at')[:3]:
                 health.append({'name': SOURCE_NAMES.get(metric.source_id, metric.source_id), 'metric': metric})
-            sparse_limit = max(1, int(options()['notification_sparse_programme_max'] or 1))
+            sparse_limit = max(1, int(current_options['notification_sparse_programme_max'] or 1))
             sparse_programme_count = sum(
                 1 for pk in enabled_ids
                 if 1 <= today_counts.get(str(pk), 0) <= sparse_limit
@@ -387,11 +399,64 @@ class ConsoleSite(AdminSite):
                     if isinstance(entry, dict) and entry.get('model')
                 })
         from .git_push import config_status, config_summary
-        current_options = options()
         git_push_ready, git_push_status = config_status(current_options)
+        public_stats = (
+            public_access_overview(today)
+            if request.user.has_perm('web.view_webaccesslog')
+            else None
+        )
+        failure_summary = None
+        if request.user.has_perm('web.view_runtimeconfig'):
+            from .failures import eligible as eligible_failures
+            retryable = eligible_failures()
+            now = timezone.now()
+            failure_summary = {
+                'retryable': retryable.count(),
+                'due': retryable.filter(next_retry__lte=now).count(),
+                'expired': CrawlFailure.objects.filter(
+                    resolved=False,
+                    program_date__lt=today,
+                ).count(),
+                'auto_retry': bool(current_options['auto_retry_failures']),
+                'recent': list(
+                    retryable.select_related('channel')
+                    .order_by('-last_failed')[:3]
+                ),
+            }
+        inspection_available = request.user.has_perms((
+            'web.view_inspectionreport',
+            'web.view_channel',
+            'web.view_epg',
+        ))
+        inspection_report = None
+        inspection_issue_count = 0
+        inspection_summary = []
+        if inspection_available:
+            inspection_report = (
+                InspectionReport.objects
+                .only('pk', 'created_at', 'day', 'channel_count', 'summary')
+                .first()
+            )
+            if inspection_report:
+                raw_summary = (
+                    inspection_report.summary
+                    if isinstance(inspection_report.summary, dict)
+                    else {}
+                )
+                items = []
+                for label, count in raw_summary.items():
+                    try:
+                        value = int(count)
+                    except (TypeError, ValueError):
+                        continue
+                    if value > 0:
+                        items.append({'label': str(label), 'count': value})
+                items.sort(key=lambda item: (-item['count'], item['label']))
+                inspection_summary = items[:3]
+                inspection_issue_count = sum(item['count'] for item in items)
         context = {
             'source_count': len([key for key in SOURCE_NAMES if key != 'xmltv']),
-            'source_concurrency': options()['source_concurrency'],
+            'source_concurrency': current_options['source_concurrency'],
             'recent_source_health': health,
             'sparse_programme_count': sparse_programme_count,
             'today_coverage': {
@@ -403,6 +468,12 @@ class ConsoleSite(AdminSite):
             'xmltv_summary': xmltv_summary,
             'recent_xmltv_feeds': recent_xmltv_feeds,
             'recent_changes': recent_changes,
+            'public_stats': public_stats,
+            'failure_summary': failure_summary,
+            'inspection_available': inspection_available,
+            'inspection_report': inspection_report,
+            'inspection_issue_count': inspection_issue_count,
+            'inspection_summary': inspection_summary,
             'channel_count': Channel.objects.count(),
             'enabled_count': enabled_count,
             'catalog_count': Channel_list.objects.filter(is_alive=True).count(),

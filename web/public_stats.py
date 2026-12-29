@@ -2,6 +2,7 @@
 import datetime
 
 from django.db import DatabaseError, connection, transaction
+from django.db.models import Max, Q, Sum
 from django.utils import timezone
 
 
@@ -228,3 +229,116 @@ def record_entries(entries):
 
 def record_entry(entry):
     return record_entries([entry])
+
+
+def overview(day):
+    """Summarise one day's public endpoint traffic for dashboards and logs."""
+    from .models import Channel, PublicAccessStat
+
+    queryset = PublicAccessStat.objects.filter(day=day)
+
+    def metric(values):
+        requests = int(values.get('requests') or 0)
+        hits = int(values.get('hits') or 0)
+        duration = int(values.get('duration_total') or 0)
+        return {
+            'requests': requests,
+            'hits': hits,
+            'misses': max(0, requests - hits),
+            'hit_rate': (hits * 100 / requests) if requests else 0,
+            'average_ms': (duration / requests) if requests else 0,
+            'duration_total': duration,
+            'max_duration_ms': int(values.get('max_duration') or 0),
+            'errors': int(values.get('errors') or 0),
+            'server_errors': int(values.get('server_errors') or 0),
+        }
+
+    endpoint_rows = {
+        row['endpoint']: row
+        for row in queryset.values('endpoint').annotate(
+            requests=Sum('request_count'),
+            hits=Sum('request_count', filter=Q(hit=True)),
+            duration_total=Sum('duration_total_ms'),
+            max_duration=Max('duration_max_ms'),
+            errors=Sum('request_count', filter=Q(status__gte=400)),
+            server_errors=Sum('request_count', filter=Q(status__gte=500)),
+        )
+    }
+    by_endpoint = {
+        'diyp': metric(endpoint_rows.get('diyp', {})),
+        'icon': metric(endpoint_rows.get('icon', {})),
+    }
+    total_values = {
+        key: sum(row.get(key) or 0 for row in endpoint_rows.values())
+        for key in (
+            'requests', 'hits', 'duration_total', 'max_duration',
+            'errors', 'server_errors',
+        )
+    }
+    groups = list(
+        queryset.values('endpoint', 'channel_id', 'request_date')
+        .annotate(
+            requests=Sum('request_count'),
+            hits=Sum('request_count', filter=Q(hit=True)),
+            duration_total=Sum('duration_total_ms'),
+            max_duration=Max('duration_max_ms'),
+            errors=Sum('request_count', filter=Q(status__gte=400)),
+            server_errors=Sum('request_count', filter=Q(status__gte=500)),
+        )
+        .order_by('-requests', 'endpoint', 'channel_id', 'request_date')[:20]
+    )
+    top_groups = list(
+        queryset.values('channel_id')
+        .annotate(
+            requests=Sum('request_count'),
+            hits=Sum('request_count', filter=Q(hit=True)),
+        )
+        .order_by('-requests', 'channel_id')[:5]
+    )
+    channel_ids = {
+        row['channel_id'] for row in groups if row['channel_id']
+    } | {
+        row['channel_id'] for row in top_groups if row['channel_id']
+    }
+    channel_names = dict(
+        Channel.objects.filter(pk__in=channel_ids).values_list('pk', 'name')
+    )
+    for row in groups:
+        row.update(metric(row))
+        channel_id = row['channel_id']
+        if channel_id == 0:
+            row['channel_label'] = '未识别频道'
+        else:
+            name = channel_names.get(channel_id)
+            row['channel_label'] = (
+                f'#{channel_id} {name}' if name else f'#{channel_id}'
+            )
+        row['endpoint_label'] = (
+            '台标查询' if row['endpoint'] == 'icon' else 'DIYP 节目单'
+        )
+        row['request_date_label'] = (
+            '其他日期'
+            if row['request_date'] == OTHER_DATE
+            else row['request_date'].isoformat()
+        )
+    for row in top_groups:
+        requests = int(row.get('requests') or 0)
+        hits = int(row.get('hits') or 0)
+        channel_id = row['channel_id']
+        row['requests'] = requests
+        row['hits'] = hits
+        row['misses'] = max(0, requests - hits)
+        row['channel_label'] = (
+            f'#{channel_id} {channel_names[channel_id]}'
+            if channel_id and channel_id in channel_names
+            else (f'#{channel_id}' if channel_id else '未识别频道')
+        )
+        row['hit_rate'] = (hits * 100 / requests) if requests else 0
+    return {
+        'day': day,
+        'diyp': by_endpoint['diyp'],
+        'icon': by_endpoint['icon'],
+        'total': metric(total_values),
+        'rows': groups,
+        'top_channels': top_groups[:3],
+    }
