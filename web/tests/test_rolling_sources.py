@@ -98,10 +98,13 @@ class SourceRefreshMetadataTests(SimpleTestCase):
                 self.assertNotIn('rolling', sources)
                 self.assertTrue(any('SOURCE_FUTURE_DAYS' in error for error in errors))
 
-    def test_builtin_legacy_future_windows_are_registered(self):
+    def test_builtin_future_windows_are_registered(self):
         with tempfile.TemporaryDirectory() as external:
             sources, errors = discover(external=Path(external))
         self.assertEqual(errors, [])
+        self.assertEqual(sources['cctv'].name, '央视网')
+        self.assertEqual(sources['xmltv'].name, 'XMLTV 文件')
+        self.assertIsNone(sources['xmltv'].channels)
         self.assertEqual(sources['4gtv'].future_days, 2)
         self.assertEqual(sources['chuanliu'].future_days, 7)
         self.assertEqual(sources['mod'].future_days, 6)

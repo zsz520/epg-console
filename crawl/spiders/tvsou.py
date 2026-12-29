@@ -10,6 +10,10 @@ import requests
 from bs4 import BeautifulSoup
 from utils.general import headers
 
+SOURCE_ID = 'tvsou'
+SOURCE_NAME = '搜视网'
+SOURCE_FUTURE_DAYS = 1
+
 HOST = 'https://www.tvsou.com'
 TIMEOUT = (8, 20)  # 连接、读取超时，秒
 

@@ -1,26 +1,21 @@
 # -*- coding:utf-8 -*-
-from .zhtools.langconv import *
+from .chinese.langconv import Converter
 import datetime
 from pathlib import Path
 import os
 import threading
 
-add_info_desc = ""  # 在节目表的标题里面添加信息
-add_info_title = ""  # 在节目表的描述里面添加信息
 ##存储数据的根目录
 BASE_DIR = Path(__file__).resolve().parent.parent
-root_dir = os.environ.get("EPG_DOWNLOAD_DIR", os.path.join(BASE_DIR, "download"))
+root_dir = Path(os.environ.get("EPG_DOWNLOAD_DIR") or (BASE_DIR / "download"))
 crawl_info = {
     "max_crawl_days": 2,  # 需要采集几天节目  1为当天，2为今明两天 如果频道为多天一次获取，则不受此限制
     "gen_xml_days": 2,  # 需要生成节目表的天数 1当天 2明天  不能大于need_days,否则出错
-    "del_days": 14,  # 删除多少天之前的节目
     "recrawl_days": 1,  # 需要重新采集几天的节目，1为只重新采集当天节目
-    "retry_crawl_times": 3,  # 如果采集出错，重试次数 1为不重试，2为重试一次 3....重试两次
-    "change_source": 1,  # 如果获取失败是否换源
 }
 dirs = {
-    "share": "%s" % root_dir,
-    "testm3u_dir": "%s/test.m3u" % root_dir,  # 生成用于测试的m3u的目录
+    "share": str(root_dir),
+    "testm3u_dir": str(root_dir / "test.m3u"),  # 生成用于测试的m3u的目录
 }
 headers = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
@@ -30,10 +25,8 @@ headers = {
 
 # 生成数据时(不)生成此类别信息
 in_exclude_channel = {
-    "html": ["香港", "海外", "澳门", "台湾"],  ##生成html时不生成此类别信息
-    "xml": [],  ##生成xml的文件名，分类名
-    "include_html": [],  ##生成数据时，不会分类阻止也会提供频道信息  单频道
-    "include_xml": [],  ##生成数据时，不会分类阻止也会提供频道信息   单频道
+    "xml": [],
+    "include_xml": [],
 }
 xmlinfo = {
     "all": {"basename": "all.xml", "sortname": "all"},
@@ -58,43 +51,7 @@ def cht_to_chs(line):
     return converter.convert(line)
 
 
-def argvs_get(
-    argv,
-):  # 命令行运行时可使用的参数 recrawl(重新获取)  channel(单独获取某一频道节目单） dt(单独某频道时，获取日期） save_to_db单独获取时，是否需要存至数据库
-    # -r 重新获取  -n 获取某一单一频道信息 -d 某一频道的日期 -s 是否保存(如果只写-s为保存数据
-    recrawl = 0
-    cname = 0  # 单独获取的某一频道名
-    dt = 0
-    save_to_db = 1
-    if "-r" in argv:
-        recrawl = 1
-    if (
-        "-n" in argv
-        and len(argv) >= argv.index("-n") + 2
-        and "-" not in argv[argv.index("-n") + 1]
-    ):
-        cname = argv[argv.index("-n") + 1]
-    if (
-        "-d" in argv
-        and len(argv) >= argv.index("-d") + 2
-        and "-" not in argv[argv.index("-d") + 1]
-    ):
-        dt = argv[argv.index("-d") + 1]
-        dt = datetime.datetime.strptime(dt, "%Y%m%d").date()
-    else:
-        dt = datetime.datetime.now().date()
-    if (
-        "-s" in argv
-        and len(argv) >= argv.index("-s") + 2
-        and "-" not in argv[argv.index("-s") + 1]
-    ):
-        save_to_db = int(argv[argv.index("-s") + 1])
-    if "-n" in argv and "-s" not in argv:
-        save_to_db = 0
-    return [recrawl, cname, dt, save_to_db]
-
-
-def noepg(name, id, need_date):
+def noepg(need_date):
     hours_epg = []
     tz = " +0800"
     for x in range(24):
@@ -107,10 +64,10 @@ def noepg(name, id, need_date):
         starttime_str = start.strftime("%Y%m%d%H%M%S") + tz
         endtime_str = end.strftime("%Y%m%d%H%M%S") + tz
         hour_epg = (
-            '  <programme channel="9999" start="%s" stop="%s">\n'
+            f'  <programme channel="9999" start="{starttime_str}" '
+            f'stop="{endtime_str}">\n'
             '    <title lang="zh">精彩节目-暂未提供节目预告信息</title>\n'
             '  </programme>\n'
-            % (starttime_str, endtime_str)
         )
         hours_epg.append(hour_epg)
     xmlepg = "".join(hours_epg)

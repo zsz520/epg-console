@@ -464,55 +464,6 @@ class Epg(models.Model):
             config=config,
             opts=opts,
         )
-    def save_to_dbs(self, ret):
-        from django.db import OperationalError
-        success = 1
-        msg = ""
-        querylist = []
-        for epg in ret["epgs"]:
-            try:
-                descr = epg.get("desc") or epg.get("descr") or ""
-                querye = Epg(
-                    channel_id=epg["channel_id"],
-                    starttime=epg["starttime"].astimezone(tz=tz_sh),
-                    endtime=(
-                        epg["endtime"].astimezone(tz=tz_sh) if epg["endtime"] else None
-                    ),
-                    title=epg["title"],
-                    descr=descr,
-                    program_date=epg["program_date"],
-                    source=ret["source"],
-                    end_inferred=bool(epg.get('inferred_end')),
-                )
-                querylist.append(querye)
-            except Exception as e:
-                success = 0
-                msg = "web-models-Epg-save_to_dbs %s" % (e)
-                continue
-        try:
-            ret = self.objects.bulk_create(querylist)
-        except OperationalError:
-            raise
-        except Exception as e:
-            success = 0
-            msg = "web-models-Epg-save_to_dbs bulk_create2： %s" % (e)
-        return {"success": success, "data": ret, "msg": msg}
-
-    # 删除某一频道的某一时间段的节目表_
-    def del_channel_epgs(self, channel_id, program_date, last_program_date):
-        if program_date == last_program_date:
-            ret = self.objects.filter(
-                channel_id=channel_id, program_date=program_date
-            ).delete()
-        else:
-            ret = self.objects.filter(
-                channel_id=channel_id,
-                program_date__gte=program_date,
-                program_date__lte=last_program_date,
-            ).delete()
-        return ret
-
-
 class LogoMapping(models.Model):
     channel_name = models.CharField('映射频道名', max_length=100)
     normalized_name = models.CharField(
@@ -597,14 +548,6 @@ class Channel_list(models.Model):
         verbose_name = "频道来源整理表"
         verbose_name_plural = "频道来源整理表"
         constraints = [models.UniqueConstraint(fields=['source', 'out_channel_id'], name='catalog_source_id_unique')]
-
-    def save_to_db(self, channels):
-        from .catalog import refresh_catalog
-        if not channels:
-            return {'success': 0, 'msg': '来源返回空列表，保留已有目录。'}
-        result = refresh_catalog(channels[0]['source'], channels)
-        return {'success': 1, 'msg': str(result)}
-
 
 class Task(models.Model):
     KINDS = [('logo','转存频道台标'),('backup','完整备份'),('restore','恢复备份'),('cleanup','清理日志与缓存'),('retry','补抓失败项'),('purge', '删除节目单'), ('catalog', '抓取频道目录'), ('epg', '抓取节目单'), ('epg_override', '指定日期覆盖重抓'), ('xml', '重新生成 XML'), ('xmltv', '更新 XMLTV 来源'), ('push', '推送到 Git 仓库')]

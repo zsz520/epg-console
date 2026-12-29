@@ -3,6 +3,11 @@ from crawl.source_utils import source_http as requests, programme_result, catalo
 import datetime, json, os, re
 import hashlib
 import uuid
+
+SOURCE_ID = 'chuanliu'
+SOURCE_NAME = '川流TV'
+SOURCE_FUTURE_DAYS = 7
+
 # 默认授权集中在本文件；仍可通过 CHUANLIU_AUTHORIZATION 环境变量覆盖。
 DEFAULT_AUTHORIZATION = 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiI5ODQwODlhNjc1OGU0ZjJlOTViMjk4NWM4YjA1MDNmYiIsImNvbXBhbnkiOiJxaXlpIiwibmFtZSI6InRlcm1pbmFsIn0.1gDPpBcHJIE8dLiq7UekUlPWMtJOYymI8zoIYlsVgc4'
 

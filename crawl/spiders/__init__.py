@@ -1,15 +1,33 @@
 """Uniform lazy adapters for built-in and /data/sources single-file providers."""
 from functools import partial
-from crawl.source_registry import registry,invoke
+from crawl import source_registry
 
-_sources, SOURCE_ERRORS = registry()
-epg_funcs={key:partial(invoke,source,'epg') for key,source in _sources.items()}
-epg_source={key:partial(invoke,source,'channels') for key,source in _sources.items() if source.channels}
+epg_funcs = {}
+epg_source = {}
+SOURCE_ERRORS = []
+
+
+def refresh_sources():
+    """Populate adapters from the current registry without freezing test patches."""
+    sources, errors = source_registry.registry()
+    SOURCE_ERRORS[:] = errors
+    for key, source in sources.items():
+        epg_funcs.setdefault(key, partial(source_registry.invoke, source, 'epg'))
+        if source.channels:
+            epg_source.setdefault(
+                key,
+                partial(source_registry.invoke, source, 'channels'),
+            )
+    return sources
+
+
+refresh_sources()
 
 
 def epg_func(channel,id,dt,func_arg=0,source=0):
     import time
     from web.observability import observe
+    refresh_sources()
     started=time.monotonic()
     identifier=source or channel.source
     context=f'{getattr(channel,"name","频道")} · {dt}'

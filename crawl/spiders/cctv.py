@@ -7,6 +7,9 @@ import re
 from utils.general import headers
 from bs4 import BeautifulSoup as bs
 
+SOURCE_ID = 'cctv'
+SOURCE_NAME = '央视网'
+
 
 SHANGHAI = datetime.timezone(datetime.timedelta(hours=8))
 

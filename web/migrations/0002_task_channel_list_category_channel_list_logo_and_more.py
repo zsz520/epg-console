@@ -29,8 +29,6 @@ def prepare_existing(apps, schema_editor):
         row.save()
     Channel.objects.filter(last_program_date__isnull=True).update(last_program_date=datetime.date(2000, 1, 1))
     for channel in Channel.objects.all().iterator():
-        if re.search(r'(imxd|mxdyeah|crestekk)', channel.logo or ''):
-            channel.logo = ''
         channel.channel_id = channel.channel_id.replace('<g4tv:', '<4gtv:')
         if channel.source == 'g4tv':
             channel.source = '4gtv'

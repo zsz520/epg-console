@@ -3,6 +3,10 @@ from crawl.source_utils import source_http as requests, programme_result, catalo
 import datetime, os
 from utils.general import headers
 
+SOURCE_ID = 'mytvsuper'
+SOURCE_NAME = 'myTV SUPER'
+SOURCE_FUTURE_DAYS = 7
+
 
 @programme_result('myTV SUPER')
 def get_epgs_mytvsuper(

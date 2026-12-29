@@ -5,6 +5,9 @@ import datetime, time, re, os
 from utils.general import headers
 from bs4 import BeautifulSoup as bs
 
+SOURCE_ID = 'tbc'
+SOURCE_NAME = '台湾宽频'
+
 
 @programme_result('台湾宽频')
 def get_epgs_tbc(channel, channel_id, dt, func_arg):

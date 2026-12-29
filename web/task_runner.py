@@ -28,8 +28,8 @@ def _supports_target_date(source_ids, day, future_limits):
 
 
 def main(pk):
-    from .options import apply_legacy
-    opts = apply_legacy()
+    from .options import apply_runtime_options
+    opts = apply_runtime_options()
     task = Task.objects.get(pk=pk)
     if task.kind == 'notify':
         from .notifications import run

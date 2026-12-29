@@ -9,7 +9,6 @@ import os
 from pathlib import Path
 import re
 import sys
-from .legacy_sources import LEGACY
 
 _DISCOVERY_CACHE = {}
 
@@ -80,17 +79,6 @@ def discover(builtin=None,external=None):
         sources, errors = cached[1], cached[2]
         return dict(sources), list(errors)
     sources={}; errors=[]
-    # Legacy files remain supported without editing their parsing implementations.
-    for key,entry in LEGACY.items():
-        path=builtin/(entry['module'].split('.')[-1]+'.py')
-        if path.is_file():
-            sources[key]=Source(
-                key,entry['name'],path,entry['module'],entry['epg'],entry['channels'],
-                argument=entry.get('argument',0),
-                external=False,
-                refresh_seconds=entry.get('refresh_seconds'),
-                future_days=entry.get('future_days'),
-            )
     for directory,is_external in ((builtin,False),(external,True)):
         candidates={}
         if not directory.is_dir(): continue
@@ -101,7 +89,6 @@ def discover(builtin=None,external=None):
                 if path.stat().st_size>2*1024*1024: raise ValueError('来源文件超过 2 MiB')
                 values,functions=_metadata(path)
                 if not values: continue
-                if 'SOURCE_ID' not in values and any(source.path==path for source in sources.values()): continue
                 if values.get('SOURCE_ENABLED',True) is False: continue
                 identifier=values.get('SOURCE_ID'); name=values.get('SOURCE_NAME')
                 if not isinstance(identifier,str) or not re.fullmatch(r'[a-z0-9][a-z0-9_]{0,19}',identifier):

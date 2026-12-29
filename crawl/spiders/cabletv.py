@@ -4,6 +4,9 @@ import re, datetime, os
 from utils.general import headers
 from bs4 import BeautifulSoup as bs
 
+SOURCE_ID = 'cabletv'
+SOURCE_NAME = '有线宽频'
+
 
 @programme_result('有线宽频')
 def get_epgs_cabletv(channel, channel_id, dt, func_arg):
@@ -70,7 +73,7 @@ def get_epgs_cabletv(channel, channel_id, dt, func_arg):
 
 ######################爬取cabletv上的频道名单##########################
 @catalogue_result('有线宽频')
-def get_channels_cabletv():  # 使用原来代码，只更改输出
+def get_channels_cabletv():
     dds = []
     lis = []
     ds = []  # 最终的频道名称列表

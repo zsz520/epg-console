@@ -1,11 +1,12 @@
 # -*- coding:utf-8 -*-
+import argparse
 import datetime
 import os
 import sys
 
 import django
 from django.utils import timezone
-from utils.general import argvs_get, in_exclude_channel
+from utils.general import in_exclude_channel
 from utils.aboutdb import log
 from .spiders import epg_func
 from dateutil import tz
@@ -20,16 +21,47 @@ from utils.general import (
     noepg,
 )
 
-recrawl, cname, crawl_dt, save_to_db = argvs_get(sys.argv)
+recrawl = 0
+cname = 0
+crawl_dt = None
+save_to_db = 1
 
 tz_sh = tz.gettz("Asia/Shanghai")
 # 抓取入口
 
 
+def _cli_options(argv=None):
+    parser = argparse.ArgumentParser(description='抓取 EPG 并生成 XML。')
+    parser.add_argument('-r', '--recrawl', action='store_true', help='重新抓取已存在日期')
+    parser.add_argument('-n', '--channel', help='只抓取指定频道')
+    parser.add_argument('-d', '--date', help='单频道抓取日期 YYYYMMDD')
+    parser.add_argument(
+        '-s',
+        '--save',
+        nargs='?',
+        const=1,
+        type=int,
+        choices=(0, 1),
+        help='是否保存到数据库；单频道默认不保存',
+    )
+    args = parser.parse_args(argv)
+    if args.date:
+        try:
+            crawl_date = datetime.datetime.strptime(args.date, '%Y%m%d').date()
+        except ValueError:
+            parser.error('-d/--date 必须是有效的 YYYYMMDD 日期')
+    else:
+        crawl_date = timezone.localdate()
+    save = args.save if args.save is not None else (0 if args.channel else 1)
+    return int(args.recrawl), args.channel or 0, crawl_date, save
+
+
 def main():
+    global recrawl, cname, crawl_dt, save_to_db
+    recrawl, cname, crawl_dt, save_to_db = _cli_options(sys.argv[1:])
     from web.failures import failed as record_failure_db
-    from web.options import apply_legacy
-    opts=apply_legacy()
+    from web.options import apply_runtime_options
+    opts=apply_runtime_options()
     from web.runtime_config import get_config
     config=get_config()
     # Fix the task's date window even if a long crawl crosses midnight.
@@ -222,16 +254,16 @@ def main():
 
 def crawl_channel(channel_id, run_date, target_date):
     """Fetch one channel/day in an isolated process and return JSON."""
-    from web.options import apply_legacy
+    from web.options import apply_runtime_options
     from web.runtime_config import get_config
     channel=Channel.objects.filter(pk=channel_id,ineed=1,has_epg=1).first()
     if not channel:
         return {'success':0,'epgs':[],'msg':'频道已停用、删除或不再抓取。','ban':0,'source':''}
     config=get_config()
-    legacy=apply_legacy(config)
+    opts=apply_runtime_options(config)
     no_previous_context = os.getenv('EPG_NO_PREVIOUS_CONTEXT') == '1'
     earliest_date=target_date if no_previous_context else run_date if (
-        legacy['daily_first_full_refresh']
+        opts['daily_first_full_refresh']
         and config.last_daily_full_refresh!=run_date
         and not os.getenv('EPG_SOURCE_ONLY')
         and not os.getenv('EPG_CHANNEL_IDS')
@@ -244,9 +276,10 @@ def crawl_channel(channel_id, run_date, target_date):
 
 # 获取节目表的核心程序，包含重试，换源
 def get_epg(channel, dt, func_arg=0, earliest_date=None):
-    from .spiders import epg_funcs
+    from .spiders import epg_funcs, refresh_sources
     from web.options import options
     import time
+    refresh_sources()
     opts=options()
     from web.catalog import parse_mapping_entries
     from django.core.exceptions import ValidationError
@@ -326,11 +359,11 @@ def get_epg(channel, dt, func_arg=0, earliest_date=None):
 
 # 生成某个分类的XML(所有、央视及卫视、地方、海外）
 def gen_xml(sort):
-    from web.options import apply_legacy
+    from web.options import apply_runtime_options
     from web.xml_output import text as xml_text, attribute as xml_attribute
     from web.programmes import project
     from types import SimpleNamespace
-    opts=apply_legacy()
+    opts=apply_runtime_options()
     add_info_title,add_info_desc=opts['title_suffix'],opts['description_suffix']
     if cname:  # 测试时不生成
         return 0
@@ -436,9 +469,7 @@ def gen_xml(sort):
             f.write(programinfo)
     for x in range(get_days if opts['export_include_placeholder'] else 0):
         noepg_program_day = noepg(
-            "noepg",
-            "9999",
-            (timezone.localdate() + datetime.timedelta(days=x)),
+            timezone.localdate() + datetime.timedelta(days=x)
         )
         f.write(noepg_program_day)
     f.write(xmlbottom)

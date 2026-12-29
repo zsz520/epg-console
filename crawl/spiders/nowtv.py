@@ -2,6 +2,10 @@
 from crawl.source_utils import source_http as requests, programme_result, catalogue_result, SHANGHAI
 import re, datetime, json, os
 
+SOURCE_ID = 'nowtv'
+SOURCE_NAME = 'NOW TV'
+SOURCE_FUTURE_DAYS = 7
+
 # urllib3 2.x uses the platform TLS defaults and no longer exposes DEFAULT_CIPHERS.
 headers = {
     "User-Agent": "Mozilla/5.0 (Windows NT 6.1; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.79 Safari/537.36",

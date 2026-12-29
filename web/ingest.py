@@ -1,6 +1,29 @@
 """Replace one channel's returned programme dates as a single transaction."""
+from dateutil import tz
+
 from .models import Epg, Channel
 from .db_retry import retry_sqlite_busy, write_transaction
+
+SHANGHAI = tz.gettz('Asia/Shanghai')
+
+
+def _programme_rows(records, source):
+    return [
+        Epg(
+            channel_id=row['channel_id'],
+            starttime=row['starttime'].astimezone(SHANGHAI),
+            endtime=(
+                row['endtime'].astimezone(SHANGHAI)
+                if row.get('endtime') else None
+            ),
+            title=row['title'],
+            descr=row.get('desc') or row.get('descr') or '',
+            program_date=row['program_date'],
+            source=source,
+            end_inferred=bool(row.get('inferred_end')),
+        )
+        for row in records
+    ]
 
 
 @retry_sqlite_busy
@@ -28,15 +51,14 @@ def save_programmes(channel, result, date_range=None):
         from .quality import check
         check(channel,records)
         Epg.objects.filter(channel_id=str(channel.pk), program_date__in=dates).delete()
-        saved = Epg.save_to_dbs(Epg, result)
-        if not saved['success']:
-            raise ValueError(saved['msg'])
+        Epg.objects.bulk_create(_programme_rows(records, result.get('source')))
         for row in context:
             if row['program_date'] in dates:
                 continue
             if not Epg.objects.filter(channel_id=str(channel.pk),starttime=row['starttime']).exists():
-                carry_saved=Epg.save_to_dbs(Epg,{**result,'epgs':[row]})
-                if not carry_saved['success']: raise ValueError(carry_saved['msg'])
+                Epg.objects.bulk_create(
+                    _programme_rows([row], result.get('source'))
+                )
         latest = max(dates)
         # Update ingestion metadata only. Revalidating the whole saved channel
         # would reject legacy/removed primary sources after a valid fallback.

@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
 from web.models import Channel, Epg
@@ -79,7 +79,7 @@ class XmlOutputTests(TestCase):
 
     def test_noepg_placeholders_are_contiguous_and_have_no_empty_desc(self):
         day = datetime.date(2026, 12, 26)
-        root = ET.fromstring('<tv>' + noepg('noepg', '9999', day) + '</tv>')
+        root = ET.fromstring('<tv>' + noepg(day) + '</tv>')
         rows = root.findall('programme')
         self.assertEqual(len(rows), 24)
         self.assertTrue(all(row.find('desc') is None for row in rows))
@@ -248,3 +248,27 @@ class XmlExportSettingsTests(TestCase):
             form.cleaned_data['export_generator_info_url'],
             'https://epg.example.test/project',
         )
+
+
+class CrawlCliOptionsTests(SimpleTestCase):
+    def test_single_channel_defaults_to_no_save(self):
+        from crawl.crawl import _cli_options
+
+        recrawl, channel, day, save = _cli_options([
+            '-n', 'CCTV1', '-d', '20261229',
+        ])
+        self.assertEqual(recrawl, 0)
+        self.assertEqual(channel, 'CCTV1')
+        self.assertEqual(day, datetime.date(2026, 12, 29))
+        self.assertEqual(save, 0)
+
+    def test_full_crawl_and_explicit_save_flags(self):
+        from crawl.crawl import _cli_options
+
+        recrawl, channel, day, save = _cli_options([
+            '--recrawl', '--save', '1',
+        ])
+        self.assertEqual(recrawl, 1)
+        self.assertEqual(channel, 0)
+        self.assertEqual(day, timezone.localdate())
+        self.assertEqual(save, 1)

@@ -3,6 +3,9 @@ from crawl.source_utils import source_http as requests, programme_result, catalo
 import os, datetime
 from utils.general import headers
 
+SOURCE_ID = 'icable'
+SOURCE_NAME = 'i-Cable'
+
 
 @programme_result('i-Cable')
 def get_epgs_icable(channel, channel_id, dt, func_arg):

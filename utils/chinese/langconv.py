@@ -1,32 +1,10 @@
-#!/usr/bin/env python
 # -*- coding: utf-8 -*-
 
 from copy import deepcopy
 
-try:
-    import psyco
-    psyco.full()
-except:
-    pass
+from .zh_wiki import zh2Hant, zh2Hans
 
-try:
-    from zh_wiki import zh2Hant, zh2Hans
-except ImportError:
-    from utils.zhtools.zh_wiki import zh2Hant, zh2Hans
-
-import sys
-py3k = sys.version_info >= (3, 0, 0)
-
-if py3k:
-    UEMPTY = ''
-else:
-    _zh2Hant, _zh2Hans = {}, {}
-    for old, new in ((zh2Hant, _zh2Hant), (zh2Hans, _zh2Hans)):
-        for k, v in old.items():
-            new[k.decode('utf8')] = v.decode('utf8')
-    zh2Hant = _zh2Hant
-    zh2Hans = _zh2Hans
-    UEMPTY = ''.decode('utf8')
+UEMPTY = ''
 
 # states
 (START, END, FAIL, WAIT_TAIL) = list(range(4))
@@ -35,7 +13,7 @@ else:
 
 MAPS = {}
 
-class Node(object):
+class Node:
     def __init__(self, from_word, to_word=None, is_tail=True,
             have_child=False):
         self.from_word = from_word
@@ -57,12 +35,14 @@ class Node(object):
         return chars != self.from_word[:-1]
 
     def __str__(self):
-        return '<Node, %s, %s, %s, %s>' % (repr(self.from_word),
-                repr(self.to_word), self.is_tail, self.have_child)
+        return (
+            f'<Node, {self.from_word!r}, {self.to_word!r}, '
+            f'{self.is_tail}, {self.have_child}>'
+        )
 
     __repr__ = __str__
 
-class ConvertMap(object):
+class ConvertMap:
     def __init__(self, name, mapping=None):
         self.name = name
         self._map = {}
@@ -90,7 +70,7 @@ class ConvertMap(object):
         try:
             is_tail, have_child, to_word  = self._map[k]
             return Node(k, to_word, is_tail, have_child)
-        except:
+        except KeyError:
             return Node(k)
 
     def __contains__(self, k):
@@ -101,7 +81,7 @@ class ConvertMap(object):
 
 class StatesMachineException(Exception): pass
 
-class StatesMachine(object):
+class StatesMachine:
     def __init__(self):
         self.state = START
         self.final = UEMPTY
@@ -177,7 +157,7 @@ class StatesMachine(object):
                 id(self), self.pool, self.state, self.final)
     __repr__ = __str__
 
-class Converter(object):
+class Converter:
     def __init__(self, to_encoding):
         self.to_encoding = to_encoding
         self.map = MAPS[to_encoding]
@@ -227,50 +207,11 @@ class Converter(object):
         return self.final
 
 
-def registery(name, mapping):
+def _register(name, mapping):
     global MAPS
     MAPS[name] = ConvertMap(name, mapping)
 
-registery('zh-hant', zh2Hant)
-registery('zh-hans', zh2Hans)
+_register('zh-hant', zh2Hant)
+_register('zh-hans', zh2Hans)
 del zh2Hant, zh2Hans
-
-
-def run():
-    import sys
-    from optparse import OptionParser
-    parser = OptionParser()
-    parser.add_option('-e', type='string', dest='encoding',
-            help='encoding')
-    parser.add_option('-f', type='string', dest='file_in',
-            help='input file (- for stdin)')
-    parser.add_option('-t', type='string', dest='file_out',
-            help='output file')
-    (options, args) = parser.parse_args()
-    if not options.encoding:
-        parser.error('encoding must be set')
-    if options.file_in:
-        if options.file_in == '-':
-            file_in = sys.stdin
-        else:
-            file_in = open(options.file_in)
-    else:
-        file_in = sys.stdin
-    if options.file_out:
-        if options.file_out == '-':
-            file_out = sys.stdout
-        else:
-            file_out = open(options.file_out, 'wb')
-    else:
-        file_out = sys.stdout
-
-    c = Converter(options.encoding)
-    for line in file_in:
-        # print >> file_out, c.convert(line.rstrip('\n').decode(
-        file_out.write(c.convert(line.rstrip('\n').decode(
-            'utf8')).encode('utf8'))
-
-
-if __name__ == '__main__':
-    run()
 

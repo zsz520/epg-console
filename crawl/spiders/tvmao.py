@@ -8,6 +8,12 @@ from pathlib import Path
 from urllib.parse import quote, urljoin
 from bs4 import BeautifulSoup as bs
 
+SOURCE_ID = 'tvmao'
+SOURCE_NAME = '电视猫'
+SOURCE_FUTURE_DAYS = 6
+# 桌面网页主接口，失败时用百度/电视猫 JSON 接口兜底；
+# 如需 JSON 主接口，改回 get_epgs_tvmao2（两者互相兜底）。
+
 headers = {
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.9",
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/106.0.0.0 Safari/537.36",

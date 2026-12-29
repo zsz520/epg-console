@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# copy fom wikipedia
+# Chinese variant mapping table adapted from Wikipedia.
 
 zh2Hant = {
 '呆': '獃',

@@ -6,6 +6,10 @@ from bs4 import BeautifulSoup
 from crawl.source_utils import source_http as requests, programme_result, catalogue_result, SHANGHAI
 from utils.general import headers
 
+SOURCE_ID = 'mod'
+SOURCE_NAME = '中华电信MOD'
+SOURCE_FUTURE_DAYS = 6
+
 HOST = 'https://mod.cht.com.tw'
 EPG_URL = 'https://modp.cht.com.tw/modinfo/epginfob.php'
 

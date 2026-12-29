@@ -132,14 +132,16 @@ def request_options(request):
     return request._epg_options
 
 
-def apply_legacy(config=None):
+def apply_runtime_options(config=None):
     from utils import general
     opts=options(config)
-    general.crawl_info.update(max_crawl_days=opts['crawl_days'],gen_xml_days=opts['export_days'],
-        del_days=opts['retain_days'],recrawl_days=opts['recrawl_days'],retry_crawl_times=opts['retries'],change_source=int(opts['fallback']))
+    general.crawl_info.update(
+        max_crawl_days=opts['crawl_days'],
+        gen_xml_days=opts['export_days'],
+        recrawl_days=opts['recrawl_days'],
+    )
     general.xmlinfo['all']['basename']=opts['all_filename']
     for key,prefix in [('yangwei','cc'),('difang','local'),('oversea','overseas')]:
         general.xmlinfo[key].update(basename=opts[prefix+'_filename'],sortname=opts[prefix+'_categories'])
     general.in_exclude_channel.update(xml=opts['exclude_categories'],include_xml=opts['include_channels'])
-    general.add_info_title=opts['title_suffix']; general.add_info_desc=opts['description_suffix']
     return opts

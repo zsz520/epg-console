@@ -101,8 +101,8 @@ if role in ('web', 'all'):
     from crawl.crawl import gen_xml
     from utils.general import xmlinfo
     from web.xml_output import export_lock
-    from web.options import apply_legacy
-    apply_legacy()
+    from web.options import apply_runtime_options
+    apply_runtime_options()
     with export_lock(data / 'download'):
         for config in xmlinfo:
             if restored or upgrading or not (data / 'download' / xmlinfo[config]['basename']).exists():
