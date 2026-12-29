@@ -1,3 +1,4 @@
+from collections import defaultdict
 import datetime
 import json
 from unittest.mock import Mock, patch
@@ -343,6 +344,117 @@ class ChannelInspectionTests(TestCase):
         channel(logo='http://[')
         report=inspect(self.user)
         self.assertIn('logo',{row['kind'] for row in report.issues})
+
+    def test_inspection_marks_projected_overlaps_fixed_and_keeps_examples_accurate(self):
+        from web.channel_inspection import inspect
+
+        day = timezone.localdate()
+        midnight = timezone.make_aware(datetime.datetime.combine(day, datetime.time.min))
+
+        def add(ch, start, minutes, title, source='cctv'):
+            Epg.objects.create(
+                channel_id=str(ch.pk),
+                program_date=timezone.localtime(start).date(),
+                starttime=start,
+                endtime=start + datetime.timedelta(minutes=minutes),
+                title=title,
+                descr='',
+                source=source,
+            )
+
+        meizhou = channel('梅州新闻综合', 'meizhou')
+        add(meizhou, midnight - datetime.timedelta(minutes=72), 120, '梅州综合')
+        add(meizhou, midnight, 15, '重播梅州新闻联播')
+        add(meizhou, midnight + datetime.timedelta(minutes=15), 25, '重播全省新闻联播')
+        add(meizhou, midnight + datetime.timedelta(minutes=40), 440, '明晚节目预告')
+
+        macau = channel('澳视葡文', 'macau')
+        add(macau, midnight - datetime.timedelta(minutes=20), 830, 'RTPi Directo')
+        add(macau, midnight + datetime.timedelta(hours=10, minutes=30), 35, 'Conferência de Imprensa')
+        add(macau, midnight + datetime.timedelta(hours=11, minutes=5), 145, 'RTPi Directo')
+
+        jiangsu = channel('江苏体育休闲', 'jiangsu')
+        add(jiangsu, midnight - datetime.timedelta(minutes=1), 16, '静屏')
+        add(jiangsu, midnight + datetime.timedelta(minutes=15), 25, '勇往直前乐拍拍')
+
+        report = inspect(self.user)
+        overlaps = {
+            row['channel_id']: row
+            for row in report.issues
+            if row['kind'] == 'overlap'
+        }
+        self.assertTrue(overlaps[meizhou.pk]['fixed'])
+        self.assertIn('3 处', overlaps[meizhou.pk]['message'])
+        self.assertTrue(overlaps[macau.pk]['fixed'])
+        self.assertIn('2 处', overlaps[macau.pk]['message'])
+        self.assertNotIn(jiangsu.pk, overlaps)
+        self.assertNotIn('节目时间重叠', report.summary)
+        cross = [
+            row for row in report.issues
+            if row['channel_id'] == jiangsu.pk and row['kind'] == 'cross_midnight'
+        ]
+        self.assertEqual(len(cross), 1)
+        self.assertIn('1 条节目跨越午夜', cross[0]['message'])
+
+        self.client.force_login(self.user)
+        response = self.client.get(
+            f'/admin/channel-inspection/?report={report.pk}&fixed=1'
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '已修复')
+        self.assertContains(response, '梅州新闻综合')
+        self.assertContains(response, '澳视葡文')
+        self.assertNotContains(response, '江苏体育休闲')
+
+    def test_overlap_stays_active_when_output_does_not_crop_it(self):
+        from web.channel_inspection import inspect
+
+        config = get_config()
+        config.split_midnight = False
+        config.save()
+        day = timezone.localdate()
+        midnight = timezone.make_aware(datetime.datetime.combine(day, datetime.time.min))
+        ch = channel('未裁剪重叠', 'no-crop')
+        Epg.objects.create(
+            channel_id=str(ch.pk), program_date=day,
+            starttime=midnight, endtime=midnight + datetime.timedelta(hours=1),
+            title='节目一', descr='', source='cctv',
+        )
+        Epg.objects.create(
+            channel_id=str(ch.pk), program_date=day,
+            starttime=midnight + datetime.timedelta(minutes=30),
+            endtime=midnight + datetime.timedelta(hours=2),
+            title='节目二', descr='', source='cctv',
+        )
+        report = inspect(self.user)
+        overlap = next(
+            row for row in report.issues
+            if row['channel_id'] == ch.pk and row['kind'] == 'overlap'
+        )
+        self.assertFalse(overlap['fixed'])
+        self.assertIn('未修复', overlap['message'])
+        self.assertIn('节目时间重叠', report.summary)
+
+    def test_inspection_reports_missing_epg_category_and_duplicate_mapping(self):
+        from web.channel_inspection import inspect
+
+        no_epg = Channel.objects.create(
+            name='未开节目表', tvg_name='未开节目表', tvg_id='未开节目表',
+            sort='央视', source='cctv', channel_id='<cctv:no-epg>',
+            ineed=1, has_epg=0,
+        )
+        no_category = channel('无分类频道', 'no-category')
+        Channel.objects.filter(pk=no_category.pk).update(sort='')
+        duplicate_one = channel('重复映射一', 'same-source')
+        duplicate_two = channel('重复映射二', 'same-source')
+        report = inspect(self.user)
+        by_channel = defaultdict(list)
+        for row in report.issues:
+            by_channel[row['channel_id']].append(row['kind'])
+        self.assertIn('no_epg', by_channel[no_epg.pk])
+        self.assertIn('no_category', by_channel[no_category.pk])
+        self.assertIn('mapping_duplicate', by_channel[duplicate_one.pk])
+        self.assertIn('mapping_duplicate', by_channel[duplicate_two.pk])
 
 
 @override_settings(STORAGES=STATIC)

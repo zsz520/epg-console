@@ -1205,6 +1205,10 @@ def _username(user):
 
 def _inspection_payload(row, include_issues=False, limit=100, offset=0):
     issues = list(row.issues or [])
+    fixed_count = sum(
+        1 for item in issues
+        if isinstance(item, dict) and item.get('fixed')
+    )
     payload = {
         'id': row.pk,
         'created_at': row.created_at,
@@ -1212,6 +1216,8 @@ def _inspection_payload(row, include_issues=False, limit=100, offset=0):
         'day': row.day,
         'channel_count': row.channel_count,
         'issue_count': len(issues),
+        'active_count': len(issues) - fixed_count,
+        'fixed_count': fixed_count,
         'summary': _safe_value(row.summary or {}),
     }
     if include_issues:

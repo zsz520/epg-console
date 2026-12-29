@@ -25,12 +25,14 @@
     <div class="workspace-metrics">
       <div><span>已检查频道</span><strong>{{ report.channel_count }}</strong></div>
       <div><span>涉及频道</span><strong>{{ affected_count }}</strong></div>
-      <div><span>问题总数</span><strong>{{ report.issues|length }}</strong></div>
+      <div><span>问题总数</span><strong>{{ active_count }}</strong></div>
+      {% if fixed_count %}<div><span>已修复</span><strong>{{ fixed_count }}</strong></div>{% endif %}
     </div>
     <div class="workspace-summary">
       {% for key,label,count in issue_summary %}
         <a href="?report={{ report.pk }}&amp;kind={{ key }}"{% if selected_kind == key %} aria-current="true"{% endif %}>{{ label }} <strong>{{ count }}</strong></a>
       {% endfor %}
+      {% if fixed_count %}<a href="?report={{ report.pk }}&amp;fixed=1"{% if fixed_only %} aria-current="true"{% endif %}>已修复 <strong>{{ fixed_count }}</strong></a>{% endif %}
     </div>
   {% else %}
     <p class="workspace-empty">{% if perms.web.add_inspectionreport %}选择检查范围，点击“开始体检”生成报告。{% else %}暂无体检报告。{% endif %}</p>
@@ -42,10 +44,11 @@
     <h2>检查结果 <span class="count-badge">{{ rows.paginator.count }} 条</span></h2>
     <form method="get" class="workspace-toolbar workspace-filter">
       <input type="hidden" name="report" value="{{ report.pk }}">
+      {% if fixed_only %}<input type="hidden" name="fixed" value="1">{% endif %}
       <input type="search" name="q" value="{{ query }}" placeholder="搜索频道或问题" aria-label="搜索频道或问题">
       <select name="kind" aria-label="问题类型"><option value="">全部问题</option>{% for key,label in kinds %}<option value="{{ key }}"{% if selected_kind == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
       <button type="submit" class="secondary">筛选</button>
-      {% if selected_kind or query %}<a href="?report={{ report.pk }}">清除筛选</a>{% endif %}
+      {% if selected_kind or query or fixed_only %}<a href="?report={{ report.pk }}">清除筛选</a>{% endif %}
     </form>
   </div>
   {% management_pagination rows label='条' %}
@@ -66,7 +69,7 @@
         {% for row in rows %}
         <tr>
           <td class="workspace-name"><label>{% if can_crawl %}<input type="checkbox" name="channel_ids" value="{{ row.channel_id }}" aria-label="选择{{ row.name }}">{% endif %}<strong>{{ row.name }}</strong> <small>#{{ row.channel_id }}</small></label></td>
-          <td data-label="问题"><span class="badge {% if row.level == 'error' %}failed{% elif row.level == 'warning' %}partial{% else %}neutral{% endif %}">{{ row.label }}</span></td>
+          <td data-label="问题"><span class="badge {% if row.level == 'error' %}failed{% elif row.level == 'warning' %}partial{% else %}neutral{% endif %}">{{ row.label }}</span>{% if row.fixed %} <span class="badge neutral">已修复</span>{% endif %}</td>
           <td class="workspace-value" data-label="说明">{{ row.message }}</td>
           <td data-label="操作"><a href="{% url 'admin:web_channel_change' row.channel_id %}">{% if perms.web.change_channel %}编辑{% else %}查看{% endif %}</a></td>
         </tr>

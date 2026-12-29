@@ -59,18 +59,25 @@ def inspection(site, request):
             return redirect(same_page_url(request, drop=('page',), report=report.pk))
         except (ValidationError,ValueError) as exc:messages.error(request,'；'.join(exc.messages) if isinstance(exc,ValidationError) else '频道选择无效。')
     elif request.method!='GET':return HttpResponseNotAllowed(['GET','POST'])
-    rows=report.issues if report else []
+    all_rows=report.issues if report else []
+    fixed_rows=[row for row in all_rows if row.get('fixed')]
+    active_rows=[row for row in all_rows if not row.get('fixed')]
+    rows=all_rows
     kind=request.GET.get('kind','');query=request.GET.get('q','').strip()[:100]
     if kind:rows=[row for row in rows if row['kind']==kind]
+    fixed_only=request.GET.get('fixed')=='1'
+    if fixed_only:rows=[row for row in rows if row.get('fixed')]
     if query:rows=[row for row in rows if query.casefold() in (row['name']+' '+row['message']).casefold()]
     data=context(site,request,'频道体检')
     if report:
         by_label = {label:key for key,label in LABELS.items()}
         data['issue_summary'] = [(by_label.get(label, ''), label, count)
                                  for label, count in report.summary.items()]
-    data.update(report=report, rows=page(request, rows), kinds=LABELS.items(), selected_kind=kind, query=query,
+    data.update(report=report, rows=page(request, rows), kinds=LABELS.items(), selected_kind=kind,
+                fixed_only=fixed_only, query=query, active_count=len(active_rows),
+                fixed_count=len(fixed_rows),
                 can_crawl=request.user.has_perms(('web.add_task', 'web.change_channel')),
-                affected_count=len({row['channel_id'] for row in report.issues}) if report else 0)
+                affected_count=len({row['channel_id'] for row in active_rows}))
     return TemplateResponse(request,'console/channel_inspection.html',data)
 
 
