@@ -1,6 +1,7 @@
 from django.test import TestCase
 from django.contrib.auth import get_user_model
 from django.test import override_settings
+from django.core.exceptions import ValidationError
 
 from web.forms import ChannelForm
 from web.models import Channel, Channel_list
@@ -86,3 +87,36 @@ class SourceMappingEditTests(TestCase):
         tvmao.refresh_from_db()
         self.assertEqual(self.channel.channel_id, '<tvmao:tvmao-one><cctv:cctv1>')
         self.assertEqual(tvmao.inner_channel_id, self.channel.pk)
+
+    def test_disabled_channel_allows_empty_source_and_mapping(self):
+        data = self.data('', [])
+        data['ineed'] = '0'
+        data['source'] = ''
+        form = ChannelForm(data, instance=self.channel)
+        self.assertTrue(form.is_valid(), form.errors)
+        saved = form.save()
+        saved.refresh_from_db()
+        self.assertEqual((saved.ineed, saved.source, saved.channel_id), (0, '', ''))
+
+        saved.ineed = 1
+        with self.assertRaises(ValidationError) as error:
+            saved.full_clean()
+        self.assertIn('channel_id', error.exception.message_dict)
+
+    def test_disabled_empty_mapping_ignores_stale_posted_source(self):
+        data = self.data('', [])
+        data['ineed'] = '0'
+        data['source'] = 'tvmao'
+        form = ChannelForm(data, instance=self.channel)
+        self.assertTrue(form.is_valid(), form.errors)
+        saved = form.save()
+        saved.refresh_from_db()
+        self.assertEqual((saved.ineed, saved.source or '', saved.channel_id or ''), (0, '', ''))
+
+    def test_model_allows_disabled_channel_without_source(self):
+        saved = Channel.objects.create(
+            name='停用无来源', tvg_name='disabled-no-source',
+            tvg_id='disabled-no-source', sort='测试', source='',
+            channel_id='', ineed=0, has_epg=0,
+        )
+        self.assertEqual((saved.source or '', saved.channel_id or '', saved.ineed), ('', '', 0))

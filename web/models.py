@@ -228,6 +228,12 @@ class Channel(models.Model):
                 raise ValidationError({'tvg_id': 'tvg-id 不能包含空白、尖括号、引号或 &。'})
             if Channel.objects.exclude(pk=self.pk).filter(tvg_id=self.tvg_id).exists():
                 raise ValidationError({'tvg_id': '该 tvg-id 已被其他频道使用，请为同名频道指定不同的 tvg-id。'})
+        if not self.ineed and not (self.channel_id or '').strip():
+            # Disabled channels do not participate in crawling, so their
+            # source mapping may be empty until they are enabled again.
+            self.channel_id = ''
+            self.source = (self.source or '').strip()
+            return
         mapping = parse_mapping_entries(self.channel_id)
         if not mapping:
             raise ValidationError({'channel_id': '请从来源目录选择频道，或填写来源 ID。'})

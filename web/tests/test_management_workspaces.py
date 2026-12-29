@@ -456,6 +456,21 @@ class ChannelInspectionTests(TestCase):
         self.assertIn('mapping_duplicate', by_channel[duplicate_one.pk])
         self.assertIn('mapping_duplicate', by_channel[duplicate_two.pk])
 
+    def test_disabled_empty_source_is_not_flagged_as_mapping_error(self):
+        from web.channel_inspection import inspect
+
+        disabled = Channel.objects.create(
+            name='停用无来源', tvg_name='disabled-empty', tvg_id='disabled-empty',
+            sort='央视', source='', channel_id='', ineed=0, has_epg=0,
+        )
+        report = inspect(self.user, 'all')
+        kinds = {
+            row['kind'] for row in report.issues
+            if row['channel_id'] == disabled.pk
+        }
+        self.assertNotIn('mapping', kinds)
+        self.assertNotIn('source', kinds)
+
 
 @override_settings(STORAGES=STATIC)
 class CatalogChangeTests(TestCase):

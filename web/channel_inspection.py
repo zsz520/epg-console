@@ -42,7 +42,8 @@ def inspect(user, scope='enabled', day=None):
             issue(channel,'no_epg','已启用抓取但未勾选“是否有节目表”，不会参与节目抓取。','warning')
         try:
             mapping = parse_mapping_entries(channel.channel_id)
-            if not mapping: issue(channel,'mapping','未配置来源频道 ID。','error')
+            if not mapping and channel.ineed:
+                issue(channel,'mapping','未配置来源频道 ID。','error')
             for source, identity in mapping:
                 by_mapping[(source, identity)].append(channel)
                 if source not in sources: issue(channel,'source',f'来源 {source} 当前未加载。','error')
@@ -50,7 +51,7 @@ def inspect(user, scope='enabled', day=None):
                     issue(channel,'inactive',f'{source} 的该频道已在目录中标记下架。','error')
                 elif (source,identity) not in catalog:
                     issue(channel,'unverified',f'{source} 尚无此 ID 的目录记录；可先刷新目录核实。','info')
-            if channel.source and channel.source not in {source for source,_ in mapping}:
+            if mapping and channel.source and channel.source not in {source for source,_ in mapping}:
                 issue(channel,'mapping','主来源不在已配置的来源 ID 中。','error')
         except ValidationError as exc: issue(channel,'mapping','；'.join(exc.messages),'error')
         if not (channel.logo or '').strip(): issue(channel,'logo','未配置台标，前台将使用占位图。')

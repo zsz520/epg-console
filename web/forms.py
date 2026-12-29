@@ -9,6 +9,10 @@ def configure_primary_source(form, mapping, explain=True):
     available = {key for key, _ in choices}
     primary = next((mapping_choice_key(source, identifier) for source, identifier in mapping
                     if source == form.instance.source and mapping_choice_key(source, identifier) in available), '')
+    if not choices and form.is_bound:
+        posted = str(form.data.get(form.add_prefix('source')) or '').strip()
+        if posted:
+            choices = [(posted, SOURCE_NAMES.get(posted, posted))]
     form.fields['source'] = forms.ChoiceField(label='节目来源', choices=[('', '自动选择第一个来源')] + choices,
         required=False, help_text='只能选择本频道已添加的来源；选择后移到来源 ID 首位。' if explain else '')
     form.initial['source'] = primary

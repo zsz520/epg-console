@@ -328,6 +328,39 @@ class ManagementApiTests(TestCase):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertFalse(Channel.objects.filter(pk=created.pk).exists())
 
+    def test_channel_api_allows_disabled_channel_without_source_mapping(self):
+        with patch('web.tasks.enqueue'):
+            response = self.post_json('/api/ai/manage/channels/', {
+                'action': 'create',
+                'name': '接口停用频道',
+                'tvg_name': 'api-disabled',
+                'sort': ['测试'],
+                'enabled': False,
+                'has_epg': False,
+                'source': '',
+                'mapping': '',
+            })
+        self.assertEqual(response.status_code, 200, response.content)
+        created = Channel.objects.get(name='接口停用频道')
+        self.assertEqual(
+            (created.ineed, created.has_epg, created.source or '', created.channel_id or ''),
+            (0, 0, '', ''),
+        )
+
+        response = self.post_json('/api/ai/manage/channels/', {
+            'action': 'update',
+            'id': self.channel.pk,
+            'enabled': False,
+            'mapping': '',
+            'source': '',
+        })
+        self.assertEqual(response.status_code, 200, response.content)
+        self.channel.refresh_from_db()
+        self.assertEqual(
+            (self.channel.ineed, self.channel.source or '', self.channel.channel_id or ''),
+            (0, '', ''),
+        )
+
     def test_channel_alias_api_is_atomic_and_validates_regex(self):
         response = self.post_json('/api/ai/manage/channel-aliases/', {
             'items': [

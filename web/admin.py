@@ -70,7 +70,7 @@ class ChannelAdmin(PaginationAdminMixin, admin.ModelAdmin):
     fieldsets = (
         ('频道信息', {'fields': ('name', 'tvg_id', 'tvg_name', 'sort', 'sort_order', 'logo')}),
         ('来源与匹配', {'fields': ('catalog_entries', 'source', 'channel_id'),
-                   'description': '先从目录选择来源频道，再填写名称和匹配名。主来源留空时自动选用第一个来源。'}),
+                   'description': '先从目录选择来源频道，再填写名称和匹配名。主来源留空时自动选用第一个来源；未启用频道可留空。'}),
         ('抓取设置', {'fields': ('has_epg', 'ineed', 'recrawl', 'last_program_date')}),
         ('补充信息', {'fields': ('descr', 'remark', 'patten')}),
     )
