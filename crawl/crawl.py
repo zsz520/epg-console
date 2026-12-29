@@ -419,7 +419,7 @@ def gen_xml_files(sorts):
     from web.programmes import project
     from web.runtime_config import get_config
     from web.text_processing import display_text
-    from django.db.models import Q
+    from django.db.models import Count, Q
     from web.channel_categories import matching
     from urllib.parse import urlsplit
 
@@ -455,8 +455,10 @@ def gen_xml_files(sorts):
         )
 
     sort_channels = {}
+    visible_ids_by_sort = {}
     channel_sorts = defaultdict(list)
     channel_objects = {}
+    all_visible_ids = set()
     for sort in sorts:
         channels = Channel.get_need_channels(Channel, xmlinfo[sort]["sortname"])
         visible = channels[0].exclude(
@@ -466,11 +468,8 @@ def gen_xml_files(sorts):
         )
         visible_channels = list(visible.iterator(chunk_size=500))
         visible_ids = [channel.pk for channel in visible_channels]
-        epg_count = Epg.get_epgs(Epg, visible_ids, need_date).count()
-        log(
-            "crawl-gen_xml共有：%s 个频道,%s条信息需要生成"
-            % (len(visible_ids), epg_count)
-        )
+        visible_ids_by_sort[sort] = visible_ids
+        all_visible_ids.update(visible_ids)
         exportable_channels = [
             channel for channel in visible_channels if exportable(channel)
         ]
@@ -478,6 +477,28 @@ def gen_xml_files(sorts):
         for channel in exportable_channels:
             channel_sorts[str(channel.pk)].append(sort)
             channel_objects[channel.pk] = channel
+
+    counts_by_channel = {}
+    if all_visible_ids:
+        count_rows = (
+            Epg.get_epgs(Epg, list(all_visible_ids), need_date)
+            .values('channel_id')
+            .annotate(total=Count('id'))
+            .order_by()
+        )
+        counts_by_channel = {
+            str(row['channel_id']): int(row['total']) for row in count_rows
+        }
+    for sort in sorts:
+        visible_ids = visible_ids_by_sort[sort]
+        epg_count = sum(
+            counts_by_channel.get(str(channel_id), 0)
+            for channel_id in visible_ids
+        )
+        log(
+            "crawl-gen_xml共有：%s 个频道,%s条信息需要生成"
+            % (len(visible_ids), epg_count)
+        )
 
     if 'all' in sort_channels:
         master_channels = sort_channels['all']
@@ -598,6 +619,7 @@ def gen_xml_files(sorts):
                     row['starttime'],
                 ),
             )
+            batch_chunks = {sort: [] for sort in sorts}
             for row in projected:
                 channel_key = str(row['channel_id'])
                 target_sorts = channel_sorts.get(channel_key)
@@ -608,8 +630,11 @@ def gen_xml_files(sorts):
                     xml_id_by_channel.get(channel_key, channel_key),
                 )
                 for sort in target_sorts:
-                    files[sort].write(programinfo)
+                    batch_chunks[sort].append(programinfo)
                     projected_totals[sort] += 1
+            for sort in sorts:
+                if batch_chunks[sort]:
+                    files[sort].write(''.join(batch_chunks[sort]))
 
         if opts['export_include_placeholder']:
             for x in range(get_days):
