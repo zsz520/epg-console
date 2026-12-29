@@ -116,7 +116,23 @@ def inspect(user, scope='enabled', day=None):
                   f'{day} 当天仅有 {coverage.starts} 条真实节目，疑似来源只返回当前节目或单条兜底，请核对来源。',
                   'error')
         if coverage.invalid:
-            issue(channel, 'invalid_time', f'{coverage.invalid} 条节目缺少结束时间或结束时间不晚于开始时间。', 'error')
+            if coverage.output_invalid:
+                issue(
+                    channel,
+                    'invalid_time',
+                    f'{coverage.invalid} 条节目缺少结束时间或结束时间不晚于开始时间，'
+                    f'接口输出仍有 {coverage.output_invalid} 条未修复。',
+                    'error',
+                )
+            else:
+                issue(
+                    channel,
+                    'invalid_time',
+                    f'原始数据有 {coverage.invalid} 条节目缺少结束时间或结束时间不晚于开始时间，'
+                    '接口输出已自动补全修复。',
+                    'info',
+                    fixed=True,
+                )
         if coverage.overlaps:
             if coverage.output_overlaps:
                 issue(

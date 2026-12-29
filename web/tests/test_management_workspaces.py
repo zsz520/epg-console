@@ -298,6 +298,56 @@ class ChannelInspectionTests(TestCase):
         self.assertIn('invalid_time', kinds)
         self.assertNotIn('gap', kinds)
 
+    def test_invalid_times_are_marked_fixed_when_output_repairs_them(self):
+        from web.channel_inspection import inspect
+
+        ch = channel('时间自动修复', 'auto-fix-time')
+        day = timezone.localdate()
+        start = timezone.make_aware(datetime.datetime.combine(day, datetime.time.min))
+        Epg.objects.create(
+            channel_id=str(ch.pk), program_date=day,
+            starttime=start + datetime.timedelta(hours=10),
+            endtime=start + datetime.timedelta(hours=9),
+            title='结束早于开始', descr='', source='cctv',
+        )
+        Epg.objects.create(
+            channel_id=str(ch.pk), program_date=day,
+            starttime=start + datetime.timedelta(hours=23, minutes=59),
+            endtime=None, title='缺少结束时间', descr='', source='cctv',
+        )
+        report = inspect(self.user)
+        invalid = next(
+            row for row in report.issues
+            if row['channel_id'] == ch.pk and row['kind'] == 'invalid_time'
+        )
+        self.assertTrue(invalid['fixed'])
+        self.assertIn('2 条', invalid['message'])
+        self.assertIn('自动补全修复', invalid['message'])
+        self.assertNotIn('节目时间无效', report.summary)
+
+    def test_invalid_times_stay_active_when_split_midnight_is_disabled(self):
+        from web.channel_inspection import inspect
+
+        config = get_config()
+        config.split_midnight = False
+        config.save()
+        ch = channel('时间未修复', 'no-split-time')
+        day = timezone.localdate()
+        start = timezone.make_aware(datetime.datetime.combine(day, datetime.time.min))
+        Epg.objects.create(
+            channel_id=str(ch.pk), program_date=day,
+            starttime=start + datetime.timedelta(hours=23, minutes=59),
+            endtime=None, title='缺少结束时间', descr='', source='cctv',
+        )
+        report = inspect(self.user)
+        invalid = next(
+            row for row in report.issues
+            if row['channel_id'] == ch.pk and row['kind'] == 'invalid_time'
+        )
+        self.assertFalse(invalid['fixed'])
+        self.assertIn('仍有 1 条未修复', invalid['message'])
+        self.assertIn('节目时间无效', report.summary)
+
     def test_scope_and_selected_recrawl_are_permission_checked(self):
         ch=channel();get_config().save()
         self.client.force_login(self.user)

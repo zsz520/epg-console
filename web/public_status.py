@@ -59,17 +59,18 @@ def sparse_programmes(day, max_count=1):
 class DailyCoverage:
     starts: int = 0
     invalid: int = 0
+    output_invalid: int = 0
     overlaps: int = 0
     output_overlaps: int = 0
     cross_midnight: int = 0
     largest_gap: float = 0
 
 
-def _output_overlap_count(records, day, channel_id, config, opts):
-    """Count overlaps left after the same projection used by public output."""
+def _output_quality_counts(records, day, channel_id, config, opts):
+    """Count overlaps and invalid intervals left in public output."""
     from .programmes import project
     if not records:
-        return 0
+        return 0, 0
     projected = project(
         records,
         split=config.split_midnight,
@@ -84,14 +85,17 @@ def _output_overlap_count(records, day, channel_id, config, opts):
     stop = start + datetime.timedelta(days=1)
     cursor = start
     overlaps = 0
+    invalid = 0
     for row in projected:
         begin = row.get('starttime')
         end = row.get('endtime')
         if end is None:
-            end = stop
+            invalid += 1
+            continue
         if not isinstance(begin, datetime.datetime) or not isinstance(end, datetime.datetime):
             continue
         if end <= begin:
+            invalid += 1
             continue
         begin, end = max(begin, start), min(end, stop)
         if end <= begin:
@@ -99,7 +103,7 @@ def _output_overlap_count(records, day, channel_id, config, opts):
         if begin < cursor - datetime.timedelta(seconds=1):
             overlaps += 1
         cursor = max(cursor, end)
-    return overlaps
+    return overlaps, invalid
 
 
 def daily_coverage(channel_ids, day, *, check_output=False):
@@ -190,8 +194,8 @@ def daily_coverage(channel_ids, day, *, check_output=False):
             coverage.largest_gap = max(coverage.largest_gap, gap)
             cursor = max(cursor, end)
         coverage.largest_gap = max(coverage.largest_gap, (stop - cursor).total_seconds())
-        if check_output and coverage.overlaps:
-            coverage.output_overlaps = _output_overlap_count(
+        if check_output and (coverage.overlaps or coverage.invalid):
+            coverage.output_overlaps, coverage.output_invalid = _output_quality_counts(
                 channel_rows, day, key, config, opts,
             )
         yield key, coverage
