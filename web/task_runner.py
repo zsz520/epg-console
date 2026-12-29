@@ -256,6 +256,12 @@ def main(pk):
                 if success:state['success']=True
                 else:state['failed']=True
             def fail_result(channel,target_date,reason):
+                if target_date > run_date:
+                    print(
+                        f'{channel.name} · {target_date} 未来日期抓取失败，不记录补抓项：{reason}',
+                        flush=True,
+                    )
+                    return
                 from .failures import failed
                 if failed(channel,target_date,reason) is False:
                     raise ChannelConfigurationChanged('频道抓取配置已变更，旧失败结果已跳过。')

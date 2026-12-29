@@ -8,6 +8,7 @@ class ProgrammeDataError(ValueError):
     """Source data that is structurally valid but cannot describe a schedule."""
 
     health_category = 'data'
+    placeholder_schedule = True
 
 
 def aware(value):

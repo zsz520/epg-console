@@ -48,4 +48,7 @@ def epg_func(channel,id,dt,func_arg=0,source=0):
         return result
     except Exception as exc:
         observe(identifier,'epg',False,str(exc),elapsed=time.monotonic()-started,context=context,error=exc,category=getattr(exc,'health_category',None))
-        return {'success':0,'epgs':[],'msg':str(exc),'ban':0,'last_program_date':dt}
+        result={'success':0,'epgs':[],'msg':str(exc),'ban':0,'last_program_date':dt}
+        if getattr(exc,'placeholder_schedule',False):
+            result['placeholder_schedule']=True
+        return result

@@ -101,6 +101,7 @@ class ProgrammeTitleValidationTests(TestCase):
         self.assertEqual(result['success'], 0)
         self.assertEqual(result['epgs'], [])
         self.assertIn('节目名称全部相同', result['msg'])
+        self.assertTrue(result['placeholder_schedule'])
         health = SourceHealth.objects.get(source_id='cctv', kind='epg')
         self.assertFalse(health.success)
         self.assertEqual(health.category, 'data')

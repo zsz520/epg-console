@@ -104,6 +104,61 @@ class FailureSchedulingTests(TestCase):
         self.assertEqual(result['source'], 'tvmao')
         self.assertEqual(len(result['epgs']), 1)
 
+    def test_future_placeholder_schedule_is_not_retried(self):
+        from crawl.crawl import get_epg
+
+        placeholder = {
+            **self.empty_result('来源返回 2026-12-30 的 6 条节目名称全部相同，疑似异常节目单，已拒绝保存。'),
+            'placeholder_schedule': True,
+        }
+        with patch('crawl.crawl.epg_func', return_value=placeholder) as fetch:
+            get_epg(self.channel, self.tomorrow)
+        self.assertEqual(fetch.call_count, 2)
+
+    def test_future_failure_is_recorded_without_auto_retry(self):
+        from web.failures import failed
+
+        failed(self.channel, self.tomorrow, '未来日期尚未发布')
+        row = CrawlFailure.objects.get(channel=self.channel, program_date=self.tomorrow)
+        self.assertFalse(row.resolved)
+        self.assertIsNone(row.next_retry)
+        self.assertEqual(row.auto_attempts, 0)
+
+    def test_scheduled_epg_skips_future_failure_records(self):
+        from web.task_runner import main
+
+        task = Task.objects.create(
+            kind='epg',
+            status='running',
+            started_at=timezone.now(),
+            params={'channel_ids': [self.channel.pk]},
+        )
+
+        def job(*args, **kwargs):
+            return lambda: self.empty_result('没有节目')
+
+        def run(jobs, timeout, callback, **kwargs):
+            for index, (_, label, operation) in enumerate(jobs):
+                callback(index, label, operation(), '', 0)
+
+        with patch('web.source_concurrency.channel_job', side_effect=job), \
+                patch('web.source_concurrency.run_jobs', side_effect=run), \
+                patch('crawl.crawl.gen_xml', return_value=(0, '/unused.xml')), \
+                patch('web.xml_output.compress_xml'), \
+                patch('crawl.crawl.gen_test_m3u'), \
+                patch('web.git_push.queue_after_export'):
+            main(task.pk)
+        self.assertTrue(
+            CrawlFailure.objects.filter(
+                channel=self.channel, program_date=self.today
+            ).exists()
+        )
+        self.assertFalse(
+            CrawlFailure.objects.filter(
+                channel=self.channel, program_date=self.tomorrow
+            ).exists()
+        )
+
     def test_automatic_queue_only_includes_current_day_failures(self):
         from web.failures import queue_due
 
@@ -114,11 +169,33 @@ class FailureSchedulingTests(TestCase):
         task = Task.objects.get(kind='retry')
         self.assertEqual(task.params['failure_ids'], [today_failure.pk])
 
+    def test_automatic_queue_ignores_failures_observed_before_their_day(self):
+        from web.failures import queue_due
+
+        failure = self.failure(self.today)
+        CrawlFailure.objects.filter(pk=failure.pk).update(
+            last_failed=timezone.now() - datetime.timedelta(days=1),
+        )
+        queue_due(timezone.now() + datetime.timedelta(minutes=1))
+        self.assertFalse(Task.objects.filter(kind='retry').exists())
+
     def test_pending_full_epg_blocks_automatic_retry_queue(self):
         from web.failures import queue_due
 
         self.failure(self.today)
         Task.objects.create(kind='epg', source='', params={'automatic': True})
+        queue_due(timezone.now() + datetime.timedelta(minutes=1))
+        self.assertFalse(Task.objects.filter(kind='retry').exists())
+
+    def test_pending_rolling_source_blocks_automatic_retry_queue(self):
+        from web.failures import queue_due
+
+        self.failure(self.today)
+        Task.objects.create(
+            kind='epg',
+            source='hnyst',
+            params={'automatic': True, 'rolling_refresh': True},
+        )
         queue_due(timezone.now() + datetime.timedelta(minutes=1))
         self.assertFalse(Task.objects.filter(kind='retry').exists())
 
@@ -177,4 +254,67 @@ class FailureSchedulingTests(TestCase):
         retry.refresh_from_db()
         self.assertIn('跳过 1', retry.summary)
         self.assertIn('暂停 1', retry.summary)
-        self.assertIn('全量任务优先', retry.summary)
+        self.assertIn('更高优先级抓取任务优先', retry.summary)
+
+    def test_automatic_retry_yields_to_source_specific_epg(self):
+        from web.failures import run
+
+        failure = self.failure(self.today)
+        retry = Task.objects.create(
+            kind='retry',
+            params={'automatic': True, 'failure_ids': [failure.pk]},
+        )
+        Task.objects.create(
+            kind='epg',
+            source='hnyst',
+            params={'automatic': True, 'rolling_refresh': True},
+        )
+        with patch('crawl.crawl.get_epg') as fetch:
+            run(retry)
+        fetch.assert_not_called()
+        retry.refresh_from_db()
+        self.assertIn('暂停 1', retry.summary)
+        self.assertIn('更高优先级抓取任务优先', retry.summary)
+
+    def test_automatic_retry_yields_to_manual_retry(self):
+        from web.failures import run
+
+        failure = self.failure(self.today)
+        retry = Task.objects.create(
+            kind='retry',
+            params={'automatic': True, 'failure_ids': [failure.pk]},
+        )
+        Task.objects.create(
+            kind='retry',
+            params={'failure_ids': [failure.pk]},
+        )
+        with patch('crawl.crawl.get_epg') as fetch:
+            run(retry)
+        fetch.assert_not_called()
+        retry.refresh_from_db()
+        self.assertIn('暂停 1', retry.summary)
+
+    def test_automatic_retry_batch_starts_cooldown_at_completion(self):
+        from web.failures import run
+
+        failure = self.failure(self.today)
+        retry = Task.objects.create(
+            kind='retry',
+            params={'automatic': True, 'failure_ids': [failure.pk]},
+        )
+
+        def record_failure(*args, **kwargs):
+            CrawlFailure.objects.filter(pk=failure.pk).update(
+                next_retry=timezone.now() - datetime.timedelta(minutes=1),
+                last_failed=timezone.now(),
+            )
+            return True
+
+        with patch('crawl.crawl.get_epg', return_value=self.empty_result('没有节目')), \
+                patch('web.failures.failed', side_effect=record_failure):
+            run(retry)
+        failure.refresh_from_db()
+        self.assertGreater(
+            failure.next_retry,
+            timezone.now() + datetime.timedelta(minutes=4),
+        )

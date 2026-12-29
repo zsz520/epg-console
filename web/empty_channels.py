@@ -27,6 +27,14 @@ def is_empty_result(result):
     ))
 
 
+def is_future_unpublished_result(result):
+    """Recognize a future placeholder schedule without retrying it."""
+    if is_empty_result(result) or result.get('placeholder_schedule'):
+        return True
+    message = str(result.get('msg') or '')
+    return '节目名称全部相同' in message or '疑似异常节目单' in message
+
+
 @retry_sqlite_busy
 def record(channel, day, result):
     if not options()['auto_disable_empty_channels'] or day != timezone.localdate():

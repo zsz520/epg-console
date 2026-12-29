@@ -2,11 +2,13 @@ from django.test import TestCase
 
 from web.models import Task
 from web.tasks import (
+    CATALOG_KINDS,
     CRAWL_KINDS,
     EXPORT_KINDS,
     LOGO_KINDS,
     MAINTENANCE_KINDS,
     NOTIFY_KINDS,
+    XMLTV_KINDS,
     claim_next_task,
     enqueue,
 )
@@ -28,6 +30,13 @@ class TaskLaneTests(TestCase):
         self.assertEqual(claim_next_task(LOGO_KINDS).pk, logo.pk)
         self.assertEqual(claim_next_task(NOTIFY_KINDS).pk, notify.pk)
         self.assertEqual(claim_next_task(EXPORT_KINDS).pk, xml.pk)
+
+    def test_catalog_and_xmltv_run_without_waiting_for_epg(self):
+        Task.objects.create(kind='epg', status='running')
+        catalog = Task.objects.create(kind='catalog')
+        xmltv = Task.objects.create(kind='xmltv')
+        self.assertEqual(claim_next_task(CATALOG_KINDS).pk, catalog.pk)
+        self.assertEqual(claim_next_task(XMLTV_KINDS).pk, xmltv.pk)
 
     def test_export_lane_runs_xml_before_push(self):
         Task.objects.create(kind='push')

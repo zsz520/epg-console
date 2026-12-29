@@ -18,8 +18,10 @@ HEARTBEAT_INTERVAL = 10
 SCHEDULE_INTERVAL = 5
 
 CRAWL_KINDS = frozenset({
-    'epg', 'epg_override', 'retry', 'catalog', 'xmltv', 'restore', 'purge',
+    'epg', 'epg_override', 'retry', 'restore', 'purge',
 })
+CATALOG_KINDS = frozenset({'catalog'})
+XMLTV_KINDS = frozenset({'xmltv'})
 EXPORT_KINDS = frozenset({'xml', 'push'})
 MAINTENANCE_KINDS = frozenset({'backup', 'cleanup'})
 LOGO_KINDS = frozenset({'logo'})
@@ -27,6 +29,8 @@ NOTIFY_KINDS = frozenset({'notify'})
 EXCLUSIVE_KINDS = frozenset({'restore', 'purge'})
 LANES = (
     ('crawl', CRAWL_KINDS, 'crawl.lock'),
+    ('catalog', CATALOG_KINDS, None),
+    ('xmltv', XMLTV_KINDS, None),
     ('export', EXPORT_KINDS, None),
     ('maintenance', MAINTENANCE_KINDS, None),
     ('logo', LOGO_KINDS, None),
@@ -86,6 +90,21 @@ def is_full_epg_task(task):
         and not params.get('channel_ids')
         and not params.get('rolling_refresh')
     )
+
+
+def higher_priority_crawl_pending(exclude_pk=None):
+    """Return whether scheduled or manual crawl work should run before retry."""
+    rows = Task.objects.filter(
+        kind__in=CRAWL_KINDS,
+        status__in=['queued', 'running'],
+    )
+    if exclude_pk is not None:
+        rows = rows.exclude(pk=exclude_pk)
+    for task in rows.only('kind', 'params'):
+        if task.kind == 'retry' and (task.params or {}).get('automatic'):
+            continue
+        return True
+    return False
 
 
 def task_priority(task):

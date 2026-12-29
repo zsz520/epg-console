@@ -27,7 +27,7 @@ tz_sh = tz.gettz("Asia/Shanghai")
 
 
 def main():
-    from web.failures import failed as record_failure
+    from web.failures import failed as record_failure_db
     from web.options import apply_legacy
     opts=apply_legacy()
     from web.runtime_config import get_config
@@ -54,6 +54,16 @@ def main():
             state['success'] = True
         else:
             state['failed'] = True
+
+    def record_failure(channel, day, reason):
+        if day > run_date:
+            log(
+                f'{channel.pk}-{channel.name} {day} 未来日期抓取失败，不记录补抓项：{reason}',
+                level=2,
+            )
+            return
+        record_failure_db(channel, day, reason)
+        mark_outcome(channel, False)
     # 循环获取每天的数据
     for d in range(max_crawl_days):
         ban_channels = []  # 被BAN掉的频道
@@ -120,7 +130,6 @@ def main():
                     failed_channels.append(f'{channel.pk} {channel.name}')
                     if save_to_db and not cname:
                         record_failure(channel,dt,ret.get('msg') or '来源持续拒绝请求。')
-                        mark_outcome(channel,False)
                     msg5 = "第二次仍被拒绝，结束此频道，"
                 log("%s,%s,%s,%s" % (log_start, msg1, msg2, msg5))
                 continue
@@ -151,13 +160,11 @@ def main():
                     failed_channels.append(f'{channel.id} {channel.name}')
                     if save_to_db and not cname:
                         record_failure(channel,dt,exc)
-                        mark_outcome(channel,False)
                     log(f'{msg1} 保存失败，已保留原数据：{exc}', level=2)
             else:
                 failed_channels.append(f'{channel.id} {channel.name}')
                 if save_to_db and not cname:
                     record_failure(channel,dt,ret.get('msg') or '所有来源均未返回节目。')
-                    mark_outcome(channel,False)
         if (
             cname
         ):  # 如果测试则只获取需要测试的那天数据,并不再做下面的生成xml及html等工作
@@ -271,12 +278,12 @@ def get_epg(channel, dt, func_arg=0, earliest_date=None):
         for attempt in range(1,opts['retries']+1):
             ret=epg_func(channel,identifier,dt,func_arg=func_arg,source=source)
             ret={**ret,'source':source,'source_identifier':identifier}
-            from web.empty_channels import is_empty_result
+            from web.empty_channels import is_empty_result, is_future_unpublished_result
             empty = is_empty_result(ret)
             empty_results.append(empty)
             if ret.get('epgs') or ret.get('ban'):
                 break
-            if future_date and empty:
+            if future_date and is_future_unpublished_result(ret):
                 log(
                     f'{channel.pk}-{channel.name}-{source} ({identifier}) '
                     f'第 {attempt}/{opts["retries"]} 次获取失败（未来日期尚未发布，不重试）：'
