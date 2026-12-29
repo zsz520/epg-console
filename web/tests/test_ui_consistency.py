@@ -205,6 +205,23 @@ class UiConsistencyTests(SimpleTestCase):
         self.assertNotIn('button primary', quick_actions)
         self.assertEqual(quick_actions.count('button secondary'), 6)
 
+    def test_code_update_actions_use_the_shared_spaced_toolbar(self):
+        maintenance = (
+            self.root / 'templates' / 'console' / 'maintenance.html'
+        ).read_text(encoding='utf-8')
+        components = (
+            self.root / 'static' / 'console' / 'components.css'
+        ).read_text(encoding='utf-8')
+        self.assertIn(
+            'class="maintenance-actions code-update-actions"', maintenance
+        )
+        self.assertIn('value="code-apply"', maintenance)
+        self.assertIn('value="code-check"', maintenance)
+        self.assertIn(
+            '.maintenance-actions { display:flex; gap:10px; flex-wrap:wrap;',
+            components,
+        )
+
     def test_theme_muted_and_accent_palette_contrast(self):
         palette = (
             self.root / 'static' / 'console' / 'palettes.css'

@@ -77,10 +77,21 @@ def daily_coverage(channel_ids, day):
     for pk, key in ids.items():
         coverage = DailyCoverage()
         cursor = start
-        for begin, end, date in sorted(intervals[pk], key=lambda row: row[0]):
+        channel_rows = sorted(intervals[pk], key=lambda row: row[0])
+        for index, (begin, end, date) in enumerate(channel_rows):
             if date == day:
                 coverage.starts += 1
-            if end is None or end <= begin:
+            if end is None:
+                coverage.invalid += 1
+                # Public projection treats a missing final end as day end and
+                # infers an intermediate end from the next start. Do the same
+                # here so invalid_time is not counted again as a false gap.
+                next_begin = (
+                    channel_rows[index + 1][0]
+                    if index + 1 < len(channel_rows) else stop
+                )
+                end = min(next_begin, stop)
+            elif end <= begin:
                 coverage.invalid += 1
                 continue
             begin, end = max(begin, start), min(end, stop)

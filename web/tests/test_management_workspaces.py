@@ -277,6 +277,26 @@ class ChannelInspectionTests(TestCase):
         report=inspect(self.user)
         self.assertTrue({'overlap','gap','invalid_time','logo_file'}<={row['kind'] for row in report.issues})
 
+    def test_missing_end_on_last_programme_does_not_create_false_gap(self):
+        from web.channel_inspection import inspect
+        ch=channel()
+        day=timezone.localdate()
+        start=timezone.make_aware(datetime.datetime.combine(day,datetime.time.min))
+        Epg.objects.create(
+            channel_id=str(ch.pk), program_date=day, starttime=start,
+            endtime=start+datetime.timedelta(hours=23),
+            title='全天节目', source='cctv',
+        )
+        Epg.objects.create(
+            channel_id=str(ch.pk), program_date=day,
+            starttime=start+datetime.timedelta(hours=23), endtime=None,
+            title='末档节目', source='cctv',
+        )
+        report=inspect(self.user)
+        kinds={row['kind'] for row in report.issues}
+        self.assertIn('invalid_time', kinds)
+        self.assertNotIn('gap', kinds)
+
     def test_scope_and_selected_recrawl_are_permission_checked(self):
         ch=channel();get_config().save()
         self.client.force_login(self.user)

@@ -3,20 +3,27 @@
 {% if error %}<p class="errornote" role="alert">{{ error }}</p>{% endif %}
 {% if restore_failed and user.is_superuser %}<p class="errornote">上次备份恢复未完成，原数据已保留。请重新校验备份后再恢复。</p>{% endif %}
 {% if user.is_superuser %}
-<section class="panel" id="code-update"><h2>程序代码升级</h2><p>直接下载 GitHub 主分支代码并重启容器，保留自动镜像构建。</p>
-{% if code_current %}<p>当前版本：<strong>{{ code_current.version }}</strong>{% if code_current.revision %} · 提交 <code>{{ code_current.revision|slice:":12" }}</code>{% endif %}{% if code_current.source == 'code-update' %} · 代码升级{% elif code_current.source == 'image' %} · 镜像{% endif %}</p>{% endif %}
-{% if code_update %}<p>上次检查：{{ code_update.checked_at }} · 最新版本：<strong>{{ code_update.latest.version|default:"未知" }}</strong>{% if code_update.latest.commit %} · 提交 <code>{{ code_update.latest.commit|slice:":12" }}</code>{% endif %}</p>
-{% if code_update.latest.message %}<p class="hint">{{ code_update.latest.message }}</p>{% endif %}
-{% if code_update.update_available %}
-  {% if code_update.requires_image %}<p class="errornote">本次更新包含依赖或 Docker 层变更，请使用 Docker 镜像升级。</p>
-  {% elif not code_current.writable %}<p class="errornote">程序目录不可写，无法使用代码升级。</p>
-  {% else %}<form method="post" data-confirm="确认更新到 {{ code_update.latest.version }} 并重启容器？" data-confirm-label="确认升级">{% csrf_token %}<input type="hidden" name="action" value="code-apply"><input type="hidden" name="confirmed" value="on"><button type="submit" class="primary">立即升级到 {{ code_update.latest.version }}</button></form>{% endif %}
-{% elif code_update.relation == 'current_newer' %}<p>当前代码版本高于 GitHub 主分支。</p>
-{% else %}<p>当前已经是最新代码。</p>{% endif %}
-{% endif %}
-<form method="post">{% csrf_token %}<button type="submit" name="action" value="code-check" class="secondary">检查 GitHub 更新</button></form>
-{% if code_current and not code_current.restart_supported %}<p class="hint">当前不是 Docker 容器环境；更新代码后需要手动重启服务。</p>{% endif %}
-<p class="hint">升级前自动备份程序文件；涉及依赖或 Dockerfile 时需使用镜像升级。</p></section>
+<section class="panel" id="code-update">
+  <h2>程序代码升级</h2>
+  <p>直接下载 GitHub 主分支代码并重启容器，保留自动镜像构建。</p>
+  {% if code_current %}<p>当前版本：<strong>{{ code_current.version }}</strong>{% if code_current.revision %} · 提交 <code>{{ code_current.revision|slice:":12" }}</code>{% endif %}{% if code_current.source == 'code-update' %} · 代码升级{% elif code_current.source == 'image' %} · 镜像{% endif %}</p>{% endif %}
+  {% if code_update %}<p>上次检查：{{ code_update.checked_at }} · 最新版本：<strong>{{ code_update.latest.version|default:"未知" }}</strong>{% if code_update.latest.commit %} · 提交 <code>{{ code_update.latest.commit|slice:":12" }}</code>{% endif %}</p>
+  {% if code_update.latest.message %}<p class="hint">{{ code_update.latest.message }}</p>{% endif %}
+  {% if code_update.update_available %}
+    {% if code_update.requires_image %}<p class="errornote">本次更新包含依赖或 Docker 层变更，请使用 Docker 镜像升级。</p>
+    {% elif not code_current.writable %}<p class="errornote">程序目录不可写，无法使用代码升级。</p>{% endif %}
+  {% elif code_update.relation == 'current_newer' %}<p>当前代码版本高于 GitHub 主分支。</p>
+  {% else %}<p>当前已经是最新代码。</p>{% endif %}
+  {% endif %}
+  <div class="maintenance-actions code-update-actions">
+    {% if code_update and code_update.update_available and not code_update.requires_image and code_current.writable %}
+    <form method="post" data-confirm="确认更新到 {{ code_update.latest.version }} 并重启容器？" data-confirm-label="确认升级">{% csrf_token %}<input type="hidden" name="action" value="code-apply"><input type="hidden" name="confirmed" value="on"><button type="submit" class="primary">立即升级到 {{ code_update.latest.version }}</button></form>
+    {% endif %}
+    <form method="post">{% csrf_token %}<button type="submit" name="action" value="code-check" class="secondary">检查 GitHub 更新</button></form>
+  </div>
+  {% if code_current and not code_current.restart_supported %}<p class="hint">当前不是 Docker 容器环境；更新代码后需要手动重启服务。</p>{% endif %}
+  <p class="hint">升级前自动备份程序文件；涉及依赖或 Dockerfile 时需使用镜像升级。</p>
+</section>
 {% endif %}
 <section class="panel"><h2>失败项补抓 <small>{{ failure_count }} 项可补抓</small></h2><p>只补今天及抓取范围内的失败项；过去日期 {{ expired_count }} 项不再补抓。</p>
 <form method="post">{% csrf_token %}<input type="hidden" name="action" value="retry"><div class="maintenance-table"><table><thead><tr><th>选择</th><th>频道</th><th>日期</th><th>失败轮数</th><th>自动补抓轮数</th><th>最近原因</th></tr></thead><tbody>{% for failure in failures %}<tr><td><input type="checkbox" name="failures" value="{{ failure.pk }}" aria-label="补抓 {{ failure.channel.name }} {{ failure.program_date|date:'Y-m-d' }}"></td><td>{{ failure.channel.name }}</td><td>{{ failure.program_date|date:'Y-m-d' }}</td><td>{{ failure.attempts }}</td><td>{{ failure.auto_attempts }}</td><td>{{ failure.reason }}</td></tr>{% empty %}<tr><td colspan="6">目前没有可补抓的失败项。</td></tr>{% endfor %}</tbody></table></div>
