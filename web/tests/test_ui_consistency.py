@@ -199,6 +199,11 @@ class UiConsistencyTests(SimpleTestCase):
             '@container dashboard-preview (max-width:420px)',
             typography,
         )
+        quick_actions = dashboard.split(
+            '<nav class="dashboard-quick-actions"', 1
+        )[1].split('</nav>', 1)[0]
+        self.assertNotIn('button primary', quick_actions)
+        self.assertEqual(quick_actions.count('button secondary'), 6)
 
     def test_theme_muted_and_accent_palette_contrast(self):
         palette = (

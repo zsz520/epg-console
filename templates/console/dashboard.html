@@ -46,7 +46,7 @@
 <nav class="dashboard-quick-actions" aria-label="快捷操作">
   <span class="dashboard-quick-label">快捷操作</span>
   <div class="dashboard-quick-links">
-    {% if perms.web.add_channel %}<a class="button primary" href="{% url 'admin:web_channel_add' %}">{% include 'partials/icon.html' with name='tv' %}新增频道</a>{% endif %}
+    {% if perms.web.add_channel %}<a class="button secondary" href="{% url 'admin:web_channel_add' %}">{% include 'partials/icon.html' with name='tv' %}新增频道</a>{% endif %}
     {% if perms.web.view_inspectionreport and perms.web.view_channel and perms.web.view_epg %}<a class="button secondary" href="{% url 'admin:channel-inspection' %}">{% include 'partials/icon.html' with name='pulse' %}频道体检</a>{% endif %}
     {% if perms.web.view_runtimeconfig %}<a class="button secondary" href="{% url 'admin:maintenance' %}">{% include 'partials/icon.html' with name='shield' %}失败补抓</a>{% endif %}
     {% if perms.web.view_runtimeconfig %}<a class="button secondary" href="{% url 'admin:files' %}">{% include 'partials/icon.html' with name='folder' %}文件管理</a>{% endif %}
