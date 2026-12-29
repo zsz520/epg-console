@@ -1,6 +1,8 @@
 from django.test import TestCase
 
-from web.models import Task
+from web.models import Task, XmltvFeed
+from web.options import options
+from web.runtime_config import get_config
 from web.tasks import (
     CATALOG_KINDS,
     CRAWL_KINDS,
@@ -11,6 +13,7 @@ from web.tasks import (
     XMLTV_KINDS,
     claim_next_task,
     enqueue,
+    _task_timeout,
 )
 
 
@@ -71,3 +74,28 @@ class TaskLaneTests(TestCase):
         claimed = claim_next_task(CRAWL_KINDS)
         self.assertIsNotNone(claimed)
         self.assertEqual(claimed.pk, full.pk)
+
+    def test_xmltv_batch_timeout_scales_with_feed_count(self):
+        config = get_config()
+        config.options = {
+            **(config.options or {}),
+            'xmltv_task_timeout_seconds': 600,
+            'xmltv_source_timeout_seconds': 120,
+            'source_concurrency': 3,
+        }
+        config.save()
+        feeds = [
+            XmltvFeed.objects.create(
+                name=f'feed-{index}',
+                url=f'https://example.test/{index}.xml',
+                enabled=True,
+            )
+            for index in range(14)
+        ]
+        task = Task.objects.create(kind='xmltv', params={'automatic': True})
+        self.assertEqual(_task_timeout(task, options(config), config), 900)
+        single = Task.objects.create(
+            kind='xmltv',
+            params={'automatic': True, 'feed_ids': [feeds[0].pk]},
+        )
+        self.assertEqual(_task_timeout(single, options(config), config), 600)

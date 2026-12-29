@@ -214,11 +214,40 @@ def stop_child(child):
             continue
 
 
+def _xmltv_feed_count(task):
+    from .models import XmltvFeed
+    ids = (task.params or {}).get('feed_ids')
+    if ids:
+        return len(ids)
+    if task.source:
+        return 1
+    return XmltvFeed.objects.filter(enabled=True).count()
+
+
+def _task_timeout(task, opts, config):
+    timeout = int(opts.get(
+        task.kind + '_task_timeout_seconds',
+        config.task_timeout_seconds,
+    ))
+    if task.kind == 'xmltv':
+        count = _xmltv_feed_count(task)
+        if count:
+            concurrency = max(
+                1, min(int(opts.get('source_concurrency') or 1), count)
+            )
+            per_feed = max(
+                1, int(opts.get('xmltv_source_timeout_seconds') or 120)
+            )
+            waves = (count + concurrency - 1) // concurrency
+            timeout = max(timeout, waves * per_feed + 300)
+    return timeout
+
+
 def _run_job(task, stopping):
     from .options import options
     config = get_config()
     opts = options(config)
-    timeout = opts.get(task.kind + '_task_timeout_seconds', config.task_timeout_seconds)
+    timeout = _task_timeout(task, opts, config)
     if task.kind == 'push':
         timeout = min(timeout, max(120, opts['git_push_timeout_seconds'] * 2 + 30))
     log_dir = DATA / 'tasks'
