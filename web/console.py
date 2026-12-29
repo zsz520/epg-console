@@ -353,11 +353,24 @@ class ConsoleSite(AdminSite):
         from .public_status import programme_counts
         current_options = options()
         enabled_channels = Channel.objects.filter(ineed=1, has_epg=1)
-        enabled_ids = list(enabled_channels.values_list('pk', flat=True))
+        enabled_ids = list(
+            enabled_channels.order_by('sort_order', 'pk').values_list('pk', flat=True)
+        )
         enabled_count = len(enabled_ids)
         today_counts = programme_counts(today)
         covered_count = sum(1 for pk in enabled_ids if str(pk) in today_counts)
         coverage_percent = round(covered_count * 100 / enabled_count, 1) if enabled_count else 0
+        missing_channel_ids = [
+            pk for pk in enabled_ids if str(pk) not in today_counts
+        ][:3]
+        missing_channels = (
+            list(
+                Channel.objects.filter(pk__in=missing_channel_ids)
+                .order_by('sort_order', 'pk')
+                .only('pk', 'name')
+            )
+            if missing_channel_ids else []
+        )
         health = []
         sparse_programme_count = 0
         if request.user.has_perm('web.view_sourcehealth'):
@@ -465,6 +478,7 @@ class ConsoleSite(AdminSite):
                 'enabled': enabled_count,
                 'percent': coverage_percent,
             },
+            'missing_channels': missing_channels,
             'xmltv_summary': xmltv_summary,
             'recent_xmltv_feeds': recent_xmltv_feeds,
             'recent_changes': recent_changes,

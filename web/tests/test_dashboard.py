@@ -85,6 +85,10 @@ class DashboardPreviewTests(TestCase):
         self.assertContains(response, '最近修改')
         self.assertContains(response, '保存系统设置')
         self.assertContains(response, '<div class="endpoint"><span>DIYP</span><a href="')
+        self.assertEqual(
+            [channel.name for channel in response.context['missing_channels']],
+            ['无节目频道'],
+        )
 
     def test_dashboard_coverage_and_sparse_counts_reuse_programme_totals(self):
         covered = self.make_channel('正常覆盖频道')

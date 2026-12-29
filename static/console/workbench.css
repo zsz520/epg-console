@@ -67,6 +67,7 @@
 .epg-app .preview-coverage-head span { color:var(--epg-muted); font-size:var(--epg-font-xs); text-align:right; }
 .epg-app .preview-coverage-bar { height:8px; margin-bottom:14px; overflow:hidden; border-radius:999px; background:var(--epg-soft); }
 .epg-app .preview-coverage-bar>span { display:block; height:100%; min-width:0; border-radius:inherit; background:var(--epg-blue); }
+.epg-app .preview-coverage-list { margin:0 0 14px; }
 .epg-app .preview-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
 .epg-app .preview-metrics.preview-metrics-2 { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .epg-app .preview-metrics.preview-metrics-3 { grid-template-columns:repeat(3,minmax(0,1fr)); }

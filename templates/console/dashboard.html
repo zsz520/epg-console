@@ -66,6 +66,13 @@
       <span>{{ today_coverage.covered }} / {{ today_coverage.enabled }} 个启用频道已有真实节目</span>
     </div>
     <div class="preview-coverage-bar" role="img" aria-label="今日节目覆盖 {{ today_coverage.percent|floatformat:'-1' }}%"><span style="width:{{ today_coverage.percent|floatformat:'-1' }}%"></span></div>
+    <ul class="preview-list preview-coverage-list">
+      {% for channel in missing_channels %}
+      <li><a href="{% url 'admin:web_channel_change' channel.pk %}">{{ channel.name }}</a><span class="badge failed">无节目</span></li>
+      {% empty %}
+      <li class="hint">所有启用频道都有今日节目。</li>
+      {% endfor %}
+    </ul>
     <div class="preview-metrics preview-metrics-2">
       <div><span>启用频道</span><strong>{{ today_coverage.enabled }}</strong></div>
       <div><span>已覆盖</span><strong>{{ today_coverage.covered }}</strong></div>
