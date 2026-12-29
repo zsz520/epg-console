@@ -172,6 +172,34 @@ class UiConsistencyTests(SimpleTestCase):
         self.assertIn('.workspace-metrics.workspace-metrics-4', workbench)
         self.assertIn('.workspace-metrics>div:last-child:nth-child(odd)', workbench)
 
+    def test_dashboard_metric_values_stay_inside_preview_cards(self):
+        dashboard = (
+            self.root / 'templates' / 'console' / 'dashboard.html'
+        ).read_text(encoding='utf-8')
+        workbench = (
+            self.root / 'static' / 'console' / 'workbench.css'
+        ).read_text(encoding='utf-8')
+        typography = (
+            self.root / 'static' / 'console' / 'typography.css'
+        ).read_text(encoding='utf-8')
+        self.assertIn('class="preview-metrics preview-metrics-4"', dashboard)
+        self.assertIn('container-name:dashboard-preview', workbench)
+        self.assertIn('container-type:inline-size', workbench)
+        self.assertIn(
+            '.epg-app .preview-metrics.preview-metrics-4 { '
+            'grid-template-columns:repeat(2,minmax(0,1fr)); }',
+            workbench,
+        )
+        self.assertIn(
+            '@container dashboard-preview (min-width:460px)',
+            workbench,
+        )
+        self.assertIn('overflow-wrap:anywhere', workbench)
+        self.assertIn(
+            '@container dashboard-preview (max-width:420px)',
+            typography,
+        )
+
     def test_theme_muted_and_accent_palette_contrast(self):
         palette = (
             self.root / 'static' / 'console' / 'palettes.css'

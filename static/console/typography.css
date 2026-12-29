@@ -161,6 +161,18 @@
   font-size:var(--epg-font-lg);
 }
 
+@container dashboard-preview (max-width:420px) {
+  .epg-app .preview-metrics strong {
+    font-size:var(--epg-font-md);
+  }
+}
+
+@container dashboard-preview (max-width:280px) {
+  .epg-app .preview-metrics strong {
+    font-size:var(--epg-font-base);
+  }
+}
+
 .epg-app .preview-metrics span,
 .epg-app .preview-coverage-head span,
 .epg-app .work-action label,
