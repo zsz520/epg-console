@@ -334,6 +334,15 @@ def get_epg(channel, dt, func_arg=0, earliest_date=None, round_retry=False):
                         level=2,
                     )
                 break
+            if ret.get('placeholder_schedule'):
+                if not round_retry:
+                    log(
+                        f'{channel.pk}-{channel.name}-{source} ({identifier}) '
+                        f'第 {attempt}/{attempts} 次获取失败（异常占位节目单，不重复重试）：'
+                        f'{ret.get("msg","")}',
+                        level=2,
+                    )
+                break
             if round_retry:
                 break
             else:

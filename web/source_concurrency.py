@@ -29,6 +29,12 @@ def retryable_epg_result(result,error=None,*,target_date=None,run_date=None):
         return True
     if result.get('epgs'):
         return False
+    # An all-identical/placeholder schedule is deterministic content, not a
+    # transient transport error. The next scheduled/auto-retry run can try it
+    # again, but repeating it two more times seconds later only wastes source
+    # requests and makes every rolling task noisy.
+    if result.get('placeholder_schedule'):
+        return False
     if target_date is not None and run_date is not None and target_date>run_date:
         from .empty_channels import is_future_unpublished_result
         if result.get('all_sources_empty') or is_future_unpublished_result(result):

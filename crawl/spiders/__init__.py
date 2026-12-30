@@ -33,6 +33,16 @@ def refresh_sources():
 refresh_sources()
 
 
+def _future_unpublished(day, result):
+    import datetime
+    from django.utils import timezone
+    target = day.date() if isinstance(day, datetime.datetime) else day
+    if target <= timezone.localdate():
+        return False
+    from web.empty_channels import is_future_unpublished_result
+    return is_future_unpublished_result(result)
+
+
 def epg_func(channel,id,dt,func_arg=0,source=0):
     import time
     from crawl.source_utils import normalize_source_error
@@ -81,12 +91,15 @@ def epg_func(channel,id,dt,func_arg=0,source=0):
                 source_name,result.get('msg'),
                 '没有返回请求日期的节目，保留原数据。',
             )
+            if _future_unpublished(dt,result):
+                return result
         observe(identifier,'epg',result['success'],result.get('msg') or (f'获取 {len(rows)} 条节目。' if rows else '来源未返回节目。'),elapsed=time.monotonic()-started,context=context,category=result.get('error_category'))
         return result
     except Exception as exc:
         error_text=normalize_source_error(_source_name(identifier),exc)
-        observe(identifier,'epg',False,error_text,elapsed=time.monotonic()-started,context=context,error=exc,category=getattr(exc,'health_category',None))
         result={'success':0,'epgs':[],'msg':error_text,'ban':0,'last_program_date':dt}
         if getattr(exc,'placeholder_schedule',False):
             result['placeholder_schedule']=True
+        if not _future_unpublished(dt,result):
+            observe(identifier,'epg',False,error_text,elapsed=time.monotonic()-started,context=context,error=exc,category=getattr(exc,'health_category',None))
         return result

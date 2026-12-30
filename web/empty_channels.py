@@ -32,7 +32,22 @@ def is_future_unpublished_result(result):
     if is_empty_result(result) or result.get('placeholder_schedule'):
         return True
     message = str(result.get('msg') or '')
-    return '节目名称全部相同' in message or '疑似异常节目单' in message
+    if result.get('error_category') in ('network', 'config', 'program', 'data'):
+        return False
+    if '节目名称全部相同' in message or '疑似异常节目单' in message:
+        return True
+    return bool(re.search(
+        r'只提供(?:当天|今天|今日|本周|最近[^，。；]{0,12}(?:天|日))'
+        r'|只提供[^，。；]{0,20}(?:当天|今天|今日)'
+        r'|不支持[^，。；]{0,12}(?:历史|过去|未来)'
+        r'|不提供[^，。；]{0,8}未来'
+        r'|(?:尚未|暂未|未)(?:发布|更新|公布)'
+        r'|只有[^，。；]{0,12}占位|占位节目'
+        r'|超出(?:支持|可用)?范围'
+        r'|HTTP\s*(?:404|410)\b',
+        message,
+        re.I,
+    ))
 
 
 @retry_sqlite_busy

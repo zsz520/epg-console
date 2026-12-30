@@ -106,6 +106,70 @@ class ProgrammeTitleValidationTests(TestCase):
         self.assertFalse(health.success)
         self.assertEqual(health.category, 'data')
 
+    def test_future_placeholder_schedule_does_not_pollute_source_health(self):
+        from crawl.spiders import epg_func
+
+        tomorrow = self.day + datetime.timedelta(days=1)
+        rows = []
+        for index in range(4):
+            start = self.midnight + datetime.timedelta(days=1, hours=index)
+            rows.append({
+                'channel_id': self.channel.pk,
+                'starttime': start,
+                'endtime': start + datetime.timedelta(hours=1),
+                'title': '节目校验频道',
+                'desc': '',
+            })
+        health = SourceHealth.objects.create(
+            source_id='cctv', kind='epg', success=True,
+            consecutive_failures=0, failure_count=0,
+        )
+
+        def future_bad_epg(channel, identifier, day, func_arg=0):
+            return {'success': 1, 'epgs': rows, 'msg': '', 'ban': 0}
+
+        with patch.dict('crawl.spiders.epg_funcs', {'cctv': future_bad_epg}, clear=False):
+            result = epg_func(
+                self.channel, 'cctv1', tomorrow, source='cctv',
+            )
+        self.assertTrue(result['placeholder_schedule'])
+        health.refresh_from_db()
+        self.assertTrue(health.success)
+        self.assertEqual(health.consecutive_failures, 0)
+        self.assertEqual(health.failure_count, 0)
+
+    def test_future_availability_message_does_not_pollute_source_health(self):
+        from crawl.spiders import epg_func
+
+        tomorrow = self.day + datetime.timedelta(days=1)
+        health = SourceHealth.objects.create(
+            source_id='cctv', kind='epg', success=True,
+            consecutive_failures=0, failure_count=0,
+        )
+
+        def future_unpublished(channel, identifier, day, func_arg=0):
+            return {
+                'success': 0,
+                'epgs': [],
+                'msg': '看巴南APP：官方接口只提供今日节目，不支持历史或未来日期。',
+                'ban': 0,
+                'error_category': 'unknown',
+            }
+
+        with patch.dict(
+            'crawl.spiders.epg_funcs',
+            {'cctv': future_unpublished},
+            clear=False,
+        ):
+            result = epg_func(
+                self.channel, 'cctv1', tomorrow, source='cctv',
+            )
+        self.assertEqual(result['success'], 0)
+        health.refresh_from_db()
+        self.assertTrue(health.success)
+        self.assertEqual(health.consecutive_failures, 0)
+        self.assertEqual(health.failure_count, 0)
+
     def test_source_result_accepts_repeated_drama_title(self):
         from crawl.spiders import epg_func
 

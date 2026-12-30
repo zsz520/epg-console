@@ -75,6 +75,43 @@ class SourceRoundSchedulerTests(SimpleTestCase):
             unpublished, target_date=today, run_date=today,
         ))
 
+    def test_placeholder_schedule_does_not_retry_within_one_task(self):
+        from web.source_concurrency import retryable_epg_result
+
+        self.assertFalse(retryable_epg_result({
+            'epgs': [],
+            'placeholder_schedule': True,
+            'msg': '来源返回的节目名称全部相同',
+        }))
+
+    def test_future_availability_messages_are_not_treated_as_source_errors(self):
+        from web.empty_channels import is_future_unpublished_result
+
+        for message in (
+            '看巴南APP：官方接口只提供今日节目，不支持历史或未来日期。',
+            '接口只提供最近 7 天节目单。',
+            '页面只有占位节目。',
+            '请求日期超出支持范围。',
+            '重庆联通IPTV：官方接口 HTTP 404，保留原数据。',
+        ):
+            with self.subTest(message=message):
+                self.assertTrue(is_future_unpublished_result({
+                    'epgs': [],
+                    'msg': message,
+                    'error_category': 'unknown',
+                }))
+        for message, category in (
+            ('连接超时', 'network'),
+            ('网站拒绝访问 HTTP 403', 'upstream'),
+            ('Token 已失效', 'config'),
+        ):
+            with self.subTest(message=message):
+                self.assertFalse(is_future_unpublished_result({
+                    'epgs': [],
+                    'msg': message,
+                    'error_category': category,
+                }))
+
 
 class SourceRoundCrawlTests(TestCase):
     def setUp(self):
@@ -134,6 +171,27 @@ class SourceRoundCrawlTests(TestCase):
         with patch('crawl.crawl.epg_func', return_value=result) as fetch:
             get_epg(channel, self.today, round_retry=True)
         self.assertEqual(fetch.call_count, 2)
+
+    def test_placeholder_schedule_tries_each_source_once(self):
+        from crawl.crawl import get_epg
+
+        channel = Channel.objects.create(
+            name='占位双来源频道', tvg_name='placeholder-both',
+            tvg_id='placeholder-both', sort='测试', source='cctv',
+            channel_id='<cctv:cctv1><tvmao:tvmao1>',
+            ineed=1, has_epg=1,
+        )
+        result = {
+            'success': 0, 'epgs': [], 'ban': 0,
+            'msg': '来源返回的节目名称全部相同，疑似异常节目单，已拒绝保存。',
+            'placeholder_schedule': True,
+        }
+        with patch('crawl.crawl.epg_func', return_value=result) as fetch:
+            get_epg(channel, self.today)
+        self.assertEqual(
+            [call.kwargs['source'] for call in fetch.call_args_list],
+            ['cctv', 'tvmao'],
+        )
 
     def test_channel_job_round_mode_defers_ban_retry(self):
         from web.source_concurrency import channel_job
