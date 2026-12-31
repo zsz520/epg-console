@@ -188,6 +188,10 @@ class UiConsistencyTests(SimpleTestCase):
         )
         self.assertIn('.epg-public .on-air-card{display:block', guide)
         self.assertIn(
+            '.epg-public .channel-overview{align-items:center}',
+            guide,
+        )
+        self.assertIn(
             '.epg-public footer { padding:20px 32px 30px; text-align:center;',
             workbench,
         )
