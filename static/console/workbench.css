@@ -245,7 +245,7 @@
 .epg-public .channel-date-tabs { justify-content:flex-start; flex-wrap:wrap; }
 .epg-public .channel-date-tabs>a { min-width:96px; border-radius:7px; }
 .epg-public .channel-date-tabs>a.active { background:var(--epg-blue-soft); color:var(--link-fg); border-color:var(--epg-blue); }
-.epg-public .channel-overview { border:0; padding:10px 0; background:transparent; box-shadow:none; }
+.epg-public .channel-overview { border:0; padding:12px 16px; background:transparent; box-shadow:none; }
 .epg-public .channel-guide-layout { grid-template-columns:212px minmax(0,1fr) 264px; gap:20px; }
 .epg-public .sibling-list>a { min-height:51px; padding:10px 13px; font-size:var(--epg-font-sm); }
 .epg-public .timeline-row { grid-template-columns:86px minmax(0,1fr); gap:22px; padding:20px 23px; background:var(--epg-surface); }

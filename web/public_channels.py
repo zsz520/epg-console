@@ -62,6 +62,7 @@ def render_channel(request, channel, day, records, empty_message=''):
     from .channel_categories import matching
     from .ordering import ordered_channels
     from .catalog import SOURCE_NAMES
+    opts = request_options(request)
     public_channels = filter_channels(Channel.objects.filter(ineed=1, has_epg=1), request)
     if not public_channels.filter(pk=channel.pk).exists():
         raise Http404('没有此频道')
@@ -74,17 +75,18 @@ def render_channel(request, channel, day, records, empty_message=''):
     siblings = list(ordered_channels(siblings))
     for sibling in siblings:
         sibling.public_url = channel_url(sibling, day, group)
-    # Offer existing snapshots and adjacent days, including dates without data.
-    dates = set(Epg.objects.filter(channel_id=str(channel.pk)).order_by('-program_date')
-                .values_list('program_date',flat=True).distinct()[:62])
     today = timezone.localdate()
+    history_days = max(0, int(opts['preview_past_days']))
+    future_days = max(0, int(opts['preview_future_days']))
+    start = today - datetime.timedelta(days=history_days)
+    end = today + datetime.timedelta(days=future_days)
+    # Show stored dates inside the configured preview history/future window.
+    # Keep an explicitly requested date even when it is outside that window.
+    dates = set(Epg.objects.filter(
+        channel_id=str(channel.pk),
+        program_date__range=(start, end),
+    ).values_list('program_date', flat=True).distinct())
     dates.add(day)
-    for anchor in (day, today):
-        for delta in (-1,0,1,2):
-            try:
-                dates.add(anchor + datetime.timedelta(days=delta))
-            except OverflowError:
-                pass
     weekdays = ('周一','周二','周三','周四','周五','周六','周日')
     date_tabs = [{'day':value,'weekday':weekdays[value.weekday()],
                   'active':value==day,'today':value==today,

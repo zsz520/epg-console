@@ -192,6 +192,10 @@ class UiConsistencyTests(SimpleTestCase):
             guide,
         )
         self.assertIn(
+            '.epg-public .channel-overview { border:0; padding:12px 16px;',
+            workbench,
+        )
+        self.assertIn(
             '.epg-public footer { padding:20px 32px 30px; text-align:center;',
             workbench,
         )

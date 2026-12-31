@@ -62,6 +62,44 @@ class PublicConsistencyTests(TestCase):
         self.assertContains(response, 'href="#on-air-programme"')
         self.assertContains(response, 'id="on-air-programme"')
 
+    def test_date_tabs_follow_configured_history_and_future_days(self):
+        self.config.options = {
+            **(self.config.options or {}),
+            'preview_past_days': 2,
+            'preview_future_days': 2,
+            'retain_days': 7,
+            'crawl_days': 2,
+        }
+        self.config.save()
+        offsets = (-3, -2, 0, 1, 2)
+        for offset in offsets:
+            start = self.start + datetime.timedelta(days=offset)
+            Epg.objects.create(
+                channel_id=str(self.channel.pk),
+                program_date=start.date(),
+                starttime=start,
+                endtime=start + datetime.timedelta(hours=1),
+                title=f'节目 {offset}',
+                descr='',
+                source='cctv',
+            )
+        response = self.client.get(
+            reverse('public-channel', args=[self.channel.pk])
+        )
+        dates = [item['day'] for item in response.context['date_tabs']]
+        self.assertEqual(
+            dates,
+            [
+                self.day - datetime.timedelta(days=2),
+                self.day,
+                self.day + datetime.timedelta(days=1),
+                self.day + datetime.timedelta(days=2),
+            ],
+        )
+        self.assertNotIn(self.day - datetime.timedelta(days=1), dates)
+        self.assertNotIn(self.day - datetime.timedelta(days=3), dates)
+        self.assertNotIn(self.day + datetime.timedelta(days=3), dates)
+
     def test_carry_in_counts_for_coverage_but_not_todays_starts(self):
         self.programme(-60, 60, '跨日节目')
         self.programme(60, 1439, '今天的节目')
