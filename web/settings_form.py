@@ -339,7 +339,7 @@ class SettingsForm(RuntimeConfigForm):
         self.fields['catalog_retry_failed_on_restart'].help_text='配合新来源首次抓取；开启后，首次抓取失败的来源下次重启再尝试，已有目录的来源不重复抓取。'
         self.fields['catalog_refresh_on_restart'].help_text='需要开启自动抓取频道列表。每次重启刷新选定范围；已有目录抓取任务排队或执行时，不重复提交整批任务。'
         self.fields['catalog_sources'].help_text='定时与每次重启刷新使用此范围；不选表示所有脚本来源。新来源首次抓取、手动指定来源不受此范围限制；XMLTV 文件由独立更新任务和计划维护。'
-        self.fields['source_concurrency'].help_text='1–8，默认 3。限制节目单和脚本频道目录任务同时运行的主来源数量；每个来源内部的频道/日期并发数在“环境变量”中单独设置。设为 1 时来源之间依次执行，来源内部仍可并发。保存后下一次任务生效；XMLTV 文件下载使用独立任务。'
+        self.fields['source_concurrency'].help_text='1–8，默认 3。限制节目单和脚本频道目录任务同时运行的主来源数量；每个来源内部的频道/日期并发数在“环境变量”中单独设置。XMLTV 来源更新也按此值并发，最多不超过来源总数；设为 1 时依次执行。保存后下一次任务生效。'
         self.fields['catalog_retries'].help_text='含首次尝试；空目录、超时或执行失败时按此次数重试，失败保留原目录。'
         self.fields['source_timeout_seconds'].help_text='仅限制单个脚本来源每次目录抓取；XMLTV 使用独立超时。'
         self.fields['xmltv_source_timeout_seconds'].help_text='含下载、解压和索引；与脚本来源目录超时分开。失败保留最近成功快照。'

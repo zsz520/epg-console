@@ -7,6 +7,8 @@ from pathlib import Path
 import stat
 import subprocess
 import tempfile
+import threading
+import time
 from unittest.mock import Mock, patch
 
 from django.db import transaction
@@ -194,6 +196,32 @@ class BoundaryTests(TestCase):
         self.assertEqual(results[0]['status'], 'failed')
         self.assertTrue(results[0]['error'])
         self.assertEqual(results[1]['status'], 'success')
+
+    def test_xmltv_feeds_run_concurrently_and_keep_order(self):
+        from web.xmltv import refresh_feeds_for_task
+        first = XmltvFeed.objects.create(name='first', url='https://example.test/a.xml')
+        second = XmltvFeed.objects.create(name='second', url='https://example.test/b.xml')
+        task = Task.objects.create(kind='xmltv')
+        barrier = threading.Barrier(2)
+
+        def execute(command, **kwargs):
+            barrier.wait(timeout=3)
+            feed_id = int(command[-2])
+            if feed_id == second.pk:
+                time.sleep(0.05)
+            Path(command[-1]).write_text(json.dumps({
+                'feed_id': feed_id,
+                'status': 'success',
+                'channels': 1,
+                'programmes': 1,
+            }))
+            return subprocess.CompletedProcess(command, 0)
+
+        with tempfile.TemporaryDirectory() as folder, override_settings(DATA_DIR=folder), \
+                patch('subprocess.run', side_effect=execute):
+            results = refresh_feeds_for_task(task)
+        self.assertEqual([item['feed_id'] for item in results], [first.pk, second.pk])
+        self.assertTrue(all(item['status'] == 'success' for item in results))
 
     def test_xmltv_distinguishes_empty_day_invalid_channel_and_stale_snapshot(self):
         from web.xmltv import build_index, get_programmes, identifier

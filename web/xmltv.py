@@ -903,6 +903,7 @@ def get_programmes(channel, value, date):
 
 def refresh_feeds_for_task(task):
     """Bound each feed in a child process; failures must not block normal spiders."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
     import subprocess
     import sys
     from .models import Task
@@ -910,35 +911,88 @@ def refresh_feeds_for_task(task):
     rows = XmltvFeed.objects.filter(enabled=True)
     if 'feed_ids' in task.params:
         rows = rows.filter(pk__in=task.params['feed_ids'])
-    results = []
-    for feed in rows:
-        Task.objects.filter(pk=task.pk).update(summary=f'正在更新 XMLTV：{feed.name}')
-        output = directory() / f'result-{task.pk}-{feed.pk}.json'
-        output.unlink(missing_ok=True)
-        timeout = options()['xmltv_source_timeout_seconds']
+    feeds = list(rows)
+    if not feeds:
+        return []
+    opts = options()
+    timeout = opts['xmltv_source_timeout_seconds']
+    workers = max(1, min(int(opts.get('source_concurrency') or 1), len(feeds)))
+    root = directory()
+    results_by_feed = {}
+    completed = 0
+    Task.objects.filter(pk=task.pk).update(
+        summary=f'正在更新 XMLTV：{len(feeds)} 个来源并发更新（最多 {workers} 个）',
+    )
+    print(
+        f'XMLTV 并发更新 {len(feeds)} 个来源，最多 {workers} 个同时运行',
+        flush=True,
+    )
+
+    def run_one(feed, output):
         try:
-            child = subprocess.run([sys.executable, '-m', 'web.xmltv_runner', str(feed.pk), str(output)],
-                timeout=timeout)
+            child = subprocess.run(
+                [sys.executable, '-m', 'web.xmltv_runner', str(feed.pk), str(output)],
+                timeout=timeout,
+            )
             if not output.exists():
                 raise RuntimeError(f'更新进程退出但未返回结果（退出码 {child.returncode}）')
             result = json.loads(output.read_text(encoding='utf-8'))
-            if (not isinstance(result,dict) or result.get('status') not in ('success','failed')
-                    or (child.returncode and result['status']!='failed')
-                    or (result['status']=='failed' and not isinstance(result.get('error'),str))):
+            if (
+                not isinstance(result, dict)
+                or result.get('status') not in ('success', 'failed')
+                or (child.returncode and result['status'] != 'failed')
+                or (result['status'] == 'failed' and not isinstance(result.get('error'), str))
+            ):
                 raise RuntimeError('更新进程返回格式异常')
+            return result, False
         except subprocess.TimeoutExpired:
-            result = {'feed_id': feed.pk, 'status': 'failed', 'error': f'文件更新超过任务中心设置的 {timeout} 秒；已保留原有数据。'}
-            from .observability import observe
-            observe(f'xmltv:{feed.pk}','xmltv',False,result['error'],elapsed=timeout,category='unknown',context=feed.name)
+            return {
+                'feed_id': feed.pk,
+                'status': 'failed',
+                'error': f'文件更新超过任务中心设置的 {timeout} 秒；已保留原有数据。',
+            }, True
         except Exception as exc:
-            result = {'feed_id': feed.pk, 'status': 'failed', 'error': failure_message(exc, '更新进程')}
-        if result['status'] == 'failed':
-            XmltvFeed.objects.filter(pk=feed.pk).update(last_error=result['error'])
-        output.unlink(missing_ok=True)
-        result['name'] = feed.name
-        results.append(result)
-        print(f"XMLTV {feed.name}: {result['status']}", flush=True)
-        if result.get('error'):
-            print(result['error'], flush=True)
-        Task.objects.filter(pk=task.pk).update(details=results)
-    return results
+            return {
+                'feed_id': feed.pk,
+                'status': 'failed',
+                'error': failure_message(exc, '更新进程'),
+            }, False
+        finally:
+            output.unlink(missing_ok=True)
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = {}
+        for feed in feeds:
+            output = root / f'result-{task.pk}-{feed.pk}.json'
+            output.unlink(missing_ok=True)
+            futures[pool.submit(run_one, feed, output)] = feed
+        for future in as_completed(futures):
+            feed = futures[future]
+            try:
+                result, timed_out = future.result()
+            except Exception as exc:
+                result, timed_out = {
+                    'feed_id': feed.pk,
+                    'status': 'failed',
+                    'error': failure_message(exc, '更新进程'),
+                }, False
+            if timed_out:
+                from .observability import observe
+                observe(
+                    f'xmltv:{feed.pk}', 'xmltv', False, result['error'],
+                    elapsed=timeout, category='unknown', context=feed.name,
+                )
+            if result['status'] == 'failed':
+                XmltvFeed.objects.filter(pk=feed.pk).update(last_error=result['error'])
+            result['name'] = feed.name
+            results_by_feed[feed.pk] = result
+            completed += 1
+            ordered = [results_by_feed[item.pk] for item in feeds if item.pk in results_by_feed]
+            Task.objects.filter(pk=task.pk).update(
+                details=ordered,
+                summary=f'正在更新 XMLTV：{completed}/{len(feeds)} 个来源完成',
+            )
+            print(f"XMLTV {feed.name}: {result['status']}", flush=True)
+            if result.get('error'):
+                print(result['error'], flush=True)
+    return [results_by_feed[feed.pk] for feed in feeds]
