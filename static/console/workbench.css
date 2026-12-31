@@ -257,7 +257,7 @@
 .epg-public .channel-guide-aside { display:block; min-width:0; position:sticky; top:16px; max-height:calc(100dvh - 32px); overflow-y:auto; overscroll-behavior-y:auto; scrollbar-width:thin; }
 .epg-public .on-air-card { background:var(--epg-blue-soft); border-color:transparent; }
 .epg-public .on-air-card h2 { font-size:var(--epg-font-lg); margin-top:13px; line-height:1.6; }
-.epg-public footer { padding:20px 32px 30px; text-align:left; border-top:1px solid var(--epg-border); }
+.epg-public footer { padding:20px 32px 30px; text-align:center; border-top:1px solid var(--epg-border); }
 html[data-theme="dark"] .epg-app :is(button.primary,a.button.primary,input[type=submit],input[type=submit].default,.object-tools .addlink) { color:#0d1730!important; }
 html[data-theme="dark"] .epg-app :is(.category-nav,.public-category-grid)>a.active { color:var(--link-fg); }
 @media(max-width:1180px) {
@@ -316,8 +316,12 @@ html[data-theme="dark"] .epg-app :is(.category-nav,.public-category-grid)>a.acti
  .epg-public .search-form select { flex:1 1 130px; font-size:var(--epg-font-md); }
  .epg-public .search-form button { flex:0 0 auto; }
  .epg-public .table-scroll-hint { padding:0 14px; font-size:var(--epg-font-xs); }
- .epg-public .channel-guide-layout { grid-template-columns:minmax(0,1fr); }
- .epg-public .channel-guide-aside { display:grid; grid-template-columns:minmax(0,1fr); gap:0; }
+ .epg-public .channel-guide-layout { grid-template-columns:minmax(0,1fr); gap:14px; }
+ .epg-public .channel-guide-aside { display:contents; }
+ .epg-public .channel-guide-layout .channel-siblings { order:1; }
+ .epg-public .channel-guide-layout .on-air-card { order:2; }
+ .epg-public .channel-guide-layout .channel-timeline { order:3; }
+ .epg-public .channel-guide-layout .subscriptions { order:4; }
  .epg-public .channel-date-tabs { gap:5px; }
  .epg-public .channel-date-tabs>a { min-width:75px; min-height:55px; padding:7px 9px; font-size:var(--epg-font-xs); }
  .epg-public .timeline-row { grid-template-columns:70px minmax(0,1fr); gap:14px; padding:18px 15px; }

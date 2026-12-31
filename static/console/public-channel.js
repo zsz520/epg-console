@@ -1,4 +1,17 @@
 document.addEventListener('DOMContentLoaded',()=>{
+  const onAir=document.querySelector('.on-air-card[href="#on-air-programme"]');
+  const onAirTarget=document.getElementById('on-air-programme');
+  if(onAir && onAirTarget){
+    onAir.addEventListener('click',event=>{
+      if(event.defaultPrevented || event.button!==0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)return;
+      event.preventDefault();
+      onAirTarget.scrollIntoView({
+        behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',
+        block:'center',
+      });
+      history.replaceState(null,'','#on-air-programme');
+    });
+  }
   const search=document.querySelector('.sibling-search'),list=document.querySelector('.sibling-list');
   if(!search || !list)return;
   search.addEventListener('input',()=>{

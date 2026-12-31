@@ -45,6 +45,23 @@ class PublicConsistencyTests(TestCase):
         self.assertEqual(response.context['programme_count'], 0)
         self.assertContains(response, '暂无节目单')
 
+    def test_on_air_card_links_to_current_programme_row(self):
+        Epg.objects.create(
+            channel_id=str(self.channel.pk),
+            program_date=self.day,
+            starttime=self.start,
+            endtime=self.start + datetime.timedelta(days=1),
+            title='全天直播',
+            descr='',
+            source='cctv',
+        )
+        response = self.client.get(
+            reverse('public-channel', args=[self.channel.pk])
+        )
+        self.assertIsNotNone(response.context['on_air_programme'])
+        self.assertContains(response, 'href="#on-air-programme"')
+        self.assertContains(response, 'id="on-air-programme"')
+
     def test_carry_in_counts_for_coverage_but_not_todays_starts(self):
         self.programme(-60, 60, '跨日节目')
         self.programme(60, 1439, '今天的节目')

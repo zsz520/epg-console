@@ -22,7 +22,7 @@ class EpgAdminDateHierarchyTests(TestCase):
             'epg-admin', password='test'
         )
         self.client.force_login(self.admin)
-        self.today = timezone.localdate()
+        self.today = datetime.date(2026, 12, 20)
         self.start = timezone.make_aware(
             datetime.datetime.combine(self.today, datetime.time(8))
         )

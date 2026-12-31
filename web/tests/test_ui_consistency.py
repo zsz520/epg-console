@@ -157,6 +157,41 @@ class UiConsistencyTests(SimpleTestCase):
             workbench,
         )
 
+    def test_mobile_public_on_air_card_precedes_timeline_with_spacing(self):
+        template = (
+            self.root / 'templates' / 'public' / 'programme.html'
+        ).read_text(encoding='utf-8')
+        workbench = (
+            self.root / 'static' / 'console' / 'workbench.css'
+        ).read_text(encoding='utf-8')
+        guide = (
+            self.root / 'static' / 'console' / 'public-guide.css'
+        ).read_text(encoding='utf-8')
+        self.assertIn('href="#on-air-programme"', template)
+        self.assertIn('id="on-air-programme"', template)
+        self.assertIn(
+            '.epg-public .channel-guide-layout { grid-template-columns:'
+            'minmax(0,1fr); gap:14px; }',
+            workbench,
+        )
+        self.assertIn(
+            '.epg-public .channel-guide-aside { display:contents; }',
+            workbench,
+        )
+        self.assertIn(
+            '.epg-public .channel-guide-layout .on-air-card { order:2; }',
+            workbench,
+        )
+        self.assertIn(
+            '.epg-public .channel-guide-layout .channel-timeline { order:3; }',
+            workbench,
+        )
+        self.assertIn('.epg-public .on-air-card{display:block', guide)
+        self.assertIn(
+            '.epg-public footer { padding:20px 32px 30px; text-align:center;',
+            workbench,
+        )
+
     def test_mobile_admin_search_and_four_metric_grid_stay_contained(self):
         admin_css = (
             self.root / 'static' / 'console' / 'admin-lists.css'
