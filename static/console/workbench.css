@@ -195,7 +195,7 @@
 .epg-public .public-brand { font-size:var(--epg-font-lg); font-weight:650; }
 .epg-public .public-brand small { display:block; font-size:var(--epg-font-xs); letter-spacing:1.4px; color:var(--epg-muted); margin-top:3px; font-weight:400; }
 .epg-public main { max-width:none; padding:28px 32px 38px; }
-.epg-public .site-header nav a { padding:8px 11px; font-size:var(--epg-font-sm); border-color:transparent; background:none; }
+.epg-public .site-header nav a { padding:8px 11px; font-size:var(--epg-font-sm); border-color:var(--epg-border); background:var(--epg-surface); }
 .epg-public .site-header nav a[aria-current] { color:var(--epg-blue); background:var(--epg-blue-soft); }
 .epg-public .site-masthead { display:flex; align-items:center; justify-content:space-between; gap:24px; background:var(--epg-surface); border:1px solid var(--epg-border); border-left:4px solid var(--epg-blue); border-radius:var(--epg-radius); padding:25px 28px; margin-bottom:20px; box-shadow:var(--epg-shadow); }
 .epg-public .site-masthead h1 { margin:0 0 7px; font-size:var(--epg-font-title); letter-spacing:-.025em; color:var(--epg-text); }

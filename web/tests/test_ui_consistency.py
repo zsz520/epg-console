@@ -196,6 +196,12 @@ class UiConsistencyTests(SimpleTestCase):
             workbench,
         )
         self.assertIn(
+            '.epg-public .site-header nav a { padding:8px 11px; '
+            'font-size:var(--epg-font-sm); border-color:var(--epg-border); '
+            'background:var(--epg-surface); }',
+            workbench,
+        )
+        self.assertIn(
             '.epg-public footer { padding:20px 32px 30px; text-align:center;',
             workbench,
         )
